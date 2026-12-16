@@ -21,9 +21,13 @@ function messages(input: unknown): string[] {
   return result.success ? [] : result.error.issues.map((i) => i.message);
 }
 
+function accepts(input: unknown): boolean {
+  return tripSchema.safeParse(input).success;
+}
+
 describe("tripSchema", () => {
   it("accepts a valid sample trip", () => {
-    expect(tripSchema.safeParse(validTrip).success).toBe(true);
+    expect(accepts(validTrip)).toBe(true);
   });
 
   it("defaults transport to walking_public_transport", () => {
@@ -33,9 +37,7 @@ describe("tripSchema", () => {
   });
 
   it("rejects an unknown transport", () => {
-    expect(
-      tripSchema.safeParse({ ...validTrip, transport: "bike" }).success,
-    ).toBe(false);
+    expect(accepts({ ...validTrip, transport: "bike" })).toBe(false);
   });
 
   it("defaults auto-delete to off", () => {
@@ -48,67 +50,83 @@ describe("tripSchema", () => {
     );
   });
 
+  it("accepts a one-day trip (start date equals end date)", () => {
+    expect(
+      accepts({
+        ...validTrip,
+        endDate: "2026-06-14",
+        activities: [{ day: "2026-06-14", name: "Castle" }],
+      }),
+    ).toBe(true);
+  });
+
   it("accepts a 14-day trip and rejects a 15-day trip", () => {
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        endDate: "2026-06-27",
-        activities: [],
-      }).success,
+      accepts({ ...validTrip, endDate: "2026-06-27", activities: [] }),
     ).toBe(true);
     expect(
       messages({ ...validTrip, endDate: "2026-06-28", activities: [] }),
     ).toContain("Trips can be up to 14 days");
   });
 
+  it("counts days correctly across a month end, a year end and a leap day", () => {
+    const trip = { ...validTrip, activities: [] };
+    // 14 days: 25 Jan to 7 Feb
+    expect(
+      accepts({ ...trip, startDate: "2026-01-25", endDate: "2026-02-07" }),
+    ).toBe(true);
+    expect(
+      accepts({ ...trip, startDate: "2026-01-25", endDate: "2026-02-08" }),
+    ).toBe(false);
+    // 14 days across the year end
+    expect(
+      accepts({ ...trip, startDate: "2026-12-25", endDate: "2027-01-07" }),
+    ).toBe(true);
+    expect(
+      accepts({ ...trip, startDate: "2026-12-25", endDate: "2027-01-08" }),
+    ).toBe(false);
+    // 14 days across 29 Feb 2028
+    expect(
+      accepts({ ...trip, startDate: "2028-02-20", endDate: "2028-03-04" }),
+    ).toBe(true);
+    expect(
+      accepts({ ...trip, startDate: "2028-02-20", endDate: "2028-03-05" }),
+    ).toBe(false);
+  });
+
   it("rejects 0 adults and accepts 1 adult with no children", () => {
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        group: { adults: 0, childrenAges: [] },
-      }).success,
-    ).toBe(false);
+      messages({ ...validTrip, group: { adults: 0, childrenAges: [] } }),
+    ).toContain("At least 1 adult is needed");
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        group: { adults: 1, childrenAges: [] },
-      }).success,
+      accepts({ ...validTrip, group: { adults: 1, childrenAges: [] } }),
     ).toBe(true);
   });
 
   it("rejects more than 10 people and accepts exactly 10", () => {
     expect(
-      tripSchema.safeParse({
+      messages({
         ...validTrip,
         group: { adults: 5, childrenAges: [1, 2, 3, 4, 5, 6] },
-      }).success,
-    ).toBe(false);
+      }),
+    ).toContain("A group can have up to 10 people");
     expect(
-      tripSchema.safeParse({
+      accepts({
         ...validTrip,
         group: { adults: 5, childrenAges: [1, 2, 3, 4, 5] },
-      }).success,
+      }),
     ).toBe(true);
   });
 
   it("rejects child ages -1 and 18, accepts 0 and 17", () => {
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        group: { adults: 2, childrenAges: [-1] },
-      }).success,
+      accepts({ ...validTrip, group: { adults: 2, childrenAges: [-1] } }),
     ).toBe(false);
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        group: { adults: 2, childrenAges: [18] },
-      }).success,
+      accepts({ ...validTrip, group: { adults: 2, childrenAges: [18] } }),
     ).toBe(false);
     expect(
-      tripSchema.safeParse({
-        ...validTrip,
-        group: { adults: 2, childrenAges: [0, 17] },
-      }).success,
+      accepts({ ...validTrip, group: { adults: 2, childrenAges: [0, 17] } }),
     ).toBe(true);
   });
 
@@ -129,21 +147,50 @@ describe("tripSchema", () => {
     ).toContain("Please choose a destination from the list");
   });
 
-  it("rejects invalid date text", () => {
+  it("rejects invalid dates in the start date, end date and activity day", () => {
+    const badDate = "Use a real date in the format YYYY-MM-DD";
+    expect(messages({ ...validTrip, startDate: "16/06/2026" })).toContain(
+      badDate,
+    );
+    expect(messages({ ...validTrip, startDate: "2026-13-40" })).toContain(
+      badDate,
+    );
+    expect(messages({ ...validTrip, endDate: "2026-02-30" })).toContain(
+      badDate,
+    );
     expect(
-      tripSchema.safeParse({ ...validTrip, startDate: "16/06/2026" }).success,
-    ).toBe(false);
-    expect(
-      tripSchema.safeParse({ ...validTrip, startDate: "2026-13-40" }).success,
-    ).toBe(false);
+      messages({
+        ...validTrip,
+        activities: [{ day: "2026-06-31", name: "Zoo" }],
+      }),
+    ).toContain(badDate);
   });
 
   it("rejects an activity day outside the trip dates", () => {
-    expect(
-      tripSchema.safeParse({
+    for (const day of ["2026-06-13", "2026-06-17"]) {
+      const result = tripSchema.safeParse({
         ...validTrip,
-        activities: [{ day: "2026-06-20", name: "Zoo" }],
-      }).success,
-    ).toBe(false);
+        activities: [{ day, name: "Zoo" }],
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].message).toBe(
+          "Activity day must be within the trip dates",
+        );
+        expect(result.error.issues[0].path).toEqual(["activities", 0, "day"]);
+      }
+    }
+  });
+
+  it("accepts activities exactly on the first and the last day", () => {
+    expect(
+      accepts({
+        ...validTrip,
+        activities: [
+          { day: "2026-06-14", name: "Arrival" },
+          { day: "2026-06-16", name: "Departure" },
+        ],
+      }),
+    ).toBe(true);
   });
 });

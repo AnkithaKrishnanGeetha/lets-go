@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localTimeSchema } from "./common";
+import { latLngSchema, localTimeSchema } from "./common";
 
 /** Result of one code check. "unknown" is used when the data is missing (e.g. opening hours). */
 export const checkResultSchema = z.enum(["passed", "failed", "unknown"]);
@@ -10,6 +10,7 @@ export const optionSchema = z.object({
   placeId: z.string().min(1),
   name: z.string().min(1),
   category: z.string().min(1),
+  location: latLngSchema,
   travelMinutes: z.number().min(0),
   // null = opening hours unknown (REQ-2.4 shows a warning instead of the Open badge)
   openingHoursToday: z
@@ -23,6 +24,8 @@ export const optionSchema = z.object({
     })
     .nullable(),
   suitableFor: z.string().min(1),
+  // Deadline for the "Before [time]" badge: the next planned activity, or 22:00.
+  beforeTime: localTimeSchema,
   checks: z.strictObject({
     open: checkResultSchema,
     reachable: checkResultSchema,

@@ -15,10 +15,10 @@ export const situationSchema = z.object({
   disruption: z
     .object({
       type: disruptionTypeSchema,
-      text: z.string().trim().min(1).max(300).optional(),
+      text: z.string().trim().max(300).optional(),
     })
     .refine(
-      (disruption) => disruption.type !== "free_text" || disruption.text,
+      (disruption) => disruption.type !== "free_text" || !!disruption.text,
       {
         path: ["text"],
         error: "Choose a reason or describe what happened",

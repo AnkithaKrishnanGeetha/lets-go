@@ -39,8 +39,8 @@ describe("situationSchema", () => {
     ).toBe(true);
   });
 
-  it("accepts free text of 300 characters, rejects 301 and empty free text", () => {
-    const free = (text?: string) => ({
+  it("accepts free text of 300 characters and rejects 301", () => {
+    const free = (text: string) => ({
       ...validSituation,
       disruption: { type: "free_text", text },
     });
@@ -48,7 +48,51 @@ describe("situationSchema", () => {
     expect(situationSchema.safeParse(free("a".repeat(301))).success).toBe(
       false,
     );
-    expect(situationSchema.safeParse(free(undefined)).success).toBe(false);
+  });
+
+  it("accepts a free_text situation with valid text", () => {
+    expect(
+      situationSchema.safeParse({
+        ...validSituation,
+        disruption: { type: "free_text", text: "Grandma needs a rest" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects free_text with missing, empty or blank text, with the REQ-2.2 message", () => {
+    for (const text of [undefined, "", "   "]) {
+      const result = situationSchema.safeParse({
+        ...validSituation,
+        disruption: { type: "free_text", text },
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.map((i) => i.message)).toContain(
+          "Choose a reason or describe what happened",
+        );
+      }
+    }
+  });
+
+  it("accepts a reason button with an empty text box", () => {
+    expect(
+      situationSchema.safeParse({
+        ...validSituation,
+        disruption: { type: "rain", text: "" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects bad items in dayActivities and fixedCommitments", () => {
+    const bad = { day: "2026-06-14", name: "" };
+    expect(
+      situationSchema.safeParse({ ...validSituation, dayActivities: [bad] })
+        .success,
+    ).toBe(false);
+    expect(
+      situationSchema.safeParse({ ...validSituation, fixedCommitments: [bad] })
+        .success,
+    ).toBe(false);
   });
 
   it("rejects an unknown disruption type; accepts a reason with optional text", () => {

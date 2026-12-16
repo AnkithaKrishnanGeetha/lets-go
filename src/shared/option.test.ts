@@ -6,10 +6,12 @@ const validOption = {
   placeId: "place-1",
   name: "Technik Museum",
   category: "museum",
+  location: { lat: 49.41, lng: 8.67 },
   travelMinutes: 12,
   openingHoursToday: { opensAt: "09:00", closesAt: "18:00" },
   weather: { temperatureC: 14, precipitationProbability: 80 },
   suitableFor: "Indoor and fun for kids aged 5 to 8",
+  beforeTime: "14:00",
   checks: {
     open: "passed",
     reachable: "passed",
@@ -39,6 +41,18 @@ describe("optionSchema", () => {
     expect(
       optionSchema.safeParse({ ...validOption, travelMinutes: -1 }).success,
     ).toBe(false);
+  });
+
+  it("carries the deadline for the Before badge and a location", () => {
+    const withoutBeforeTime: Record<string, unknown> = { ...validOption };
+    delete withoutBeforeTime.beforeTime;
+    expect(optionSchema.safeParse(withoutBeforeTime).success).toBe(false);
+    expect(
+      optionSchema.safeParse({ ...validOption, beforeTime: "25:00" }).success,
+    ).toBe(false);
+    const withoutLocation: Record<string, unknown> = { ...validOption };
+    delete withoutLocation.location;
+    expect(optionSchema.safeParse(withoutLocation).success).toBe(false);
   });
 
   it("requires exactly the four checks", () => {
