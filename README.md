@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Let's Go?
 
-## Getting Started
+A mobile-first web app for leisure travellers. When a trip plan breaks (rain, a tired child, traffic), the traveller taps a reason and gets 2–3 checked alternatives: open, reachable, suitable for the group and in time for the next planned activity. No login; trips are reached through private links.
 
-First, run the development server:
+## Requirements
+
+- Node.js 26 and npm (npm only; no yarn, pnpm or bun)
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Copy `.env.example` to `.env.local` when variables are added (never commit it).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command                                   | What it does                      |
+| ----------------------------------------- | --------------------------------- |
+| `npm run dev`                             | Start the dev server              |
+| `npm test`                                | Run the Vitest tests once         |
+| `npm run lint`                            | ESLint                            |
+| `npm run typecheck`                       | TypeScript check (`tsc --noEmit`) |
+| `npm run format` / `npm run format:check` | Prettier: fix / check             |
+| `npm run build`                           | Production build                  |
 
-## Learn More
+Git hooks (Husky): pre-commit runs lint and format on changed files; pre-push runs the type check and tests. GitHub Actions runs lint, format check, type check and tests on every push.
 
-To learn more about Next.js, take a look at the following resources:
+## Folder structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`src/app` screens and `src/app/api/v1` API routes · `src/lib/apiClient.ts` the only place the frontend calls the API · `src/server` backend logic (one folder per feature) · `src/shared` Zod schemas and types · `drizzle` migrations · `supabase` local database config. Details: `CLAUDE.md` §3.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Documents
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [`CLAUDE.md`](CLAUDE.md): build rules for the coding agent
+- [`docs/requirements.md`](docs/requirements.md): the spec
+- [`docs/user-flow.md`](docs/user-flow.md): screens and flows
+- [`docs/tech-stack.md`](docs/tech-stack.md): stack decisions
+- [`docs/implementationplan.md`](docs/implementationplan.md): tasks and status

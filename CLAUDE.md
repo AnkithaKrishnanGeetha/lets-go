@@ -2,13 +2,13 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.2 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.3 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
 Let's Go? is a mobile-first web app for leisure travellers (primary persona: Julia, 38, family of four). When a trip plan breaks (rain, tired or sick child, boredom, traffic), the traveller taps a reason and gets 2–3 checked alternatives that are open, reachable, suitable for the group and arrive before the next planned activity. No login: trips are accessed via private links. Success metric: 50 real trips with at least one accepted Plan B in month one.
 
-Source documents: `requirements.md` (acceptance criteria), `LetsGo_User_Flow.md`, `04-LetsGoMVPSetupPrinciples.md`, `LetsGo_Tech_Stack_Decisions.md`.
+Source documents (all in `docs/`): `requirements.md` (acceptance criteria), `user-flow.md`, `tech-stack.md`. Tasks and status: `docs/implementationplan.md`.
 
 ---
 
@@ -208,6 +208,46 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 
 ---
 
+## 16. Run commands
+
+| Command                                   | Purpose                                                   |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `npm run dev`                             | Start the dev server (http://localhost:3000)              |
+| `npm test`                                | Run all Vitest tests once (`npm run test:watch` to watch) |
+| `npm run lint`                            | ESLint                                                    |
+| `npm run typecheck`                       | TypeScript check (`tsc --noEmit`)                         |
+| `npm run format` / `npm run format:check` | Prettier: fix / check                                     |
+| `npm run build`                           | Production build                                          |
+
+Before saying a task is done, run `npm test`, `npm run lint`, `npm run typecheck` and `npm run format:check`.
+
+---
+
+## 17. Task loop, definition of done, commits
+
+The task list and status live in `docs/implementationplan.md`. Update the status there after every task.
+
+**Task loop (one task at a time):**
+
+1. Pick the next task. Plan it in plan mode, based on its requirement in `docs/requirements.md`.
+2. List the tests in plain language before any code; compare with the acceptance criteria. Wait for approval.
+3. Build it, run tests, lint and type check. Explain the changed files in plain language.
+4. If behaviour differs from `requirements.md`, propose the requirement change first (§14.7).
+5. Update the status in the plan, commit, push.
+
+**Definition of done (every task):**
+
+- The acceptance criteria of the named requirement(s) are met
+- Tests added and passing; lint and type check pass
+- No secrets in the code; `.env` files not committed
+- `requirements.md` updated if behaviour changed (with approval)
+- Status in `docs/implementationplan.md` updated
+- The owner can explain what the code does
+
+**Commits:** small commits, message format `task 4: add places provider (REQ-2.3)`. Git hooks must pass; never use `--no-verify`.
+
+---
+
 ## Change log
 
 | Date | Change |
@@ -218,3 +258,4 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | 15 Dec 2026 | v2.0: separate-backend option and CORS removed; API base path set in `apiClient.ts`; `trips/` feature folder; prompts per feature; Zod schemas in `src/shared/` are the API contract (no OpenAPI spec); laptop width and tab bar rules; sections renumbered |
 | 16 Dec 2026 | v2.1: safe changes (flags, rollback, migrations, stubs) |
 | 16 Dec 2026 | v2.2: rule 14.7, requirements stay the source of truth |
+| 16 Dec 2026 | v2.3: run commands, task loop, definition of done and commit format (§16–17); doc paths point to `docs/` |
