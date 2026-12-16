@@ -1,0 +1,208 @@
+# Let's Go? - Implementation Plan
+
+Version 1.1 · 16 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+
+**Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
+**Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
+
+---
+
+## 1. How we work
+
+### Task loop (one task at a time)
+
+1. Pick the next task from the table (section 3).
+2. In Claude Code (VS Code), ask for a plan in **plan mode**: "Plan task N: [task], based on [REQ-x.y] in `docs/requirements.md`." Ask Claude to list the tests it will write, in plain language, before any code. Compare the list with the acceptance criteria.
+3. Review the plan. Remove anything that isn't needed for this task.
+4. Approve. Claude builds it and runs tests, lint and type check.
+5. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
+6. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
+7. Update the status in this file, commit, push. Then the next task.
+
+### Definition of done (every task)
+
+- The acceptance criteria of the named requirement(s) are met
+- Tests added and passing; lint and type check pass
+- No secrets in the code; `.env` files not committed
+- `requirements.md` updated if behaviour changed (with approval)
+- Status in this file updated
+- You can explain what the code does
+
+### Keeping it simple (no over-engineering)
+
+- Build only what the task's requirement asks. Anything else goes to the "If time allows" list.
+- No new library, layer or abstraction without asking.
+- No interface or base class until there is a second real use.
+- Keep tasks small enough to review in one sitting.
+- Your strongest control is the review step: delete extra items from the plan before approving.
+
+### Parallel work
+
+One task at a time is the default. Tasks marked **∥** can run side by side in two Claude Code sessions, each in its own Git worktree (a separate copy of the project folder). Never more than two at once.
+
+### Commits
+
+Small commits, message format: `task 4: add places provider (REQ-2.3)`.
+
+---
+
+## 2. Status legend
+
+⬜ To do · 🔄 In progress · ✅ Done · ✂️ Cut
+
+---
+
+## 3. Tasks
+
+### Week 1: Plan B engine (no screens; tested with tests, scripts and curl)
+
+| # | Task | Requirement | Done when | Hours | ∥ | Status |
+|---|---|---|---|---|---|---|
+| 1 | Repo, tooling, CLAUDE.md | Build rules | Next.js app runs locally; private GitHub repo; lint, Prettier, type check, Vitest, Git hooks and GitHub Actions run green; docs in `docs/`; folder structure from build rules §3 | 6 | | ⬜ |
+| 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | ⬜ |
+| 3 | Plan B engine with fake data + the four checks | REQ-2.3, 2.4 | `getPlanB(situation)` returns 2–3 options from fake providers; each check is a separate tested function, incl. the edge cases of REQ-2.4 | 10 | | ⬜ |
+| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; destination search ready for the form | 10 | ∥ 5 | ⬜ |
+| 5 | Weather (Open-Meteo) | REQ-3.2 | `providers/weather.ts` returns hourly weather 07:00–22:00; cached 30 min; "Weather unavailable" fallback | 4 | ∥ 4 | ⬜ |
+| 6 | AI picks the options | REQ-2.3, AI rules §8 | `providers/ai.ts` (Haiku via Vercel AI SDK); answer validated with Zod, one retry, unknown IDs dropped, 20 s timeout; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 6 | | ⬜ |
+
+**Before task 4:** Google Cloud project with Places API (New) + Routes API, billing and a budget alert. **Before task 6:** Anthropic API key with a spending limit.
+
+### Week 2: Screens
+
+| # | Task | Requirement | Done when | Hours | ∥ | Status |
+|---|---|---|---|---|---|---|
+| 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips, activities, Plan B requests, options, events) and first migration incl. row-level security; `POST /api/v1/trips` creates owner + share tokens (only hashes stored); `GET` by owner token; tested with curl | 8 | ∥ 8 | ⬜ |
+| 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ⬜ |
+| 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search; "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
+| 10 | Trip overview, daily view, tab bar | REQ-1.5, 3.1, 1.7, 3.2 | Day cards, daily view with weather and "Rain likely", tab bar (owner: 4 tabs), Today greyed out outside trip dates | 8 | | ⬜ |
+| 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged | 10 | | ⬜ |
+| 12 | Vercel deployment | Tech stack §8 | Supabase cloud project (Frankfurt) with migrations applied; env variables set; region Frankfurt; a demo trip works end to end on the live URL | 3 | | ⬜ |
+
+### Week 3: Complete and demo
+
+| # | Task | Requirement | Done when | Hours | ∥ | Status |
+|---|---|---|---|---|---|---|
+| 13 | Free text + refresh | REQ-2.2, 2.5 | Free text alone or with a reason; "Show other options" excludes shown options, max 3 refreshes | 4 | | ⬜ |
+| 14 | Share link | REQ-4.2, 1.7 | Share tab; companion view with "View only" banner and 2 tabs; no owner actions | 4 | ∥ 15 | ⬜ |
+| 15 | Privacy page + manual deletion | REQ-4.3, 4.5 | Privacy page; Settings tab with "Delete trip"; deleted links show "This trip doesn't exist or was deleted" | 4 | ∥ 14 | ⬜ |
+| 16 | Hardening + demo rehearsal | All | Full flow checked at laptop width; security checklist (section 6) done; code and security review; demo trip and demo script ready; rehearsed | 6 | | ⬜ |
+
+**Must-haves: about 100 hours.** Week 3 is lighter on purpose, as a buffer.
+
+### If time allows (cut in this order, first to last)
+
+| # | Task | Requirement | Hours | Status |
+|---|---|---|---|---|
+| C1 | "Already planned", move, free slot | REQ-2.3, 2.6, 3.1 | 5 | ⬜ |
+| C2 | "Plan B for rain" one-tap button | REQ-2.1 | 2 | ⬜ |
+| C3 | Automatic deletion (opt-in) + Supabase Cron | REQ-4.4 | 4 | ⬜ |
+| C4 | Edit trip | REQ-1.6 | 5 | ⬜ |
+| C5 | Paste a plan, AI fills the form | REQ-1.2, 1.3 | 6 | ⬜ |
+
+C3 (automatic deletion) is required before real travellers use the app, even if it's cut for the demo.
+
+---
+
+## 3b. How to check each task
+
+| # | How to check |
+|---|---|
+| 1 | `npm run dev` opens the start page; `npm test`, lint and type check pass; a commit runs the hooks; GitHub Actions is green after a push |
+| 2 | `npm test`: a valid sample trip is accepted; invalid ones are rejected (end date before start date, 0 adults, trip over 14 days) |
+| 3 | `npm test`: one test per check and per REQ-2.4 edge case. The try-it script prints 2–3 options from fake data; at 21:30 there are fewer or none |
+| 4 | Try-it script with real places for Heidelberg: check two places in Google Maps; travel times plausible; Google Cloud console shows one route matrix call per Plan B |
+| 5 | Script prints tomorrow's hourly weather for Heidelberg; compare with a weather app; with a broken connection you get "Weather unavailable" |
+| 6 | Script runs a full Plan B in under 60 s (time shown), 2–3 options with a "suitable for" hint; try rain, tired and 21:30 |
+| 7 | With `npm run dev` + curl: create a trip → token returned; read it back; wrong token → "not found"; missing destination → clear error; the local Supabase dashboard shows only token hashes |
+| 8 | Browser at phone width (developer tools) and laptop width; texts match REQ-1.1; "Start a trip" opens Create trip |
+| 9 | Wrong inputs show the REQ-1.4 messages; save → "Trip saved" dialog; copy the link, open it in a new tab → trip loads |
+| 10 | Open a saved trip: day cards, daily view, weather, tab bar; a trip that includes today vs one that doesn't → Today usable vs greyed out |
+| 11 | Full flow: Something changed? → Rain → options → Choose this → Confirm → activity marked "Plan B", toast; the events table has request and accept rows without trip content |
+| 12 | Same flow on the live Vercel URL, on laptop and phone |
+| 13 | Text only, text + reason, empty text → message; refresh 3 times → "That's all we found nearby" |
+| 14 | "View as companion": View only banner, 2 tabs, no Plan B or edit; owner accepts a Plan B → companion reloads and sees it |
+| 15 | Privacy page from the footer; delete a trip → message; old owner and share links → "doesn't exist or was deleted" |
+| 16 | Run the demo script start to finish twice without help; security checklist ticked |
+
+---
+
+## 4. Task 1 in detail: creating the repo
+
+1. Install Git, Node.js (current LTS), VS Code with the Claude Code extension. (Docker Desktop and the Supabase CLI are needed from task 7.)
+2. Create the app: `npx create-next-app@latest lets-go` (TypeScript, Tailwind, ESLint, App Router, `src/` folder).
+3. Create a **private** GitHub repo and push the first version. It can be made public later; the whole history becomes public then, so secrets must never be committed.
+4. Add the documents (section 5) and `CLAUDE.md`.
+5. Add Prettier, Vitest, Husky + lint-staged, the GitHub Actions workflow, shadcn/ui.
+6. Create the folder structure from build rules §3 (empty folders with a short README where useful).
+7. Check `.gitignore` covers `.env*` (except `.env.example`) and `node_modules/`.
+8. Commit, push, check that GitHub Actions runs green.
+
+Each library is added in the task that first needs it (e.g. Drizzle in task 7, AI SDK in task 6).
+
+---
+
+## 5. Documents in the repo
+
+| File | Purpose |
+|---|---|
+| `CLAUDE.md` | Build rules (`06-LetsGo_Build_Rules.md`), read by Claude in every session |
+| `README.md` | What the project is, how to run it |
+| `docs/requirements.md` | The spec: what to build |
+| `docs/user-flow.md` | Screens and flows |
+| `docs/tech-stack.md` | Stack decisions and trade-offs |
+| `docs/implementationplan.md` | This file: tasks and status |
+| `.env.example` | Names of all environment variables, no values |
+| `.gitignore` | Files Git must skip (`.env*`, `node_modules/`) |
+
+Not in the repo: the technical handoff and the Word files (long background, some older ideas).
+
+**To add to `CLAUDE.md` in task 1:** run commands (`npm run dev`, `npm test`, lint, type check), the task loop and definition of done from section 1, the commit format, and a pointer to this file.
+
+---
+
+## 6. Security checklist
+
+| Risk | Protection |
+|---|---|
+| SQL injection | Drizzle queries only; never build SQL from text |
+| Leaked keys (database, Google, Claude) | `.env` files not committed; keys used only in `src/server/`; never `NEXT_PUBLIC_` for secrets |
+| Bad input | Zod validation on every API request |
+| Wrong access | Token check on every trip route, with tests (owner vs share) |
+| Manipulated pasted text or AI output | AI answers validated with Zod; options only from real candidates |
+| Browser access to Supabase | Row-level security on every table, no policies |
+| Cost abuse of Google and AI endpoints | Budget alerts and spending limits (before tasks 4 and 6) |
+| Vulnerable packages | `npm audit` in CI |
+
+If a key ever reaches GitHub: replace the key; deleting the commit is not enough.
+
+---
+
+## 7. Tools
+
+| Purpose | Tool |
+|---|---|
+| Coding | VS Code + Claude Code (plan mode for every task) |
+| Task tracking | This file (status column) |
+| Automated checks | Husky + lint-staged (pre-commit, pre-push), GitHub Actions |
+| Code review | Your own review of the changes + Claude Code's review commands (`/review`, `/security-review`) |
+| API testing without screens | curl, Vitest |
+| Deployment | Vercel (task 12) |
+
+---
+
+## 8. Open points
+
+| # | Topic | Decide by |
+|---|---|---|
+| O1 | Events need an anonymous trip ID (no trip content) so that "50 trips with an accepted Plan B" can be counted; build rules currently mention only request and option IDs | Task 7 |
+| O2 | Fill button label "Use my plan" or "Let's go!" (requirements Q1) | Task C5 |
+| O3 | Demo date | Now |
+
+---
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 16 Dec 2026 | v1.0: first version (Plan B engine first, own task list instead of OpenSpec, 16 tasks + 5 optional, Vercel in task 12) |
+| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended |

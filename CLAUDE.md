@@ -1,0 +1,220 @@
+@AGENTS.md
+
+# Let's Go? - Build Rules for the Coding Agent
+
+Version 2.2 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+
+## Project in one paragraph
+
+Let's Go? is a mobile-first web app for leisure travellers (primary persona: Julia, 38, family of four). When a trip plan breaks (rain, tired or sick child, boredom, traffic), the traveller taps a reason and gets 2–3 checked alternatives that are open, reachable, suitable for the group and arrive before the next planned activity. No login: trips are accessed via private links. Success metric: 50 real trips with at least one accepted Plan B in month one.
+
+Source documents: `requirements.md` (acceptance criteria), `LetsGo_User_Flow.md`, `04-LetsGoMVPSetupPrinciples.md`, `LetsGo_Tech_Stack_Decisions.md`.
+
+---
+
+## 1. Stack (do not change without asking)
+
+- TypeScript (strict mode) everywhere: React screens in `.tsx`, API and logic in `.ts`
+- Next.js + React, Tailwind CSS + shadcn/ui + lucide icons
+- Backend: **Next.js Route Handlers** (REST under `/api/v1/...`), all logic in `src/server/`, deployed with the frontend on Vercel Hobby (functions region Frankfurt)
+- PostgreSQL on **Supabase (Frankfurt), used only as the database**, accessed with **Drizzle ORM**; table changes only through **Drizzle Kit migrations**; connection via the Supabase **session pooler** connection string
+- Local development database: **Supabase CLI in Docker** (`supabase start`)
+- Nightly deletion: **Supabase Cron** (pg_cron), defined in a Drizzle custom migration
+- Package manager: **npm** only
+- Vercel AI SDK + Claude Haiku, Zod for all schemas
+- Google Places API (New), Google Routes API, Open-Meteo
+- Vitest for tests, ESLint + Prettier, TypeScript check (`tsc`); Git hooks with Husky + lint-staged; GitHub Actions for CI
+
+Never add a new library, service or provider without asking first and explaining why.
+
+---
+
+## 2. Architecture rules
+
+1. **Three layers, always:** Screens → API → Plan B engine → data providers (places, routes, weather, AI).
+2. **Screens never call the AI, external APIs or the database directly.** They only call the backend API.
+3. **All frontend API calls go through one file:** `src/lib/apiClient.ts`. The base path `/api/v1` is set once in that file (same domain, no environment variable needed). Screens never call `fetch` directly.
+4. **No Next.js Server Actions.** The frontend reaches the backend only through Route Handlers. No database, AI or provider calls inside page components.
+5. **API routes are thin:** read the request, validate with Zod, call code in `src/server/`, return JSON. No business logic in routes.
+6. **The Plan B engine is a separate module** with a `Situation` input type and an `Option` output type. It doesn't know where the Situation comes from.
+7. **API rules:** plain JSON in and out, versioned paths (`/api/v1/...`), tokens in the path or a header, no cookies or framework sessions.
+8. **No hard-coded assumptions** like "there is exactly one booking". `fixedCommitments` is a list (empty in the MVP).
+9. **Small files with one job each.** Never put everything in one big file because it was faster to generate.
+10. **Only `app/` creates URLs.** Route Handlers in `src/app/api/v1/` are the only entry points; `src/server/` is reached by import only. Every file in `src/server/` starts with `import "server-only"`.
+11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
+
+---
+
+## 3. Folder structure
+
+```
+src/
+  app/              → screens (pages); only this folder creates URLs
+  app/api/v1/       → thin API routes (the only entry points to the backend)
+  lib/apiClient.ts  → the only place the frontend calls the API
+  server/           → business logic, reached by import only ("server-only")
+    trips/          → feature: create, read, update, delete trips; read the pasted plan with AI; prompts, tests
+    planb/          → feature: engine, check functions, prompts, tests
+    providers/      → shared: places.ts, routes.ts, weather.ts, ai.ts
+    db/             → shared: Drizzle schema.ts + queries + connection
+    tokens/         → shared: token creation + hashing
+  shared/           → Zod schemas + derived types (Situation, Option, Trip, API requests and responses)
+drizzle/            → generated migration files (committed to Git)
+supabase/           → Supabase CLI config for the local database
+```
+
+---
+
+## 4. API endpoints (MVP)
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/trips/extract` | AI reads the pasted plan (REQ-1.2, 1.3) |
+| `POST /api/v1/trips` | Save a trip, return owner + share links |
+| `GET / PATCH / DELETE /api/v1/trips/{ownerToken}` | View, edit, delete |
+| `GET /api/v1/shared/{shareToken}` | Read-only view |
+| `GET /api/v1/trips/{token}/weather?date=` | Hourly weather |
+| `POST /api/v1/trips/{token}/plan-b` | Situation in → options out |
+| `POST /api/v1/plan-b/{requestId}/accept` | Accept an option, update the day |
+
+The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside the database.
+
+**API contract:** the Zod schemas in `src/shared/` define every request and response. Both the Route Handlers and `apiClient.ts` use them; there is no separate API spec. When an endpoint changes, change its schema first.
+
+---
+
+## 5. Security and privacy rules
+
+1. **Database access only from the backend** (`src/server/db/`). The connection string lives only in environment variables on the server.
+2. **Never use `NEXT_PUBLIC_` variables for secrets.** That prefix puts values into browser code anyone can read.
+3. **Supabase is only the Postgres database.** No Supabase Auth, no Supabase client library (browser or server); the browser never talks to Supabase directly. Only the backend connects, through Drizzle with the session pooler connection string. Row-level security is switched on for every table with **no policies**, so nothing is allowed through Supabase's public API.
+4. **Tokens:** at least 128 bits from Node's `crypto` (never `Math.random`), separate owner and share tokens, store **only a hash** of each token.
+5. **Trip pages** set `Referrer-Policy: no-referrer` and `noindex`.
+6. **No personal data:** no names, email addresses or phone numbers. Only trip content.
+7. **Deletion:** deleting a trip removes all linked data (cascade). A nightly Supabase Cron job deletes trips past their deletion date (opt-in: 30 days after trip end; otherwise at most 3 months), including any missed by earlier runs.
+8. **No secrets in code or Git.** Use environment variables; keep `.env` files out of Git.
+
+---
+
+## 6. Database rules
+
+1. Define tables in Drizzle (`src/server/db/schema.ts`), never by clicking in the Supabase dashboard.
+2. **Normal columns** for data you filter, sort, link or rely on (dates, deletion date, token hashes, activity times, event types).
+3. **`jsonb`** only for data you store as a record and read back, or whose shape is still changing (Situation snapshot, raw AI extraction).
+4. Activities are a proper table, never `jsonb`.
+5. Use standard Postgres in application code. Supabase-specific SQL (row-level security, Supabase Cron) is allowed only in migrations, never in application code.
+6. Table changes go through **Drizzle Kit migrations only**: edit `schema.ts` → `npx drizzle-kit generate` → apply to the local database first → then to Supabase cloud. Commit every migration file.
+7. Supabase-specific SQL (row-level security on every table, the Supabase Cron deletion job) goes into Drizzle **custom migrations**, so it's in Git too.
+8. **Connections:** use the Supabase **session pooler** connection string (`DATABASE_URL`) for the app, migrations and CI. Never use the direct connection string (IPv6 only; Vercel and GitHub Actions can't reach it). Locally, use the Supabase CLI's local connection string.
+9. Create one database client in `src/server/db/` and reuse it; don't open new connections per query.
+
+---
+
+## 7. Plan B engine and check rules
+
+1. **AI picks and explains, code checks the facts.**
+2. The AI only chooses from real places returned by the places API.
+3. Each check is a small, separate, tested function:
+   - Open at arrival and for at least 60 more minutes
+   - Reachable within the disruption's travel-time limit (with the trip's transport)
+   - Suitable for the group (no adult-only places when children are in the group)
+   - Arrival before the next planned activity, or before 22:00 if there is none
+   - Later: back in time for fixed commitments
+4. Pre-filter in code (closed, too far in a straight line) **before** requesting travel times.
+5. Request travel times for all candidates in **one** route matrix call.
+6. Run independent calls (places, weather) **in parallel**.
+7. Every option gets an ID. Log events (request, refresh, accept) anonymously with request and option IDs, **without trip content**.
+
+---
+
+## 8. AI rules
+
+1. Call the AI only from `src/server/providers/ai.ts`, via the Vercel AI SDK. The model name is set in one place.
+2. Every AI response is validated against a Zod schema. If validation fails, retry once, then return a clear error.
+3. If the AI returns an option ID that wasn't in the candidate list, drop that option.
+4. Send only what's needed: trip content. No tokens, no identifying data.
+5. Prompts live with their feature (`trips/prompts.ts`, `planb/prompts.ts`), versioned in Git, never inline in routes.
+6. Set a timeout on AI calls (about 20 s) so the 60 s goal holds.
+7. Log model name, prompt version, duration and success per request (no trip content).
+
+---
+
+## 9. Data provider rules
+
+1. One file per provider in `src/server/providers/`. Swapping a provider changes only that file.
+2. Request only the fields needed (fewer fields can mean a cheaper pricing tier).
+3. Cache weather per destination for 30 minutes; cache places briefly.
+4. If weather fails, the view still works and shows "Weather unavailable".
+5. Never call a provider from screen code.
+
+---
+
+## 10. Testing and code quality
+
+1. Write tests (Vitest) for every check function, token logic and engine behaviour. Run tests after every change.
+2. Keep the F1 50-scenario quality test as a runnable script.
+3. ESLint + Prettier must pass. TypeScript strict mode, no `any` unless explained.
+4. GitHub Actions runs lint, type check and tests on every push.
+5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
+6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
+7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead.
+
+---
+
+## 11. Local development
+
+1. Run the local database with the Supabase CLI (`supabase start`, needs Docker Desktop).
+2. Test every migration and the deletion job against the local database before applying anything to Supabase cloud.
+3. Keep local and cloud connection strings in separate `.env` files that are not committed.
+
+---
+
+## 12. Packages and dependencies
+
+1. Use **npm** only. Never mix package managers; if a `bun.lockb`, `yarn.lock` or `pnpm-lock.yaml` appears (e.g. from the Lovable export), remove it and run `npm install`.
+2. Commit `package.json` and `package-lock.json`; never commit `node_modules/`.
+3. Development-only tools (Vitest, ESLint, Prettier) are installed with `npm install -D`.
+4. Ask before adding any new package, and explain why it's needed.
+
+---
+
+## 13. UX rules (from requirements)
+
+1. Mobile-first (390 px), touch targets at least 44 px. Every screen also works at **laptop width** (the demo is shown on a laptop).
+2. Navigation: tab bar Today / Trip / Share / Settings on the owner link, Today / Trip on the share link; no tab bar on the landing page, Create trip screen or privacy page (REQ-1.7).
+3. Every action shows a loading state and a clear error message on failure.
+4. Everything in English.
+
+---
+
+## 14. How to work
+
+1. One small task at a time, ideally one requirement or acceptance criterion.
+2. For bigger features, propose a plan first and wait for approval.
+3. After each change: run tests and lint, summarise what changed and why.
+4. Explain non-obvious code in plain language. The owner must be able to explain every part.
+5. Ask instead of assuming when something is unclear.
+6. Never skip or weaken a check, test or security rule to make something work. Flag the problem instead.
+7. **Requirements stay the source of truth.** If something must work differently from `requirements.md` (a gap, a contradiction, or a better solution found during the build), stop and propose the change first. Only after approval: update `requirements.md` (the requirement, the decision log and the change log) in the same commit as the code. Never change behaviour without updating the requirement, and never update a requirement without approval.
+
+---
+
+## 15. Safe changes
+
+1. Put unfinished or risky features behind a simple on/off flag set on the server. No flag service.
+2. Every change must be reversible: small commits, and roll back on Vercel if production breaks.
+3. Database migrations must keep the previous app version working (add first, remove later).
+4. Stubs and fake data are for development only and are never shown to real users as real.
+
+---
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 11 Dec 2026 | v1.0: first version |
+| 14 Dec 2026 | v1.1: Route Handlers, npm, Supabase-only-as-database rule |
+| 15 Dec 2026 | v1.2: final stack (Drizzle migrations, session pooler, Supabase Cron, Git hooks, local Supabase) |
+| 15 Dec 2026 | v2.0: separate-backend option and CORS removed; API base path set in `apiClient.ts`; `trips/` feature folder; prompts per feature; Zod schemas in `src/shared/` are the API contract (no OpenAPI spec); laptop width and tab bar rules; sections renumbered |
+| 16 Dec 2026 | v2.1: safe changes (flags, rollback, migrations, stubs) |
+| 16 Dec 2026 | v2.2: rule 14.7, requirements stay the source of truth |

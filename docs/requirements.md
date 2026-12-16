@@ -1,0 +1,642 @@
+# Let's Go? – MVP Requirements
+
+Version 1.6 · 14 December 2026 (see change log at the end)
+Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
+Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
+
+---
+
+## 0. Context
+
+**Product:** Let's Go? is a mobile-first web app that helps leisure travellers adapt their plans when something changes during a trip ("Plan B").
+
+**MVP goal:** one complete, working flow: create trip → view trip → trigger Plan B → accept an option → share the plan. No accounts.
+
+**Success metric:** 50 real trips with at least one accepted Plan B in the first month.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| Trip | Destination, start date, end date, group, transport, days, deletion settings |
+| Day | One calendar date within the trip, with 0–n activities |
+| Activity | Day, time (optional), name, place (optional, with the provider's place ID when matched), type (`indoor` / `outdoor` / `unknown`), Plan B marker |
+| Group | Number of adults and the age of each child |
+| Transport | `walking_public_transport` (default) or `car` |
+| Disruption | `rain`, `tired`, `bored`, `sick`, `traffic`, or free text |
+| Option | A real place suggested as Plan B, with category, travel time, opening hours, weather and a "suitable for" hint |
+| Plan B session | One Plan B request, including its refreshes, until an option is chosen or the user leaves |
+| Owner link | Trip link with full access (view, edit, Plan B, share, delete) |
+| Share link | Trip link with read-only access |
+| Free slot | A time on a day whose activity was moved to another day by Plan B (REQ-2.6) |
+| Create trip screen | One screen with a text box and the trip form; text can fill the form (REQ-1.2, 1.3) |
+| Tab bar | Navigation on trip pages: Today, Trip, Share, Settings (owner); Today, Trip (companion) (REQ-1.7) |
+| Plan B sheet | The panel opened by "Something changed?" with the reason buttons and the free-text field (REQ-2.1, 2.2) |
+| Dialog | A pop-up box in the middle of the screen; the page behind is dimmed until a button is chosen |
+| Toast | A short message near the bottom of the screen that disappears by itself after a few seconds; may carry one button |
+
+### Global constraints
+
+- **C-G1:** Mobile-first, responsive web app. Must work on current Chrome, Safari and Firefox, on phones and laptops.
+- **C-G2:** No login or accounts. Access only through owner and share links.
+- **C-G3:** UI language is English.
+- **C-G4:** One destination (city or area) per trip. Trips last 1–14 days.
+- **C-G5:** All times use the destination's local time zone.
+- **C-G6:** Places come only from a places data provider (e.g. Google Places). The AI must never invent places, opening hours or travel times. **The AI selects and explains; code verifies.**
+- **C-G7:** Weather comes from Open-Meteo (hourly forecast).
+- **C-G8:** Personal data is limited to trip content. No names, email addresses or phone numbers are collected.
+- **C-G9:** Keep the architecture simple: UI → API → Plan B engine module → data providers. The UI never calls the AI or external APIs directly.
+- **C-G10:** Every Plan B request, refresh and accepted option is logged as an anonymous event (no trip content), with a request ID and option IDs, to measure the success metric.
+- **C-G11:** Touch targets are at least 44 px. Every action shows a loading state and a clear error message on failure.
+
+### Out of scope for the MVP
+
+Accounts and login · traveller profiles · guided itinerary creation · fixed commitments · recommendation rationale beyond the short "suitable for" hint · navigation handover · recommendation feedback (including "Not now" / "Not for us" on options) · clarifying question after free text · cost level on options · interests and pace · travel times and opening hours per activity in the daily view · highlighting recent changes for companions · ideas for a future day (plan-ahead mode) · undo · nearby places explorer · home weather · local events · PIN / link renewal · proactive alerts · native app · payments · languages other than English.
+
+---
+
+## E1: Trip Setup
+
+### REQ-1.1 Landing page
+
+**User story:** As a traveller, I want to understand quickly what the app does, so that I can decide to start a trip.
+
+**Acceptance criteria**
+- **Given** I open the app URL **when** the page loads **then** I see the umbrella line *"Your always-on travel companion"*, the headline **"Plans change. Your day doesn't have to."**, a one-line value statement, a 3-step "how it works" and one button: **"Start a trip"**.
+- **Given** I read "how it works" **when** the page loads **then** the 3 steps are: **1. Add your trip** (paste your plan or fill in a short form), **2. Follow your day** (your plan and the hourly weather in one place), **3. Plans change?** (get your Plan B in under a minute).
+- **Given** I'm on the landing page **when** I tap "Start a trip" **then** I go to the Create trip screen (REQ-1.2).
+- **Given** I'm on any page **when** I look at the footer **then** I see a "Privacy" link (REQ-4.3).
+
+**Constraints**
+- Static content; loads in under 2 seconds on a mobile connection.
+
+**Edge cases**
+- JavaScript disabled → a `<noscript>` message: "Please enable JavaScript to use Let's Go?".
+
+**Risks & assumptions**
+- Landing texts agreed on 14 Dec 2026 (see product brief, "Positioning"); final polish by the product owner.
+- The landing page promises only what the MVP does; no future features are advertised.
+
+---
+
+### REQ-1.2 Create trip screen
+
+**User story:** As a traveller, I want to create my trip on one screen, either by pasting or writing my plan or by filling in a short form, without first choosing a method.
+
+**Acceptance criteria**
+- **Given** I open the Create trip screen **when** it loads **then** I see, on one screen: a text box "Paste or write your plan" with a character counter and a button that fills the form from the text (**label open: "Use my plan" or "Let's go!"**, see Q1), followed by the trip form (REQ-1.4) and the **"Save trip"** button.
+- **Given** the text box is empty **when** the screen loads **then** it shows a faded sample plan as placeholder text (e.g. "Heidelberg, 14–16 June. 2 adults, kids 5 and 8. Sat 10:00 castle, 14:00 boat tour…"), which disappears as soon as I type or paste.
+- **Given** I paste text into the text box **when** the paste completes **then** the form is filled from the text automatically (REQ-1.3).
+- **Given** I type text into the text box **when** I tap the fill button (label open, Q1) **then** the form is filled from the text (REQ-1.3).
+- **Given** I don't want to use text **when** I fill in the form directly **then** I can save the trip without using the text box.
+- **Given** all mandatory fields are valid **when** I tap "Save trip" **then** the trip is saved, the deletion settings are applied (REQ-4.4), links are created (REQ-4.1) and I go to the trip overview (REQ-1.5).
+
+**Constraints**
+- Text length: 0–5,000 characters; a character counter is shown.
+- The placeholder sample is never sent or saved.
+- On phones, the text box comes first and the form below it; on larger screens they may sit side by side.
+- The fill button is disabled when the text box is empty.
+
+**Edge cases**
+- Text longer than 5,000 characters → input stops at the limit and the counter shows it.
+- Paste and button tapped quickly after each other → only one fill request is sent.
+
+**Risks & assumptions**
+- Users may skip the text and use only the form; both paths must lead to the same saved trip.
+
+---
+
+### REQ-1.3 Fill the form from text
+
+**User story:** As a traveller with an existing plan, I want my pasted or written text to fill the form for me, so that I only have to check and correct it.
+
+**Acceptance criteria**
+- **Given** a fill is triggered (REQ-1.2) **when** it runs **then** I see a loading state ("Reading your plan…") and the system extracts destination, dates, group, transport and activities from the text.
+- **Given** extraction finishes **when** form fields are **empty** **then** they are filled from the text and marked "From your text".
+- **Given** I already entered or changed a field myself **when** the text gives a different value **then** my value is kept and a note asks: "Your text says [value]. Use that?" with "Use it" and "Keep mine".
+- **Given** a mandatory field (destination, dates, group) is missing or unclear after extraction **when** the form is shown **then** that field is highlighted so I can fill it in.
+- **Given** transport isn't mentioned **when** extraction finishes **then** transport is set to `walking_public_transport` (if the field is still empty).
+- **Given** activities are found **when** the form is filled **then** they appear in the activity list per day (time, name, place) and I can edit or delete them, or add new ones.
+- **Given** an activity's place can't be matched to a real place **when** it's shown **then** it keeps its name and is marked "Location unknown".
+- **Given** extraction takes longer than 30 seconds or fails **when** I'm waiting **then** I see "We couldn't read your plan. Please fill in the form." with "Try again"; the form stays usable.
+
+**Constraints**
+- The text is sent to the AI provider only for extraction. It isn't stored until the trip is saved.
+- Extraction returns structured data matching the Trip and Activity fields in the glossary.
+- Each activity gets a type (`indoor` / `outdoor` / `unknown`), set automatically from its name and place category. Matched activities keep the provider's place ID.
+- Filling never saves the trip; only "Save trip" does.
+
+**Edge cases**
+- Text with no travel content (e.g. a recipe) → "We couldn't find a trip in this text. Please fill in the form."
+- Dates in the past → allowed, with the warning "These dates are in the past".
+- Trip longer than 14 days → the user is asked to shorten the dates.
+- Several destinations → the first is used, with the note "Let's Go? supports one destination per trip for now".
+- Activity with no time → listed as "Anytime" at the end of the day.
+- Two activities at the same time → both kept.
+- Filling a second time after editing the text → only empty fields are filled; changed values trigger the "Use that?" note.
+
+**Risks & assumptions**
+- Extraction quality varies with messy text. The user always checks the form before saving.
+- Automatic indoor/outdoor classification may be wrong; `unknown` is used when unsure.
+
+---
+
+### REQ-1.4 Trip form and saving
+
+**User story:** As a traveller, I want a short form with clear rules, so that my trip is complete and correct when I save it.
+
+**Acceptance criteria**
+- **Given** I'm on the Create trip screen **when** I look at the form **then** I see:
+  - **Mandatory:** destination, start date, end date, number of adults, children's ages
+  - **Optional:** transport (default `walking_public_transport`) and activities
+  - the unticked checkbox for automatic deletion (REQ-4.4)
+- **Given** a mandatory field is empty or invalid **when** I tap "Save trip" **then** the field is highlighted with a clear message, and nothing is saved.
+- **Given** I don't choose transport **when** the trip is saved **then** transport is `walking_public_transport`.
+- **Given** I add an activity **when** I enter day, time (optional), name and place (optional) **then** it appears in the list and I can remove it.
+- **Given** all mandatory fields are valid **when** I tap "Save trip" **then** the trip is saved, the deletion settings are applied (REQ-4.4), links are created (REQ-4.1) and I go to the trip overview (REQ-1.5).
+- **Given** I add no activities **when** the trip is saved **then** all days are empty, and Plan B still works (REQ-2.3: "Ideas for now").
+
+**Constraints**
+- Destination input uses autocomplete from the places provider.
+- Group: 1–10 people in total, at least 1 adult; children's ages 0–17.
+- Dates: end date on or after start date; maximum 14 days.
+- Transport options: "Walking and public transport" (default) or "Car".
+- The same form and validation are reused for editing (REQ-1.6), without the text box in the MVP.
+
+**Edge cases**
+- End date before start date → error "End date must be after start date".
+- Trip longer than 14 days → error "Trips can be up to 14 days".
+- Destination not selected from the list → "Please choose a destination from the list".
+
+**Risks & assumptions**
+- None beyond the global constraints.
+
+---
+
+### REQ-1.5 Trip overview
+
+**User story:** As a traveller, I want to see my whole trip at a glance, so that I know what's planned each day.
+
+**Acceptance criteria**
+- **Given** I open my trip **when** the overview loads **then** I see destination, dates, group, transport, the deletion date (REQ-4.4) and one card per day with up to 3 activities, plus "+N more" if there are more.
+- **Given** a day has no activities **when** it's shown **then** the card says "No plans yet".
+- **Given** I tap a day card **when** it opens **then** I go to the daily view for that day (REQ-3.1).
+- **Given** today is within the trip dates **when** the overview loads **then** today's card is highlighted.
+- **Given** I'm on the owner link **when** the overview loads **then** I see the buttons "Edit trip" (REQ-1.6) and, when today is within the trip dates, **"Open today"** (opens today's daily view). Sharing and deleting are on the Share and Settings tabs (REQ-1.7).
+
+**Constraints**
+- A separate view from the daily view.
+- The share link uses the same layout, without the "Edit trip" button and without the Share and Settings tabs.
+- The overview is the **Trip** tab (REQ-1.7).
+
+**Edge cases**
+- A 14-day trip → all days are shown in a scrollable list.
+
+**Risks & assumptions**
+- None.
+
+---
+
+### REQ-1.6 Edit trip
+
+**User story:** As a traveller, I want to edit my trip at any time, so that it stays correct when details change.
+
+**Acceptance criteria**
+- **Given** I'm on the owner link **when** I tap "Edit trip" **then** I can change destination, dates, number of adults, children's ages, transport and activities (add, edit, delete).
+- **Given** I change something **when** I tap "Save trip" **then** the changes are saved, and the overview, daily views and share link show the updated trip.
+- **Given** a mandatory field is empty or invalid **when** I tap "Save trip" **then** the field is highlighted, and nothing is saved.
+- **Given** I shorten the dates and days with activities would be removed **when** I tap "Save trip" **then** I see "X activities on removed days will be deleted. Continue?" with "Continue" and "Cancel".
+- **Given** I change the destination **when** I tap "Save trip" **then** I see the note "Activity places may no longer match the new destination. Please check your activities."
+- **Given** I change the end date **when** the trip is saved **then** the deletion date is recalculated (REQ-4.4).
+- **Given** I tap "Cancel" **when** editing **then** nothing changes.
+
+**Constraints**
+- Owner link only.
+- Reuses the form and validation from REQ-1.4 (without the text box in the MVP); the same limits apply.
+
+**Edge cases**
+- Two people edit on two devices at the same time → the last save wins.
+
+**Risks & assumptions**
+- Activities marked "Plan B" can be edited like any other activity.
+
+---
+
+### REQ-1.7 Navigation
+
+**User story:** As a traveller, I want to move quickly between today's plan, the whole trip, sharing and settings, so that I find what I need while I'm out.
+
+**Acceptance criteria**
+- **Given** I open a trip page with the owner link **when** it loads **then** I see a tab bar with **Today**, **Trip**, **Share** and **Settings**; the current tab is highlighted.
+- **Given** I open a trip page with the share link **when** it loads **then** the tab bar shows only **Today** and **Trip**.
+- **Given** today is within the trip dates **when** I tap **Today** **then** today's daily view opens (REQ-3.1).
+- **Given** today is outside the trip dates **when** the page loads **then** **Today** is greyed out and can't be used; days are opened from the Trip tab.
+- **Given** I tap **Trip** **when** the tab opens **then** I see the trip overview (REQ-1.5).
+- **Given** I tap **Share** **when** the tab opens **then** I see the Share tab (REQ-4.2).
+- **Given** I tap **Settings** **when** the tab opens **then** I see the automatic-deletion switch with the deletion date (REQ-4.4), a link to the privacy notice (REQ-4.3) and "Delete trip" (REQ-4.5).
+- **Given** I'm on the landing page, the Create trip screen or the privacy page **when** it loads **then** there is no tab bar.
+
+**Constraints**
+- Owner link: 4 tabs; share link: 2 tabs. The backend still enforces owner vs share access.
+- On phones the tab bar sits at the bottom of the screen. On laptops its position (bottom or top) and the look are still open.
+- Touch targets at least 44 px (C-G11).
+
+**Edge cases**
+- Greyed-out Today → a short hint explains why, e.g. "Your trip starts on 13 June" or "Your trip has ended".
+
+**Risks & assumptions**
+- Plan B outside the trip dates stays possible from any daily view (REQ-2.1).
+
+---
+
+## E2: Plan B Engine
+
+### REQ-2.1 Quick disruption input
+
+**User story:** As a traveller whose plan just broke, I want to start a Plan B in one or two taps.
+
+**Acceptance criteria**
+- **Given** I'm in the daily view on the owner link **when** the view loads **then** I see a **"Something changed?"** button that stays visible at the bottom of the screen.
+- **Given** I tap "Something changed?" **when** the Plan B sheet opens **then** I see buttons for **Rain, Tired, Bored, Sick and Traffic**, the free-text field (REQ-2.2) and the affected activity ("Next up: [activity], [time]").
+- **Given** the Plan B sheet is open **when** I tap a reason button **then** Plan B starts immediately (no extra button), and the request uses: the current time, my location, the trip (group, transport), the selected disruption and the **affected activity** (the next upcoming activity today, if any).
+- **Given** an outdoor activity today is flagged "Rain likely" (REQ-3.2) **when** I tap **"Plan B for rain"** on it **then** a Rain Plan B starts directly for that activity, without opening the sheet.
+- **Given** I tap a button **when** location permission is granted **then** the device location is used.
+- **Given** location permission is denied or unavailable **when** Plan B starts **then** I'm asked to enter a place (with autocomplete). If I skip this, the trip destination is used.
+
+**Constraints**
+- "Something changed?", the sheet and "Plan B for rain" are shown on the owner link only.
+- The sheet can be a bottom sheet or a pop-up (look still open).
+- From the daily view a Plan B takes two taps (open the sheet, tap a reason); from a "Rain likely" activity, one tap.
+
+**Edge cases**
+- Plan B used outside the trip dates → allowed, with the note "You're not on this trip right now; suggestions are for your current location and time."
+- Plan B tapped twice quickly → only one request is sent.
+
+**Risks & assumptions**
+- The meaning of each disruption is defined in REQ-2.3.
+
+---
+
+### REQ-2.2 Free-text input
+
+**User story:** As a traveller, I want to describe an unusual situation in my own words.
+
+**Acceptance criteria**
+- **Given** I'm in the Plan B sheet **when** I type text (1–300 characters) and tap "Find Plan B" **then** Plan B starts with my text as the disruption.
+- **Given** I typed text first **when** I then tap a reason button **then** Plan B starts immediately with both the reason and my text.
+- **Given** the text is empty **when** I tap "Find Plan B" **then** nothing is sent, and I see "Choose a reason or describe what happened".
+
+**Constraints**
+- Maximum 300 characters.
+
+**Edge cases**
+- Text unrelated to travel → treated as `bored` (general alternatives).
+
+**Risks & assumptions**
+- None.
+
+---
+
+### REQ-2.3 Alternative recommendations
+
+**User story:** As a traveller, I want 2–3 practical alternatives quickly, so that I can continue my day.
+
+**Acceptance criteria**
+- **Given** Plan B has started **when** I'm waiting **then** I see progress text (e.g. "Checking what's open nearby…").
+- **Given** Plan B has started **when** results are ready **then** I see 2–3 option cards, each with: name, category, travel time, opening hours today, weather now, a one-line "suitable for" hint, check badges for the checks it passed (**Open**, **Reachable**, **Fits your group**, **Before [time]**: the next planned activity, or 22:00) and a **"Choose this"** button.
+- **Given** options are shown **when** I look below the cards **then** I see "Show other options" (REQ-2.5), **"Change reason"** (back to the Plan B sheet) and **"Change location"** (opens the location step of REQ-2.1).
+- **Given** there is an affected activity **when** options are shown **then** the heading says "Instead of: [activity name]".
+- **Given** an option is the same place (same place ID) as an activity already in the trip **when** it's shown **then** it is **not** removed, and the card shows "Already planned: [day] at [time]" (or "Already planned today at [time]" for a later activity today, or "You were here on [day]" for a past day).
+- **Given** the day is empty or no activity is affected **when** options are shown **then** the heading says "Ideas for now".
+- **Given** 90% of requests **when** measured **then** results appear within 60 seconds.
+- **Given** fewer than 2 valid options remain after validation **when** results are shown **then** I see the valid ones, the message "Only a few options fit right now" and the refresh button.
+- **Given** no valid option remains **when** results are shown **then** I see "No suitable places found nearby", with the buttons **"Change reason"** and **"Change location"**.
+
+**Disruption rules** (current version, may be revised after testing)
+
+| Disruption | Preferred place categories | Max. travel time |
+|---|---|---|
+| Rain | Indoor: museum, cinema, café, indoor play area, aquarium, shopping centre | 30 min |
+| Tired | Calm, low effort: café, cinema, spa, park (only if no rain) | 15 min |
+| Sick | Quiet and close: café, pharmacy, or a suggestion to return to the accommodation | 15 min |
+| Bored | A category different from the affected or last activity | 30 min |
+| Traffic | Places near the current location instead of the original destination | 20 min |
+| Free text only | Chosen by the AI from the text, using the categories above | 30 min |
+
+**Constraints**
+- Candidate places are fetched from the places provider within the travel-time limit for the trip's transport.
+- The AI selects 2–3 options **only from the candidate list** and writes the "suitable for" hint. It must not add places that aren't in the list.
+- Weather for the cards comes from Open-Meteo (REQ-3.2).
+- Places and weather are fetched in parallel; one AI call per request.
+- Every option gets a unique ID.
+- Check badges show only results of the code checks in REQ-2.4. An option with unknown opening hours shows the warning from REQ-2.4 instead of the **Open** badge.
+
+**Edge cases**
+- Places API or AI fails → error "Something went wrong. Try again" with a "Try again" button.
+- No internet connection → "You're offline. Plan B needs an internet connection."
+- Request exceeds 60 seconds → it's cancelled, with an error and "Try again".
+
+**Risks & assumptions**
+- Suggestion quality depends on place data.
+- "Kid-friendly" is derived from the place category; there's no separate data source.
+
+---
+
+### REQ-2.4 Recommendation validation
+
+**User story:** As a traveller, I want only options that actually work, so that I can trust the app.
+
+**Acceptance criteria**
+- **Given** candidate options **when** validation runs **then** an option is shown only if all of these checks pass:
+  1. **Open:** open at arrival time and for at least 60 more minutes
+  2. **Reachable:** travel time with the trip's transport is within the disruption's limit (REQ-2.3)
+  3. **Group fit:** if any child is in the group, adult-only categories (bar, nightclub, casino) are excluded
+  4. **Time window:** arrival is possible before the next planned activity today, or before 22:00 if there is none
+- **Given** an option fails any check **when** results are built **then** it's dropped and not shown.
+- **Given** opening hours are **unknown** for a place **when** it's validated **then** it's **still shown** (if the other checks pass), with the warning **"Opening hours unknown. Please check before you go."**
+
+**Constraints**
+- Checks are implemented **in code** as small, separate, unit-tested functions, not by the AI.
+- The result of each check is logged per option, so validity can be measured (target: at least 85% of shown options valid in manual review).
+- Options with unknown opening hours are logged and reviewed separately from verified options.
+
+**Edge cases**
+- Place closes in less than 60 minutes → dropped.
+- Arrival would be after the next planned activity → dropped.
+- Activity without a time → doesn't limit the time window.
+
+**Risks & assumptions**
+- Booked activities are not checked in the MVP (fixed commitments come in Next). The user is reminded in REQ-2.6.
+- Places with unknown opening hours may turn out to be closed.
+
+---
+
+### REQ-2.5 Alternative refresh
+
+**User story:** As a traveller, I want more options if none of the first ones fit.
+
+**Acceptance criteria**
+- **Given** options are shown **when** I tap "Show other options" **then** new options are generated that exclude every option already shown in this Plan B session.
+- **Given** I've refreshed 3 times **when** I tap again **then** I see "That's all we found nearby. Try a different reason or location." with the buttons **"Change reason"** and **"Change location"**.
+- **Given** no new valid options are found **when** I refresh **then** I see the same message.
+
+**Constraints**
+- The same rules and validation as REQ-2.3 and REQ-2.4.
+
+**Edge cases**
+- None beyond the above.
+
+**Risks & assumptions**
+- None.
+
+---
+
+### REQ-2.6 Plan update
+
+**User story:** As a traveller, I want to accept an option and have my plan updated, so that my trip stays accurate.
+
+**Acceptance criteria**
+- **Given** options are shown **when** I tap "Choose this" on an option **then** I see a confirmation: "Please check any booked activities yourself", with "Confirm" and "Cancel".
+- **Given** I confirm **when** the Plan B was for an affected activity **then** that activity is **replaced** by the option, at the current time. **All other activities stay unchanged.**
+- **Given** I confirm **when** the day was empty or no activity was affected **then** the option is **added** as a new activity at the current time.
+- **Given** the update is saved **when** I return to the daily view **then** the new activity is shown and marked "Plan B", and the share link shows the same change.
+- **Given** I tap "Cancel" **when** confirming **then** nothing changes.
+- **Given** the update is saved **when** I'm back on the daily view **then** I see a toast **"Plan updated. Your group sees it when they reload the link."** without a button. The toast disappears after a few seconds. The owner doesn't need to share again: the share link always shows the latest plan (REQ-4.2).
+- **Given** the chosen option is already planned on another day or later today **when** I tap "Choose this" **then** the confirmation shows "[Place] is already planned on [day], [time]." with **"Move it to today"** (or "Move it earlier" for later today), **"Keep both"** and **"Cancel"**, plus the reminder "Please check any booked activities yourself".
+- **Given** I tap "Move it to today" / "Move it earlier" **when** the update is saved **then** the option replaces today's affected activity (or is added), marked "Plan B", the original activity is removed from its day, and that time becomes a **free slot** (REQ-3.1). I see a toast "Moved from [day]. [Day] now has a free slot at [time]." with a link to that day.
+- **Given** I tap "Keep both" **when** the update is saved **then** the option is added today as usual and the other day stays unchanged.
+- **Given** the place was visited on an earlier day **when** I choose it **then** the normal confirmation is shown (no move).
+
+**Constraints**
+- The accepted option ID is logged (success metric).
+- The new activity's type is set from the place category.
+
+**Edge cases**
+- Trip deleted in the meantime → "This trip no longer exists."
+- Plan B used outside the trip dates → the option is added to the nearest trip day (the first day if before the trip, the last day if after).
+
+**Risks & assumptions**
+- Later activities are not moved automatically in the MVP.
+- Undo comes in Later.
+
+---
+
+## E3: My Day & Weather
+
+### REQ-3.1 Daily itinerary view
+
+**User story:** As a traveller, I want to see a day's plan and start a Plan B from there.
+
+**Acceptance criteria**
+- **Given** I open a day **when** the view loads **then** I see the date, activities in time order ("Anytime" activities last), the weather (REQ-3.2) and, on the owner link, the **"Something changed?"** button (REQ-2.1).
+- **Given** the day has no activities **when** the view loads **then** I see "No plans yet. Need ideas?" with the "Something changed?" button.
+- **Given** today is within the trip dates **when** I tap the **Today** tab **then** today's daily view opens (REQ-1.7).
+- **Given** I'm in a daily view **when** I tap "Previous" or "Next" **then** I go to the neighbouring day within the trip.
+- **Given** a day has a free slot (an activity was moved by Plan B, REQ-2.6) **when** the view loads **then** I see "Free slot (moved to [day])" at that time with the hint "Add something by editing your trip, or use Plan B on the day." and, on the owner link, an **"Edit trip"** button. The share link shows the free slot without the button.
+
+**Constraints**
+- A separate view from the trip overview.
+
+**Edge cases**
+- Activity with "Location unknown" → shown without travel information.
+- First or last day → "Previous" or "Next" is hidden.
+
+**Risks & assumptions**
+- None.
+
+---
+
+### REQ-3.2 Hourly weather forecast
+
+**User story:** As a traveller, I want to see the hourly weather and which activities it affects.
+
+**Acceptance criteria**
+- **Given** I open a daily view for a date within the next 7 days **when** it loads **then** I see an hourly forecast from 07:00 to 22:00 (temperature, precipitation probability, weather icon).
+- **Given** an `outdoor` activity falls in an hour with a precipitation probability of 50% or more **when** it's shown **then** it's flagged "Rain likely".
+- **Given** the date is more than 7 days ahead **when** the view loads **then** I see "Forecast available closer to the date".
+- **Given** the date is in the past **when** the view loads **then** no forecast is shown.
+
+**Constraints**
+- Source: Open-Meteo, using the destination's coordinates.
+- Weather is cached per destination for 30 minutes.
+- Activities of type `unknown` or `indoor` are never flagged.
+
+**Edge cases**
+- Weather API fails → the view works without weather and shows "Weather unavailable".
+
+**Risks & assumptions**
+- A city-level forecast may not match each exact activity location.
+
+---
+
+## E4: Share & Privacy
+
+### REQ-4.1 Private trip link
+
+**User story:** As a traveller, I want to use and return to my trip without an account.
+
+**Acceptance criteria**
+- **Given** a trip is saved **when** saving completes **then** an owner link with a random, unguessable token is created, and I see it in a **"Trip saved"** dialog over the trip overview, with a "Copy link" button, an **"Email it to me"** button, the message "Save this link. It's the only way back to your trip." and a "Go to my trip" button.
+- **Given** I tap "Email it to me" **when** my device has an email app **then** a new email opens in my own email app with the subject "My Let's Go? trip" and the owner link in the text; I add my address and send it myself.
+- **Given** I open the owner link **when** the trip exists **then** I get full access (view, edit, Plan B, share, delete).
+- **Given** an invalid or deleted token **when** it's opened **then** I see "This trip doesn't exist or was deleted" and a link to the landing page.
+
+**Constraints**
+- Token: at least 128 bits, cryptographically random.
+- Only a hash of the token is stored.
+- Trip pages set `Referrer-Policy: no-referrer` and `noindex`.
+- "Email it to me" is a standard email link (`mailto:`): Let's Go? sends no email and never sees or stores an email address (C-G8).
+
+**Edge cases**
+- Link lost → the trip can't be recovered; this is stated clearly when the link is shown.
+- No email app set up (e.g. webmail only in the browser) → "Email it to me" may do nothing; "Copy link" stays next to it as the fallback.
+
+**Risks & assumptions**
+- Anyone with the owner link has full access. PIN protection comes in Later.
+
+---
+
+### REQ-4.2 Read-only sharing
+
+**User story:** As a traveller, I want to share my plan with companions without letting them change it.
+
+**Acceptance criteria**
+- **Given** I'm on the owner link **when** I open the **Share** tab **then** I see a separate share link with **"Copy link"**, **"Share via…"** (opens the device's share menu, e.g. WhatsApp), **"View as companion"** (opens the share link), the line **"This link always shows the latest plan."** and a note not to share my own owner link.
+- **Given** someone opens the share link **when** the trip exists **then** they see a **"View only"** banner, the trip overview, daily views and weather, and a tab bar with only Today and Trip (REQ-1.7), but no Plan B, edit, share or delete actions.
+- **Given** the owner changes the trip or accepts a Plan B **when** a companion reloads the share link **then** they see the updated plan.
+
+**Constraints**
+- A separate token, with the same security rules as REQ-4.1.
+- "Share via…" uses the browser's share function where it exists; where it doesn't (e.g. many laptop browsers), only "Copy link" is shown.
+
+**Edge cases**
+- Share link opened after deletion → the same message as REQ-4.1.
+
+**Risks & assumptions**
+- No live updates; companions reload the page.
+
+---
+
+### REQ-4.3 Privacy notice
+
+**User story:** As a traveller, I want to know what happens with my data, so that I can trust the app.
+
+**Acceptance criteria**
+- **Given** I'm on any page **when** I tap "Privacy" in the footer **then** I see:
+  - what data is processed (trip details, and location when Plan B is used)
+  - which external services process it (AI provider, places provider, weather provider)
+  - how long data is kept: **until the user deletes it, at the latest 3 months after the trip ends**, or 30 days after the trip ends if automatic deletion is switched on
+  - how to delete a trip (REQ-4.5)
+- **Given** I use Plan B for the first time **when** location access is requested **then** a short sentence explains why it's needed.
+
+**Constraints**
+- Plain language. The final legal wording is reviewed before launch.
+
+**Edge cases**
+- None.
+
+**Risks & assumptions**
+- This is not legal advice; GDPR compliance needs a review before launch.
+
+---
+
+### REQ-4.4 Data retention and automatic deletion (opt-in)
+
+**User story:** As a traveller, I want to choose automatic deletion of my trip data, and I want my data never to be kept longer than necessary.
+
+**Acceptance criteria**
+- **Given** I create a trip **when** I look at the trip form on the Create trip screen (REQ-1.4) **then** I see an **unticked** checkbox: "Delete my trip data automatically 30 days after my trip ends".
+- **Given** the checkbox is ticked **when** I view the trip **then** I see "This trip will be deleted on [end date + 30 days]".
+- **Given** the checkbox is not ticked **when** I view the trip **then** I see "This trip will be deleted on [end date + 3 months] unless you delete it earlier".
+- **Given** I'm on the owner link **when** I open the **Settings** tab (REQ-1.7) **then** I can switch automatic deletion on or off at any time, and the shown deletion date updates.
+- **Given** a trip's deletion date has passed **when** the daily deletion job runs **then** the trip, its activities, both links and its Plan B history are permanently deleted.
+- **Given** I change the trip end date **when** the trip is saved **then** the deletion date is recalculated.
+
+**Retention rules**
+
+| Setting | Deletion date |
+|---|---|
+| Automatic deletion on | Trip end date + 30 days |
+| Automatic deletion off (default) | Trip end date + 3 months (maximum retention) |
+| Manual deletion (REQ-4.5) | Immediately |
+
+**Constraints**
+- The deletion job runs at least once a day and deletes all overdue trips, including ones missed by a failed earlier run.
+- Anonymous usage events (no trip content) may be kept for metrics.
+
+**Edge cases**
+- A trip is open in a browser at the moment of deletion → the next action shows "This trip was deleted".
+- The end date is changed to a date in the past → the deletion date may already have passed; the trip is deleted at the next job run, and the user sees a warning before saving.
+
+**Risks & assumptions**
+- None.
+
+---
+
+### REQ-4.5 Manual deletion
+
+**User story:** As a traveller, I want to delete my trip data myself at any time.
+
+**Acceptance criteria**
+- **Given** I'm on the owner link **when** I tap "Delete trip" on the **Settings** tab **then** I see "This permanently deletes your trip for everyone with the link. This can't be undone." with "Delete" and "Cancel".
+- **Given** I confirm **when** deletion completes **then** the trip, its activities, both links and its Plan B history are deleted, and I see "Your trip was deleted" with a link to the landing page.
+- **Given** someone opens the owner or share link afterwards **when** the page loads **then** they see "This trip doesn't exist or was deleted".
+
+**Constraints**
+- Owner link only. Deletion is immediate and permanent.
+
+**Edge cases**
+- Deletion fails → "Something went wrong. Your trip was not deleted. Try again."
+
+**Risks & assumptions**
+- None.
+
+---
+
+## Open questions
+
+| # | Question | Options | Status |
+|---|---|---|---|
+| Q1 | Label of the button that fills the form from typed text (REQ-1.2) | "Use my plan" · "Let's go!" | Open: decide after user testing or with the final UI texts |
+
+---
+
+## Decision log
+
+| # | Decision |
+|---|---|
+| 1 | Trips can be edited after creation (REQ-1.6). |
+| 2 | Plan update replaces the affected activity; later activities don't move. |
+| 3 | Location: device location first, then manual entry, then the trip destination. |
+| 4 | Disruption rules and travel times as in REQ-2.3; may be revised after testing. |
+| 5 | Validation: open for at least 60 more minutes, no arrivals after 22:00 when no activity follows; unknown opening hours are shown with a warning. May be revised after testing. |
+| 6 | Limits: 1–14 days, 1–10 people, 5,000 characters for import, 300 for free text, 3 refreshes, English only. |
+| 7 | Rain flag at 50% precipitation probability. |
+| 8 | Automatic deletion is opt-in (30 days after the trip ends); otherwise data is kept for at most 3 months after the trip ends; manual deletion is always possible. |
+| 9 | Transport defaults to walking and public transport. |
+| 10 | Manual deletion (REQ-4.5) and edit trip (REQ-1.6) are part of the MVP. |
+| 11 | Trip creation is one Create trip screen: text box (faded placeholder sample) + form, no method choice. Pasting fills the form automatically; typed text fills it via a button. Text fills only empty fields; differing values ask "Use that?". The form is the review step. (14 Dec 2026) |
+| 12 | Options that are already planned in the trip are not skipped. The card says "Already planned"; choosing offers Move / Keep both / Cancel. Moving leaves a free slot with a hint to edit the trip or use Plan B on that day. Ideas for a future day are Later. (14 Dec 2026) |
+| 13 | Rejecting options ("Not now", "Not for us") is Later (recommendation feedback). In the MVP, refresh excludes options already shown in the session (REQ-2.5). (14 Dec 2026) |
+| 14 | Positioning: "Your always-on travel companion" is the umbrella; Plan B is the hero feature of the MVP. Landing page: headline "Plans change. Your day doesn't have to." and 3 steps Add your trip → Follow your day → Plans change? (14 Dec 2026) |
+| 15 | Navigation: tab bar Today / Trip / Share / Settings on the owner link, Today / Trip on the share link; no tab bar before a trip is saved; Today is greyed out outside the trip dates. The overview keeps "Edit trip" and gets "Open today"; Share and Delete move to their tabs (REQ-1.5, 1.7). (14 Dec 2026) |
+| 16 | Plan B entry: a "Something changed?" button opens the Plan B sheet; a tap on a reason starts immediately; text typed first is sent with it; "Find Plan B" is for text only; "Plan B for rain" on outdoor activities flagged "Rain likely" (REQ-2.1, 2.2). (14 Dec 2026) |
+| 17 | Option cards show check badges (Open, Reachable, Fits your group, Before [time]); "Change reason" and "Change location" are offered below the options and when nothing (more) is found (REQ-2.3, 2.5). (14 Dec 2026) |
+| 18 | After accepting a Plan B, a toast says "Plan updated. Your group sees it when they reload the link." with no button, so the owner isn't led to think the link must be shared again; the Share tab says "This link always shows the latest plan." (REQ-2.6, 4.2). (14 Dec 2026, revised: earlier version had a "Share" button) |
+| 19 | Share tab: Copy link, "Share via…" (device share menu), "View as companion", warning not to share the owner link; companions see a "View only" banner. Settings tab: automatic-deletion switch, privacy link, Delete trip (REQ-4.2, 4.4, 4.5). (14 Dec 2026) |
+| 20 | Screens S1–S14 and dialogs/toasts D1–D7 confirmed as the basis for the user flow (design canvas "Let's Go? screen samples (MVP)"); the look is still open. The demo is shown on a laptop, so every screen must also work well at laptop width. (14 Dec 2026) |
+| 21 | Owner link by email: option A, an "Email it to me" button in the "Trip saved" dialog that opens the user's own email app (`mailto:`) with the link filled in. No email is sent or stored by Let's Go?. Option B (the app sends the email, ~1½–2 days, needs email addresses) was not chosen for the MVP (REQ-4.1). (14 Dec 2026) |
+
+---
+
+## Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | Dec 2026 | First version |
+| 1.1 | 14 Dec 2026 | REQ-1.1 one "Start a trip" button; REQ-1.2 now the single Create trip screen (text + form); REQ-1.3 now "Fill the form from text"; REQ-1.4 now "Trip form and saving"; "Already planned" handling in REQ-2.3, REQ-2.6 and free slots in REQ-3.1; glossary, out of scope and decision log (11–13) updated |
+| 1.2 | 14 Dec 2026 | Fill button label made an open question (Q1: "Use my plan" or "Let's go!"); new "Open questions" section |
+| 1.3 | 14 Dec 2026 | REQ-1.1 landing texts: companion umbrella, headline, 3 steps (Add your trip → Follow your day → Plans change?); decision log #14 |
+| 1.4 | 14 Dec 2026 | User flow decisions: new REQ-1.7 Navigation (tab bar); REQ-1.5 "Open today"; REQ-2.1/2.2 "Something changed?" sheet, tap starts immediately, text + tap combined, "Plan B for rain"; REQ-2.3/2.5 check badges, "Change reason"/"Change location"; REQ-2.6 share toast; REQ-3.1 wording; REQ-4.1 "Trip saved" dialog; REQ-4.2 Share tab, "Share via…", "View as companion", "View only" banner; REQ-4.4/4.5 Settings tab and checkbox wording; glossary, out of scope and decision log (15–20) |
+| 1.5 | 14 Dec 2026 | REQ-2.6 toast is text only ("Plan updated. Your group sees it when they reload the link."), no Share button; REQ-4.2 Share tab line "This link always shows the latest plan."; decision log #18 revised |
+| 1.6 | 14 Dec 2026 | REQ-4.1 "Email it to me" button in the "Trip saved" dialog (opens the user's own email app; nothing sent or stored by the app); decision log #21 |
