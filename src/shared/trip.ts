@@ -1,0 +1,78 @@
+import { z } from "zod";
+import { activitySchema } from "./activity";
+import {
+  dayNumber,
+  isoDateSchema,
+  latLngSchema,
+  transportSchema,
+} from "./common";
+
+export const groupSchema = z
+  .object({
+    adults: z
+      .number()
+      .int()
+      .min(1, { error: "At least 1 adult is needed" })
+      .max(10),
+    childrenAges: z.array(z.number().int().min(0).max(17)).default([]),
+  })
+  .refine((group) => group.adults + group.childrenAges.length <= 10, {
+    error: "A group can have up to 10 people",
+  });
+export type Group = z.infer<typeof groupSchema>;
+
+const chooseDestination = "Please choose a destination from the list";
+
+export const tripSchema = z
+  .object({
+    destination: z.object(
+      {
+        name: z
+          .string({ error: chooseDestination })
+          .min(1, { error: chooseDestination }),
+        placeId: z
+          .string({ error: chooseDestination })
+          .min(1, { error: chooseDestination }),
+        location: latLngSchema,
+      },
+      { error: chooseDestination },
+    ),
+    startDate: isoDateSchema,
+    endDate: isoDateSchema,
+    group: groupSchema,
+    transport: transportSchema.default("walking_public_transport"),
+    autoDeleteAfterTrip: z.boolean().default(false),
+    activities: z.array(activitySchema).default([]),
+  })
+  .superRefine((trip, ctx) => {
+    const start = dayNumber(trip.startDate);
+    const end = dayNumber(trip.endDate);
+    if (Number.isNaN(start) || Number.isNaN(end)) return;
+
+    if (end < start) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "End date must be after start date",
+      });
+      return;
+    }
+    if (end - start + 1 > 14) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "Trips can be up to 14 days",
+      });
+    }
+    trip.activities.forEach((activity, index) => {
+      const day = dayNumber(activity.day);
+      if (day < start || day > end) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["activities", index, "day"],
+          message: "Activity day must be within the trip dates",
+        });
+      }
+    });
+  });
+export type Trip = z.infer<typeof tripSchema>;
