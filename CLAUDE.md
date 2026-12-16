@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.3 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.4 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -43,6 +43,7 @@ Never add a new library, service or provider without asking first and explaining
 10. **Only `app/` creates URLs.** Route Handlers in `src/app/api/v1/` are the only entry points; `src/server/` is reached by import only. Every file in `src/server/` starts with `import "server-only"`.
 11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
 
+12. **Names come from `src/shared/`.** The Zod schemas there define every field and type name (`Trip`, `Group`, `Activity`, `Situation`, `Option`, `checks.open` / `reachable` / `groupFit` / `timeWindow`, and so on). Import and reuse them; never invent synonyms or rename. If a task needs a new field or a rename, stop and propose it first.
 ---
 
 ## 3. Folder structure
@@ -259,3 +260,4 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.1: safe changes (flags, rollback, migrations, stubs) |
 | 16 Dec 2026 | v2.2: rule 14.7, requirements stay the source of truth |
 | 16 Dec 2026 | v2.3: run commands, task loop, definition of done and commit format (§16–17); doc paths point to `docs/` |
+| 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
