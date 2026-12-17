@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.3 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.4 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -16,9 +16,10 @@ Version 1.3 · 17 Dec 2026 · Living document: update the status after every tas
 3. Review the plan. Remove anything that isn't needed for this task.
 4. Approve. Claude builds it and runs tests, lint and type check.
 5. Independent review: ask Claude to start a review subagent that only gets the task's requirement(s) from `docs/requirements.md`, `CLAUDE.md` and the changed files, not the build discussion. It checks: all acceptance criteria and edge cases are covered by code and tests; the build rules are followed; no security issues; nothing is built that the requirement doesn't ask for. Fix the findings you agree with.
-6. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
-7. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
-8. Update the status in this file, commit, push. Then the next task.
+6. Security review (only for tasks that touch security: tokens, database, API routes and input validation, secrets, providers, deployment, anything sent to an AI or other outside service): ask Claude to run the `security-review` skill on the changes. Fix the findings you agree with.
+7. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
+8. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
+9. Update the status in this file, commit, push. Then the next task.
 
 ### Definition of done (every task)
 
@@ -100,6 +101,16 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 
 **Before A1:** Anthropic API key with a spending limit.
 
+**Before A1 and C5: AI data check** (nothing leaves the app for an AI provider until this is done)
+
+- **What the AI receives:** only candidate names, categories, travel minutes, the disruption type and the group's composition (adults, children's ages). No coordinates, no dates, no tokens or trip IDs.
+- **Free text and pasted text (A2, C5):** a notice in the UI ("Don't enter names or contact details"), the existing length limits, and rule-based removal of emails, phone numbers and long number sequences before sending. For C5 the user reviews what was extracted.
+- **Providers:** a data processing agreement with Anthropic; check the current terms on retention, training use and region. The same for Google Places and Routes.
+- **Privacy page (REQ-4.3):** names the AI provider and Google as processors, and says what is kept and for how long.
+- **Logging:** model, prompt version, duration and success only, never content (build rules §8.7).
+- **Lawful basis:** decide between consent and legitimate interest, and get a legal check before real travellers use the app.
+- **Tests:** a test that the AI request contains none of the forbidden fields, and a test that the filter removes emails and phone numbers.
+
 ### If time allows (cut in this order, first to last)
 
 | # | Task | Requirement | Hours | Status |
@@ -179,6 +190,7 @@ Not in the repo: the technical handoff and the Word files (long background, some
 | Bad input | Zod validation on every API request |
 | Wrong access | Token check on every trip route, with tests (owner vs share) |
 | Manipulated pasted text or AI output | Options only from real candidates (code picks them). From week 4+: AI answers validated with Zod; pasted text only after C5 |
+| Personal data sent to the AI or Google | Only the fields needed; text filtered; processor agreements; privacy page (see the Week 4+ AI data check) |
 | Browser access to Supabase | Row-level security on every table, no policies |
 | Cost abuse of Google and AI endpoints | Budget alerts and spending limits (before task 4; AI limit before A1) |
 | Vulnerable packages | `npm audit` in CI |
@@ -215,6 +227,7 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | Date | Change |
 |---|---|
 | 16 Dec 2026 | v1.0: first version (Plan B engine first, own task list instead of OpenSpec, 16 tasks + 5 optional, Vercel in task 12) |
-| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended (step 5 is now step 6) |
+| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended (step 5 is now step 7) |
 | 17 Dec 2026 | v1.2: scope change, AI features move to week 4+ (after the 2 Jan demo); task 6 is now the rule-based picker; new section "Week 4+: AI features" (A1 AI picker behind a server flag, A2 AI free text, C5); task 13 note; security notes updated |
 | 17 Dec 2026 | v1.3: independent review subagent added to the task loop (step 5) and tools |
+| 17 Dec 2026 | v1.4: security review step added to the task loop (only for security-relevant tasks); AI data check added to Week 4+ and the security checklist |
