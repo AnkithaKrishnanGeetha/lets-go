@@ -12,6 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "try:planb": "vitest run --config vitest.try.config.mts",
     "prepare": "husky"
   },
   "dependencies": {
