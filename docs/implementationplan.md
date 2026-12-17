@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.2 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.3 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -15,9 +15,10 @@ Version 1.2 · 17 Dec 2026 · Living document: update the status after every tas
 2. In Claude Code (VS Code), ask for a plan in **plan mode**: "Plan task N: [task], based on [REQ-x.y] in `docs/requirements.md`." Ask Claude to list the tests it will write, in plain language, before any code. Compare the list with the acceptance criteria.
 3. Review the plan. Remove anything that isn't needed for this task.
 4. Approve. Claude builds it and runs tests, lint and type check.
-5. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
-6. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
-7. Update the status in this file, commit, push. Then the next task.
+5. Independent review: ask Claude to start a review subagent that only gets the task's requirement(s) from `docs/requirements.md`, `CLAUDE.md` and the changed files, not the build discussion. It checks: all acceptance criteria and edge cases are covered by code and tests; the build rules are followed; no security issues; nothing is built that the requirement doesn't ask for. Fix the findings you agree with.
+6. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
+7. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
+8. Update the status in this file, commit, push. Then the next task.
 
 ### Definition of done (every task)
 
@@ -193,7 +194,7 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | Coding | VS Code + Claude Code (plan mode for every task) |
 | Task tracking | This file (status column) |
 | Automated checks | Husky + lint-staged (pre-commit, pre-push), GitHub Actions |
-| Code review | Your own review of the changes + Claude Code's review commands (`/review`, `/security-review`) |
+| Code review | Independent review subagent (requirement + build rules only) + your own review of the changes + Claude Code's /review and /security-review |
 | API testing without screens | curl, Vitest |
 | Deployment | Vercel (task 12) |
 
@@ -214,5 +215,6 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | Date | Change |
 |---|---|
 | 16 Dec 2026 | v1.0: first version (Plan B engine first, own task list instead of OpenSpec, 16 tasks + 5 optional, Vercel in task 12) |
-| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended |
+| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended (step 5 is now step 6) |
 | 17 Dec 2026 | v1.2: scope change, AI features move to week 4+ (after the 2 Jan demo); task 6 is now the rule-based picker; new section "Week 4+: AI features" (A1 AI picker behind a server flag, A2 AI free text, C5); task 13 note; security notes updated |
+| 17 Dec 2026 | v1.3: independent review subagent added to the task loop (step 5) and tools |
