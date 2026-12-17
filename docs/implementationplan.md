@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.1 · 16 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.2 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -59,13 +59,13 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
 | 1 | Repo, tooling, CLAUDE.md | Build rules | Next.js app runs locally; private GitHub repo; lint, Prettier, type check, Vitest, Git hooks and GitHub Actions run green; docs in `docs/`; folder structure from build rules §3 | 6 | | ✅ |
-| 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | 🔄 |
+| 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | ✅ |
 | 3 | Plan B engine with fake data + the four checks | REQ-2.3, 2.4 | `getPlanB(situation)` returns 2–3 options from fake providers; each check is a separate tested function, incl. the edge cases of REQ-2.4 | 10 | | ⬜ |
 | 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; destination search ready for the form | 10 | ∥ 5 | ⬜ |
 | 5 | Weather (Open-Meteo) | REQ-3.2 | `providers/weather.ts` returns hourly weather 07:00–22:00; cached 30 min; "Weather unavailable" fallback | 4 | ∥ 4 | ⬜ |
-| 6 | AI picks the options | REQ-2.3, AI rules §8 | `providers/ai.ts` (Haiku via Vercel AI SDK); answer validated with Zod, one retry, unknown IDs dropped, 20 s timeout; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 6 | | ⬜ |
+| 6 | Rule-based picker | REQ-2.3 | `pickOptions(situation, candidates)` in `src/server/planb/` chooses 2–3 options from the candidates that passed the checks: preferred categories from the REQ-2.3 disruption rules first, then shortest travel time. It writes a fact-based hint (e.g. "Indoor · 12 min away · open until 18:00"). Tested; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 3 | | ⬜ |
 
-**Before task 4:** Google Cloud project with Places API (New) + Routes API, billing and a budget alert. **Before task 6:** Anthropic API key with a spending limit.
+**Before task 4:** Google Cloud project with Places API (New) + Routes API, billing and a budget alert.
 
 ### Week 2: Screens
 
@@ -82,12 +82,22 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
-| 13 | Free text + refresh | REQ-2.2, 2.5 | Free text alone or with a reason; "Show other options" excludes shown options, max 3 refreshes | 4 | | ⬜ |
+| 13 | Free text + refresh | REQ-2.2, 2.5 | Free text alone or with a reason; "Show other options" excludes shown options, max 3 refreshes. Until week 4+, free text is treated as a general request (REQ-2.2 edge case): it is kept, but the options are picked as for Bored (max 30 min) | 4 | | ⬜ |
 | 14 | Share link | REQ-4.2, 1.7 | Share tab; companion view with "View only" banner and 2 tabs; no owner actions | 4 | ∥ 15 | ⬜ |
 | 15 | Privacy page + manual deletion | REQ-4.3, 4.5 | Privacy page; Settings tab with "Delete trip"; deleted links show "This trip doesn't exist or was deleted" | 4 | ∥ 14 | ⬜ |
 | 16 | Hardening + demo rehearsal | All | Full flow checked at laptop width; security checklist (section 6) done; code and security review; demo trip and demo script ready; rehearsed | 6 | | ⬜ |
 
-**Must-haves: about 100 hours.** Week 3 is lighter on purpose, as a buffer.
+**Must-haves: about 97 hours.** Week 3 is lighter on purpose, as a buffer.
+
+### Week 4+: AI features (after the 2 Jan demo)
+
+| # | Task | Requirement | Done when | Hours | Status |
+|---|---|---|---|---|---|
+| A1 | AI picker | REQ-2.3, AI rules §8 | `providers/ai.ts` (Haiku via Vercel AI SDK); answer validated with Zod, one retry, unknown IDs dropped, 20 s timeout. It replaces the rule-based picker behind a server-side on/off flag (build rules §15), so the rule-based picker stays as fallback | 6 | ⬜ |
+| A2 | AI handles free text | REQ-2.2, 2.3 | Free text is read by the AI and used to choose categories, instead of the general-request rule from task 13 | 3 | ⬜ |
+| C5 | Paste a plan, AI fills the form | REQ-1.2, 1.3 | Moved here from "If time allows" | 6 | ⬜ |
+
+**Before A1:** Anthropic API key with a spending limit.
 
 ### If time allows (cut in this order, first to last)
 
@@ -97,7 +107,6 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | C2 | "Plan B for rain" one-tap button | REQ-2.1 | 2 | ⬜ |
 | C3 | Automatic deletion (opt-in) + Supabase Cron | REQ-4.4 | 4 | ⬜ |
 | C4 | Edit trip | REQ-1.6 | 5 | ⬜ |
-| C5 | Paste a plan, AI fills the form | REQ-1.2, 1.3 | 6 | ⬜ |
 
 C3 (automatic deletion) is required before real travellers use the app, even if it's cut for the demo.
 
@@ -112,14 +121,14 @@ C3 (automatic deletion) is required before real travellers use the app, even if 
 | 3 | `npm test`: one test per check and per REQ-2.4 edge case. The try-it script prints 2–3 options from fake data; at 21:30 there are fewer or none |
 | 4 | Try-it script with real places for Heidelberg: check two places in Google Maps; travel times plausible; Google Cloud console shows one route matrix call per Plan B |
 | 5 | Script prints tomorrow's hourly weather for Heidelberg; compare with a weather app; with a broken connection you get "Weather unavailable" |
-| 6 | Script runs a full Plan B in under 60 s (time shown), 2–3 options with a "suitable for" hint; try rain, tired and 21:30 |
+| 6 | `npm test`: preferred categories come first, then shortest travel time; 2–3 options; the hint matches the option's facts. Script runs a full Plan B in under 60 s (time shown); try rain, tired and 21:30 |
 | 7 | With `npm run dev` + curl: create a trip → token returned; read it back; wrong token → "not found"; missing destination → clear error; the local Supabase dashboard shows only token hashes |
 | 8 | Browser at phone width (developer tools) and laptop width; texts match REQ-1.1; "Start a trip" opens Create trip |
 | 9 | Wrong inputs show the REQ-1.4 messages; save → "Trip saved" dialog; copy the link, open it in a new tab → trip loads |
 | 10 | Open a saved trip: day cards, daily view, weather, tab bar; a trip that includes today vs one that doesn't → Today usable vs greyed out |
 | 11 | Full flow: Something changed? → Rain → options → Choose this → Confirm → activity marked "Plan B", toast; the events table has request and accept rows without trip content |
 | 12 | Same flow on the live Vercel URL, on laptop and phone |
-| 13 | Text only, text + reason, empty text → message; refresh 3 times → "That's all we found nearby" |
+| 13 | Text only (general options), text + reason, empty text → message; refresh 3 times → "That's all we found nearby" |
 | 14 | "View as companion": View only banner, 2 tabs, no Plan B or edit; owner accepts a Plan B → companion reloads and sees it |
 | 15 | Privacy page from the footer; delete a trip → message; old owner and share links → "doesn't exist or was deleted" |
 | 16 | Run the demo script start to finish twice without help; security checklist ticked |
@@ -137,7 +146,7 @@ C3 (automatic deletion) is required before real travellers use the app, even if 
 7. Check `.gitignore` covers `.env*` (except `.env.example`) and `node_modules/`.
 8. Commit, push, check that GitHub Actions runs green.
 
-Each library is added in the task that first needs it (e.g. Drizzle in task 7, AI SDK in task 6).
+Each library is added in the task that first needs it (e.g. Drizzle in task 7, AI SDK in week 4+).
 
 ---
 
@@ -165,12 +174,12 @@ Not in the repo: the technical handoff and the Word files (long background, some
 | Risk | Protection |
 |---|---|
 | SQL injection | Drizzle queries only; never build SQL from text |
-| Leaked keys (database, Google, Claude) | `.env` files not committed; keys used only in `src/server/`; never `NEXT_PUBLIC_` for secrets |
+| Leaked keys (database, Google; Claude from week 4+) | `.env` files not committed; keys used only in `src/server/`; never `NEXT_PUBLIC_` for secrets |
 | Bad input | Zod validation on every API request |
 | Wrong access | Token check on every trip route, with tests (owner vs share) |
-| Manipulated pasted text or AI output | AI answers validated with Zod; options only from real candidates |
+| Manipulated pasted text or AI output | Options only from real candidates (code picks them). From week 4+: AI answers validated with Zod; pasted text only after C5 |
 | Browser access to Supabase | Row-level security on every table, no policies |
-| Cost abuse of Google and AI endpoints | Budget alerts and spending limits (before tasks 4 and 6) |
+| Cost abuse of Google and AI endpoints | Budget alerts and spending limits (before task 4; AI limit before A1) |
 | Vulnerable packages | `npm audit` in CI |
 
 If a key ever reaches GitHub: replace the key; deleting the commit is not enough.
@@ -195,7 +204,7 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | # | Topic | Decide by |
 |---|---|---|
 | O1 | Events need an anonymous trip ID (no trip content) so that "50 trips with an accepted Plan B" can be counted; build rules currently mention only request and option IDs | Task 7 |
-| O2 | Fill button label "Use my plan" or "Let's go!" (requirements Q1) | Task C5 |
+| O2 | Fill button label "Use my plan" or "Let's go!" (requirements Q1) | Week 4+ (C5) |
 | O3 | Demo date | Now |
 
 ---
@@ -206,3 +215,4 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 |---|---|
 | 16 Dec 2026 | v1.0: first version (Plan B engine first, own task list instead of OpenSpec, 16 tasks + 5 optional, Vercel in task 12) |
 | 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended |
+| 17 Dec 2026 | v1.2: scope change, AI features move to week 4+ (after the 2 Jan demo); task 6 is now the rule-based picker; new section "Week 4+: AI features" (A1 AI picker behind a server flag, A2 AI free text, C5); task 13 note; security notes updated |

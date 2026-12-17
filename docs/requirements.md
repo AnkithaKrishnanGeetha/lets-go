@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.6 · 14 December 2026 (see change log at the end)
+Version 1.7 · 17 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -626,6 +626,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 19 | Share tab: Copy link, "Share via…" (device share menu), "View as companion", warning not to share the owner link; companions see a "View only" banner. Settings tab: automatic-deletion switch, privacy link, Delete trip (REQ-4.2, 4.4, 4.5). (14 Dec 2026) |
 | 20 | Screens S1–S14 and dialogs/toasts D1–D7 confirmed as the basis for the user flow (design canvas "Let's Go? screen samples (MVP)"); the look is still open. The demo is shown on a laptop, so every screen must also work well at laptop width. (14 Dec 2026) |
 | 21 | Owner link by email: option A, an "Email it to me" button in the "Trip saved" dialog that opens the user's own email app (`mailto:`) with the link filled in. No email is sent or stored by Let's Go?. Option B (the app sends the email, ~1½–2 days, needs email addresses) was not chosen for the MVP (REQ-4.1). (14 Dec 2026) |
+| 22 | Until the AI features (week 4+), a rule-based picker selects the 2–3 options and writes a fact-based hint; the AI selection in REQ-2.3 and the AI reading of pasted text (REQ-1.3) follow later. Places, opening hours, travel times and the four checks stay real. (17 Dec 2026) |
 
 ---
 
@@ -640,3 +641,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.4 | 14 Dec 2026 | User flow decisions: new REQ-1.7 Navigation (tab bar); REQ-1.5 "Open today"; REQ-2.1/2.2 "Something changed?" sheet, tap starts immediately, text + tap combined, "Plan B for rain"; REQ-2.3/2.5 check badges, "Change reason"/"Change location"; REQ-2.6 share toast; REQ-3.1 wording; REQ-4.1 "Trip saved" dialog; REQ-4.2 Share tab, "Share via…", "View as companion", "View only" banner; REQ-4.4/4.5 Settings tab and checkbox wording; glossary, out of scope and decision log (15–20) |
 | 1.5 | 14 Dec 2026 | REQ-2.6 toast is text only ("Plan updated. Your group sees it when they reload the link."), no Share button; REQ-4.2 Share tab line "This link always shows the latest plan."; decision log #18 revised |
 | 1.6 | 14 Dec 2026 | REQ-4.1 "Email it to me" button in the "Trip saved" dialog (opens the user's own email app; nothing sent or stored by the app); decision log #21 |
+| 1.7 | 17 Dec 2026 | Scope change: AI option selection (REQ-2.3) and AI reading of pasted text (REQ-1.3) move to week 4+, after the 2 Jan demo; a rule-based picker is used until then; decision log #22 |
