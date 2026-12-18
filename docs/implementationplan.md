@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.8 · 18 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.9 · 18 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -63,7 +63,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | 1 | Repo, tooling, CLAUDE.md | Build rules | Next.js app runs locally; private GitHub repo; lint, Prettier, type check, Vitest, Git hooks and GitHub Actions run green; docs in `docs/`; folder structure from build rules §3 | 6 | | ✅ |
 | 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | ✅ |
 | 3 | Plan B engine with fake data + the four checks | REQ-2.3, 2.4 | `getPlanB(situation)` returns 2–3 options from fake providers; each check is a separate tested function, incl. the edge cases of REQ-2.4 | 10 | | ✅ |
-| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form; structured logging with enter/exit tracing and a request ID (no keys, coordinates or content in logs); MVP travel times are walking times (decision 23); places with unknown hours AND unknown category, and generic area records (name = the town in its own address), are left out (decision 25); Bored, Traffic and free text also search historical places, tourist attractions and parks, filed as `historical`, `attraction`, `park` (decision 26); a place with an adult-only type next to its main type is adult-only for children, cafés and restaurants with a side bar excepted (decision 27) | 10 | ∥ 5 | ⬜ |
+| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form; structured logging with enter/exit tracing and a request ID (no keys, coordinates or content in logs); MVP travel times are walking times (decision 23); places with unknown hours AND unknown category, and generic area records (name = the town in its own address), are left out (decision 25); Bored, Traffic and free text also search historical places, tourist attractions and parks, filed as `historical`, `attraction`, `park` (decision 26); a place with an adult-only type next to its main type is adult-only for children, cafés and restaurants with a side bar excepted (decision 27) | 10 | ∥ 5 | ✅ |
 | 5 | Weather (Open-Meteo) | REQ-3.2 | `providers/weather.ts` returns hourly weather 07:00–22:00; cached 30 min; "Weather unavailable" fallback | 4 | ∥ 4 | ⬜ |
 | 6 | Rule-based picker | REQ-2.3 | `pickOptions(situation, candidates)` in `src/server/planb/` chooses 2–3 options from the candidates that passed the checks: preferred categories from the REQ-2.3 disruption rules first (Bored and Traffic also prefer historical places, tourist attractions and parks, decision 26), then shortest travel time. It writes a fact-based hint (e.g. "Indoor · 12 min away · open until 18:00"). Tested; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 3 | | ⬜ |
 
@@ -222,6 +222,22 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 
 ---
 
+## 9. Follow-ups (found in reviews, not fixed yet)
+
+Things found in code and pull request reviews that were left for later on purpose. Add new ones here when a review finds something that is not fixed in the same pull request.
+
+| # | Follow-up | Found in | Do in |
+|---|---|---|---|
+| F1 | Opening hours carry no exact dates: the shared `Candidate.openingHoursToday` holds one clock window per day, so a place open from Sunday 09:00 to Monday 09:00 is cut at midnight (cautious, never open too early). Exact date-relative bounds need a new field on `Candidate` (a new name, so ask first) | PR #1 review | When it matters (MVP 2) |
+| F2 | A place with a lunch break shorter than the travel limit is represented by one window and may be dropped | PR #1 review | MVP 2 |
+| F3 | Picker: prefer places with known opening hours; rank `historical`, `park` and `attraction` for Bored, Traffic and Tired (decision 26) | Task 4 | Task 6 |
+| F4 | UI wording: times are walking times (decision 23); open-air places with no hours (e.g. "Open-air, no opening hours"); tell the user what is sent outside the app (decision 24) | Task 4 | Tasks 9, 11, 15 |
+| F5 | Rate limiting per token on the route handlers, so the Google calls cannot be abused | Task 4 security review | When the routes are built (task 7 onwards) |
+| F6 | Public-transport routing next to walking; shopping streets (Google has no type for them); a real business named exactly like its own town or district is dropped by the area rule (decision 25); a "walk around" option for districts | Task 4 | MVP 2 |
+| F7 | Weekday maths is wrong for dates before 1970; concurrent identical searches both call Google | PR #1 review | Not planned (no real effect) |
+
+---
+
 ## Change log
 
 | Date | Change |
@@ -235,3 +251,4 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | 18 Dec 2026 | v1.6: end-to-end tests planned (one automated test after task 11, a live smoke test in task 12, full flow at phone and laptop width in task 16); `npm run check` |
 | 18 Dec 2026 | v1.7: task 4 and task 6 notes: historical places, tourist attractions and parks for Bored and Traffic (decision 26) |
 | 18 Dec 2026 | v1.8: task 4 note: mixed places with an adult-only type are excluded for children (decision 27) |
+| 18 Dec 2026 | v1.9: new section 9 "Follow-ups" for things found in reviews and left for later |
