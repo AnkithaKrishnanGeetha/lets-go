@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.7 · 17 December 2026 (see change log at the end)
+Version 1.8 · 18 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -157,7 +157,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I add no activities **when** the trip is saved **then** all days are empty, and Plan B still works (REQ-2.3: "Ideas for now").
 
 **Constraints**
-- Destination input uses autocomplete from the places provider.
+- Destination input uses autocomplete from the places provider. A short note under the field says that the text you type is sent to Google to find places (REQ-4.3).
 - Group: 1–10 people in total, at least 1 adult; children's ages 0–17.
 - Dates: end date on or after start date; maximum 14 days.
 - Transport options: "Walking and public transport" (default) or "Car".
@@ -306,6 +306,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** Plan B has started **when** results are ready **then** I see 2–3 option cards, each with: name, category, travel time, opening hours today, weather now, a one-line "suitable for" hint, check badges for the checks it passed (**Open**, **Reachable**, **Fits your group**, **Before [time]**: the next planned activity, or 22:00) and a **"Choose this"** button.
 - **Given** options are shown **when** I look below the cards **then** I see "Show other options" (REQ-2.5), **"Change reason"** (back to the Plan B sheet) and **"Change location"** (opens the location step of REQ-2.1).
 - **Given** there is an affected activity **when** options are shown **then** the heading says "Instead of: [activity name]".
+- **Given** the trip's transport is "Walking and public transport" **when** option cards and the result screen show travel times **then** the times are walking times, the card reads e.g. "12 min walk" ("12 min drive" for Car), and a short note explains that public transport is not included yet.
 - **Given** an option is the same place (same place ID) as an activity already in the trip **when** it's shown **then** it is **not** removed, and the card shows "Already planned: [day] at [time]" (or "Already planned today at [time]" for a later activity today, or "You were here on [day]" for a past day).
 - **Given** the day is empty or no activity is affected **when** options are shown **then** the heading says "Ideas for now".
 - **Given** 90% of requests **when** measured **then** results appear within 60 seconds.
@@ -324,7 +325,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | Free text only | Chosen by the AI from the text, using the categories above | 30 min |
 
 **Constraints**
-- Candidate places are fetched from the places provider within the travel-time limit for the trip's transport.
+- Candidate places are fetched from the places provider within the travel-time limit for the trip's transport. **MVP:** for "Walking and public transport" the travel time is the **walking time** (public-transport routes come later); for "Car" it is the driving time (decision log #23).
 - The AI selects 2–3 options **only from the candidate list** and writes the "suitable for" hint. It must not add places that aren't in the list.
 - Weather for the cards comes from Open-Meteo (REQ-3.2).
 - Places and weather are fetched in parallel; one AI call per request.
@@ -349,7 +350,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Acceptance criteria**
 - **Given** candidate options **when** validation runs **then** an option is shown only if all of these checks pass:
   1. **Open:** open at arrival time and for at least 60 more minutes
-  2. **Reachable:** travel time with the trip's transport is within the disruption's limit (REQ-2.3)
+  2. **Reachable:** travel time with the trip's transport is within the disruption's limit (REQ-2.3); in the MVP the travel time of "Walking and public transport" is the walking time (decision log #23)
   3. **Group fit:** if any child is in the group, adult-only categories (bar, nightclub, casino) are excluded
   4. **Time window:** arrival is possible before the next planned activity today, or before 22:00 if there is none
 - **Given** an option fails any check **when** results are built **then** it's dropped and not shown.
@@ -359,6 +360,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - Checks are implemented **in code** as small, separate, unit-tested functions, not by the AI.
 - The result of each check is logged per option, so validity can be measured (target: at least 85% of shown options valid in manual review).
 - Options with unknown opening hours are logged and reviewed separately from verified options.
+- **MVP:** a place whose opening hours **and** category are both unknown is left out entirely, and so is a "generic area record": a place whose name is only the town or district name of its own address (decision log #25).
 
 **Edge cases**
 - Place closes in less than 60 minutes → dropped.
@@ -524,10 +526,11 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Acceptance criteria**
 - **Given** I'm on any page **when** I tap "Privacy" in the footer **then** I see:
   - what data is processed (trip details, and location when Plan B is used)
-  - which external services process it (AI provider, places provider, weather provider)
+  - which external services process it (AI provider, places provider, weather provider) **and exactly what is sent to each**: for example, to Google (places and routes) your current location or the trip destination, the type of places searched for, and the destination text you type; to the weather provider the location; to the AI provider (when it is added) only the group's composition, the disruption and candidate places, never names or contact details
   - how long data is kept: **until the user deletes it, at the latest 3 months after the trip ends**, or 30 days after the trip ends if automatic deletion is switched on
   - how to delete a trip (REQ-4.5)
-- **Given** I use Plan B for the first time **when** location access is requested **then** a short sentence explains why it's needed.
+- **Given** I use Plan B for the first time **when** location access is requested **then** a short sentence explains why it's needed **and that the location is sent to Google (places and routes) and the weather provider**.
+- **Given** any feature sends data to an outside service **when** it is built **then** the user is told at that point, in plain language, what is sent and to whom, and the privacy notice lists it. A new outside data flow is not added without updating this requirement.
 
 **Constraints**
 - Plain language. The final legal wording is reviewed before launch.
@@ -627,6 +630,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 20 | Screens S1–S14 and dialogs/toasts D1–D7 confirmed as the basis for the user flow (design canvas "Let's Go? screen samples (MVP)"); the look is still open. The demo is shown on a laptop, so every screen must also work well at laptop width. (14 Dec 2026) |
 | 21 | Owner link by email: option A, an "Email it to me" button in the "Trip saved" dialog that opens the user's own email app (`mailto:`) with the link filled in. No email is sent or stored by Let's Go?. Option B (the app sends the email, ~1½–2 days, needs email addresses) was not chosen for the MVP (REQ-4.1). (14 Dec 2026) |
 | 22 | Until the AI features (week 4+), a rule-based picker selects the 2–3 options and writes a fact-based hint; the AI selection in REQ-2.3 and the AI reading of pasted text (REQ-1.3) follow later. Places, opening hours, travel times and the four checks stay real. (17 Dec 2026) |
+| 23 | MVP travel times: for "Walking and public transport" the route matrix uses **walking** (public-transport routes are added later, so both can be offered); "Car" uses driving. Travellers are told that times are walking times (REQ-2.3). (18 Dec 2026) |
+| 24 | Data that leaves the app is always disclosed: where it is sent, the user gets a short notice at that point and the privacy notice (REQ-4.3) lists what is sent to each service. (18 Dec 2026) |
+| 25 | A place with unknown opening hours **and** an unknown category is not offered in the MVP (too little to trust). A place with only one of the two unknown is still shown, with the warning where it applies. Also left out: a generic area record, i.e. a place whose name is only the town or district name of its own address (e.g. "Heidelberg" at "69117 Heidelberg-Altstadt"). To be reconsidered in MVP 2. (18 Dec 2026) |
 
 ---
 
@@ -642,3 +648,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.5 | 14 Dec 2026 | REQ-2.6 toast is text only ("Plan updated. Your group sees it when they reload the link."), no Share button; REQ-4.2 Share tab line "This link always shows the latest plan."; decision log #18 revised |
 | 1.6 | 14 Dec 2026 | REQ-4.1 "Email it to me" button in the "Trip saved" dialog (opens the user's own email app; nothing sent or stored by the app); decision log #21 |
 | 1.7 | 17 Dec 2026 | Scope change: AI option selection (REQ-2.3) and AI reading of pasted text (REQ-1.3) move to week 4+, after the 2 Jan demo; a rule-based picker is used until then; decision log #22 |
+| 1.8 | 18 Dec 2026 | Task 4 findings: MVP travel times are walking times (REQ-2.3, 2.4, decision log #23); everything sent to outside services is disclosed in context and in the privacy notice (REQ-1.4, 2.3 location sentence, 4.3, decision log #24); places with both opening hours and category unknown, and generic area records, are left out (REQ-2.4, decision log #25) |

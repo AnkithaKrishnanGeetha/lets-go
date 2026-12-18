@@ -15,12 +15,14 @@ The owner approves each gate, so stop and wait at every "STOP".
    why, new names (reuse names from `src/shared/`, invent nothing without asking),
    files to create, and what is out of scope. Ask when something is unclear.
    **STOP: wait for approval.**
-3. **Build.** Small files with one job each, `import "server-only"` in `src/server/`
+3. **Build** on a branch for the task (`task-N-short-name`, never on `main`). Small files with one job each, `import "server-only"` in `src/server/`
    files. If behaviour must differ from `requirements.md`, stop and propose the
    requirement change first (§14.7).
-4. **Check:** `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`.
+4. **Check:** `npm run check` (test, lint, typecheck, format check in one go).
    Fix failures, never weaken a test or rule. (Format is checked again by the
    pre-commit hook and CI; running it here catches problems before the review.)
+   Every `src/server/` function that talks to a provider or runs the engine is
+   wrapped in `traced` and logs only allow-listed fields (`CLAUDE.md` §7.8).
 5. **Independent review:** use the `review-brief` skill to start the review subagent.
 6. **Security review, only when the task touches security:** tokens, database access,
    API routes and input validation, secrets, provider calls, deployment, or anything
@@ -31,6 +33,9 @@ The owner approves each gate, so stop and wait at every "STOP".
    approves, then re-run the checks (and a second review if asked).
 8. **Hand over:** explain the changed files in plain language and say what was
    verified. Do not mark the task ✅ in the plan until the user approves.
-9. **Commit and push only on explicit approval, each time.** Message format:
-   `task N: short description (REQ-x.y)`, ending with the attribution line from the
-   session. Never use `--no-verify`. One approval does not cover the next commit or push.
+9. **Commit, push and pull request only on explicit approval, each time.** Commit on
+   the task branch, message format `task N: short description (REQ-x.y)`, ending with
+   the attribution line from the session. Push the branch and open a pull request
+   with `gh pr create` (summary, checks run, review and security-review findings,
+   known limits). The owner reviews and merges; never push to `main` and never merge.
+   Never use `--no-verify`. One approval does not cover the next commit, push or PR.

@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.4 · 16 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.5 · 18 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -41,7 +41,7 @@ Never add a new library, service or provider without asking first and explaining
 8. **No hard-coded assumptions** like "there is exactly one booking". `fixedCommitments` is a list (empty in the MVP).
 9. **Small files with one job each.** Never put everything in one big file because it was faster to generate.
 10. **Only `app/` creates URLs.** Route Handlers in `src/app/api/v1/` are the only entry points; `src/server/` is reached by import only. Every file in `src/server/` starts with `import "server-only"`.
-11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
+11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
 
 12. **Names come from `src/shared/`.** The Zod schemas there define every field and type name (`Trip`, `Group`, `Activity`, `Situation`, `Option`, `checks.open` / `reachable` / `groupFit` / `timeWindow`, and so on). Import and reuse them; never invent synonyms or rename. If a task needs a new field or a rename, stop and propose it first.
 ---
@@ -59,6 +59,7 @@ src/
     providers/      → shared: places.ts, routes.ts, weather.ts, ai.ts
     db/             → shared: Drizzle schema.ts + queries + connection
     tokens/         → shared: token creation + hashing
+    logging/        → shared: log(), traced(), request IDs (structured logs, never content)
   shared/           → Zod schemas + derived types (Situation, Option, Trip, API requests and responses)
 drizzle/            → generated migration files (committed to Git)
 supabase/           → Supabase CLI config for the local database
@@ -94,6 +95,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 6. **No personal data:** no names, email addresses or phone numbers. Only trip content.
 7. **Deletion:** deleting a trip removes all linked data (cascade). A nightly Supabase Cron job deletes trips past their deletion date (opt-in: 30 days after trip end; otherwise at most 3 months), including any missed by earlier runs.
 8. **No secrets in code or Git.** Use environment variables; keep `.env` files out of Git.
+9. **Data that leaves the app is disclosed.** Whenever a feature sends data to an outside service (Google, the weather provider, the AI), the user is told at that point in plain language, and the privacy page (REQ-4.3) lists what each service receives. Never add an outside data flow without updating the requirement first (decision log #24).
 
 ---
 
@@ -125,6 +127,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 5. Request travel times for all candidates in **one** route matrix call.
 6. Run independent calls (places, weather) **in parallel**.
 7. Every option gets an ID. Log events (request, refresh, accept) anonymously with request and option IDs, **without trip content**.
+8. **Logging goes through `src/server/logging/`** (`log`, `traced`, `withRequestId`). One JSON line per event, only allow-listed fields, never keys, coordinates, place names, free text or trip content. Wrap every provider and engine function in `traced(file, name, fn)`, so the log shows when it is entered and left and names the file that failed. Enter/exit lines are `debug` level (`LOG_LEVEL=debug` for triage and try-it scripts); failures are always logged at `error`.
 
 ---
 
@@ -215,12 +218,14 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | ----------------------------------------- | --------------------------------------------------------- |
 | `npm run dev`                             | Start the dev server (http://localhost:3000)              |
 | `npm test`                                | Run all Vitest tests once (`npm run test:watch` to watch) |
+| `npm run check`                           | Test + lint + typecheck + format check in one go          |
 | `npm run lint`                            | ESLint                                                    |
 | `npm run typecheck`                       | TypeScript check (`tsc --noEmit`)                         |
 | `npm run format` / `npm run format:check` | Prettier: fix / check                                     |
 | `npm run build`                           | Production build                                          |
+| `npm run try:planb` / `try:planb:google`  | Manual Plan B check with fake data / real Google (needs `GOOGLE_MAPS_API_KEY` in `.env.local`; costs money) |
 
-Before saying a task is done, run `npm test`, `npm run lint`, `npm run typecheck` and `npm run format:check`.
+Before saying a task is done, run `npm run check` (test, lint, typecheck, format check).
 
 ---
 
@@ -232,9 +237,12 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 
 1. Pick the next task. Plan it in plan mode, based on its requirement in `docs/requirements.md`.
 2. List the tests in plain language before any code; compare with the acceptance criteria. Wait for approval.
-3. Build it, run tests, lint and type check. Explain the changed files in plain language.
+3. Build it on a branch for the task (`task-4-places-routes`), run `npm run check`. Explain the changed files in plain language.
 4. If behaviour differs from `requirements.md`, propose the requirement change first (§14.7).
-5. Update the status in the plan, commit, push.
+5. Independent review: a subagent gets only the requirement, this file and the changed files (skill `review-brief`).
+6. Security review for tasks that touch security: tokens, database, routes, secrets, provider calls, data sent outside the app (skill `security-review`).
+7. Report the findings, fix what the owner approves, re-run the checks.
+8. Update the status in the plan (✅ only after the owner approves), commit on the branch, push the branch and open a pull request. The owner reviews and merges; never push to `main`, never merge yourself.
 
 **Definition of done (every task):**
 
@@ -242,10 +250,11 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 - Tests added and passing; lint and type check pass
 - No secrets in the code; `.env` files not committed
 - `requirements.md` updated if behaviour changed (with approval)
+- Independent review (and security review where it applies) done and its findings handled
 - Status in `docs/implementationplan.md` updated
 - The owner can explain what the code does
 
-**Commits:** small commits, message format `task 4: add places provider (REQ-2.3)`. Git hooks must pass; never use `--no-verify`.
+**Commits and pull requests:** small commits, message format `task 4: add places provider (REQ-2.3)`. Git hooks must pass; never use `--no-verify`. Every task is a pull request from its own branch; the PR text lists what changed, the checks run, the review findings and known limits. Commit, push and opening the PR each need the owner's approval.
 
 ---
 
@@ -261,3 +270,4 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.2: rule 14.7, requirements stay the source of truth |
 | 16 Dec 2026 | v2.3: run commands, task loop, definition of done and commit format (§16–17); doc paths point to `docs/` |
 | 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
+| 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
