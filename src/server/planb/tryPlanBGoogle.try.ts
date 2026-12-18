@@ -39,7 +39,7 @@ it("prints real Plan B options for rain and for being bored in Heidelberg", asyn
     const options = await getPlanB(situation, providers);
     for (const option of options) {
       console.log(
-        `- ${option.name} (${option.category}), ${option.travelMinutes} min on foot, hours ${JSON.stringify(option.openingHoursToday)}, checks ${JSON.stringify(option.checks)}`,
+        `- ${option.name} (${option.category}), ${option.travelMinutes} min on foot, hours ${JSON.stringify(option.openingHoursToday)}, weather ${option.weather ? JSON.stringify(option.weather) : "unavailable"}, checks ${JSON.stringify(option.checks)}`,
       );
     }
   }

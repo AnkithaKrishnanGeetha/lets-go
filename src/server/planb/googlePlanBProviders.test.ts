@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeSituation } from "../../../test/fixtures/situation";
 import { clearPlacesCache } from "@/server/providers/places";
+import { clearWeatherCache } from "@/server/providers/weather";
 import { getPlanB } from "./getPlanB";
 import { createGoogleProviders } from "./googlePlanBProviders";
 
@@ -27,6 +28,23 @@ function googlePlace(id: string, name: string, type: string, lat: number) {
 /** Fake Google: places by included type, one route matrix answer. */
 function installFakeGoogle(options: { sameInEveryType?: boolean } = {}) {
   fetchMock.mockImplementation(async (url: string, init: { body: string }) => {
+    if (String(url).includes("open-meteo")) {
+      const day = new URL(url).searchParams.get("start_date");
+      const time = Array.from(
+        { length: 24 },
+        (_, h) => `${day}T${String(h).padStart(2, "0")}:00`,
+      );
+      return new Response(
+        JSON.stringify({
+          hourly: {
+            time,
+            temperature_2m: time.map(() => 14),
+            precipitation_probability: time.map(() => 60),
+            weather_code: time.map(() => 61),
+          },
+        }),
+      );
+    }
     const body = JSON.parse(init.body);
     if (String(url).includes("searchNearby")) {
       const type = body.includedTypes[0];
@@ -58,6 +76,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-06-14T09:30:00Z"));
   clearPlacesCache();
+  clearWeatherCache();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("GOOGLE_MAPS_API_KEY", "test-key");
@@ -213,8 +232,27 @@ describe("createGoogleProviders", () => {
     expect(options.length).toBeLessThanOrEqual(3);
     expect(callsTo("computeRouteMatrix")).toHaveLength(1);
     expect(
-      options.every((o) => o.travelMinutes === 5 && o.weather === null),
+      options.every(
+        (o) =>
+          o.travelMinutes === 5 &&
+          o.weather?.temperatureC === 14 &&
+          o.weather.precipitationProbability === 60,
+      ),
     ).toBe(true);
+    expect(callsTo("open-meteo")).toHaveLength(1);
+  });
+
+  it("still returns options, with weather null, when Open-Meteo is down", async () => {
+    installFakeGoogle();
+    const google = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init: { body: string }) =>
+      String(url).includes("open-meteo")
+        ? new Response("{}", { status: 503 })
+        : google(url, init),
+    );
+    const options = await getPlanB(makeSituation(), createGoogleProviders());
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    expect(options.every((o) => o.weather === null)).toBe(true);
   });
 
   it("does not show a holiday closure even when the regular schedule is open", async () => {

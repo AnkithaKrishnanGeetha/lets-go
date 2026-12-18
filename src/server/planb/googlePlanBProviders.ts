@@ -2,6 +2,7 @@ import "server-only";
 import { newRequestId, withRequestId } from "@/server/logging/requestContext";
 import { traced } from "@/server/logging/traced";
 import { getTravelMinutes } from "@/server/providers/routes";
+import { getWeatherNow } from "@/server/providers/weather";
 import { searchPlaces } from "@/server/providers/places";
 import type { Candidate } from "@/shared/candidate";
 import type { Situation } from "@/shared/situation";
@@ -48,7 +49,7 @@ const findCandidates = traced(
 );
 
 /**
- * The real Plan B providers (Google Places + Routes). Weather comes in task 5, so it is "unavailable" for now.
+ * The real Plan B providers (Google Places + Routes). Weather comes from Open-Meteo (null = "Weather unavailable").
  * Everything logged while one of these runs carries the same request ID.
  */
 export function createGoogleProviders(
@@ -61,6 +62,7 @@ export function createGoogleProviders(
       withRequestId(requestId, () =>
         getTravelMinutes(origin, candidates, transport),
       ),
-    getWeatherNow: async () => null,
+    getWeatherNow: (location, day, time) =>
+      withRequestId(requestId, () => getWeatherNow(location, day, time)),
   };
 }

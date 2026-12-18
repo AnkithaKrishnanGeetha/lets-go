@@ -51,7 +51,7 @@ function minimumLevel(): LogLevel {
 const MAX_TEXT_LENGTH = 64;
 // Only codes we know: our own provider codes, Node error numbers (ECONNRESET) and standard error class names.
 const SAFE_ERROR_CODE =
-  /^(google_[a-z0-9_]{1,56}|E[A-Z0-9]{2,20}|(Error|TypeError|RangeError|SyntaxError|ReferenceError|ZodError|ProviderError|TimeoutError|AbortError)|unknown_error)$/;
+  /^((google|weather)_[a-z0-9_]{1,56}|E[A-Z0-9]{2,20}|(Error|TypeError|RangeError|SyntaxError|ReferenceError|ZodError|ProviderError|TimeoutError|AbortError)|unknown_error)$/;
 
 /** Text values are cut short, and an error code must look like a code, so content can't slip in. */
 function cleanValue(key: string, value: string | number | boolean) {
