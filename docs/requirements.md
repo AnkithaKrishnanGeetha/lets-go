@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.8 · 18 December 2026 (see change log at the end)
+Version 1.9 · 18 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -311,6 +311,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** the day is empty or no activity is affected **when** options are shown **then** the heading says "Ideas for now".
 - **Given** 90% of requests **when** measured **then** results appear within 60 seconds.
 - **Given** fewer than 2 valid options remain after validation **when** results are shown **then** I see the valid ones, the message "Only a few options fit right now" and the refresh button.
+- **Given** the reason is Bored, Traffic or free text only **when** candidate places are searched **then** historical places, tourist attractions and parks are searched as well as indoor places, and each place gets the category it is known by (e.g. `historical`, `attraction`, `park`), so a traveller who is tired of indoor places can choose a walk, a sight or a park.
 - **Given** no valid option remains **when** results are shown **then** I see "No suitable places found nearby", with the buttons **"Change reason"** and **"Change location"**.
 
 **Disruption rules** (current version, may be revised after testing)
@@ -320,8 +321,8 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | Rain | Indoor: museum, cinema, café, indoor play area, aquarium, shopping centre | 30 min |
 | Tired | Calm, low effort: café, cinema, spa, park (only if no rain) | 15 min |
 | Sick | Quiet and close: café, pharmacy, or a suggestion to return to the accommodation | 15 min |
-| Bored | A category different from the affected or last activity | 30 min |
-| Traffic | Places near the current location instead of the original destination | 20 min |
+| Bored | A category different from the affected or last activity, e.g. a historical place, tourist attraction, museum or park | 30 min |
+| Traffic | Places near the current location instead of the original destination, e.g. café, park, historical place or tourist attraction | 20 min |
 | Free text only | Chosen by the AI from the text, using the categories above | 30 min |
 
 **Constraints**
@@ -634,6 +635,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 23 | MVP travel times: for "Walking and public transport" the route matrix uses **walking** (public-transport routes are added later, so both can be offered); "Car" uses driving. Travellers are told that times are walking times (REQ-2.3). (18 Dec 2026) |
 | 24 | Data that leaves the app is always disclosed: where it is sent, the user gets a short notice at that point and the privacy notice (REQ-4.3) lists what is sent to each service. (18 Dec 2026) |
 | 25 | A place with unknown opening hours **and** an unknown category is not offered in the MVP (too little to trust). A place with only one of the two unknown is still shown, with the warning where it applies. Also left out: a generic area record, i.e. a place whose name is only the town or district name of its own address (e.g. "Heidelberg" at "69117 Heidelberg-Altstadt"). To be reconsidered in MVP 2. (18 Dec 2026) |
+| 26 | Plan B is not only about indoor places: for Bored and Traffic (and free text, which is treated like Bored in the MVP) historical places, tourist attractions and parks are searched too, and places are filed as `historical`, `attraction` or `park`. Districts such as the old town come from the places provider as real places; a place that is only the name of the town is still not offered (decision #25). (18 Dec 2026) |
 
 ---
 
@@ -650,3 +652,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.6 | 14 Dec 2026 | REQ-4.1 "Email it to me" button in the "Trip saved" dialog (opens the user's own email app; nothing sent or stored by the app); decision log #21 |
 | 1.7 | 17 Dec 2026 | Scope change: AI option selection (REQ-2.3) and AI reading of pasted text (REQ-1.3) move to week 4+, after the 2 Jan demo; a rule-based picker is used until then; decision log #22 |
 | 1.8 | 18 Dec 2026 | Task 4 findings: MVP travel times are walking times (REQ-2.3, 2.4, decision log #23); everything sent to outside services is disclosed in context and in the privacy notice (REQ-1.4, 2.3 location sentence, 4.3, decision log #24); places with both opening hours and category unknown, and generic area records, are left out (REQ-2.4, decision log #25) |
+| 1.9 | 18 Dec 2026 | REQ-2.3: Bored and Traffic also consider historical places, tourist attractions and parks (new criterion and disruption rules rows); decision log #26 |
