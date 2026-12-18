@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tripSchema } from "@/shared/trip";
+import { candidateSchema } from "@/shared/candidate";
+import { categoryFromGoogle } from "./placeTypes";
+import { clearPlacesCache, searchDestinations, searchPlaces } from "./places";
+
+const fetchMock = vi.fn();
+const input = {
+  center: { lat: 49.4077, lng: 8.6908 },
+  googleType: "museum",
+  radiusMeters: 3000,
+  now: { day: "2026-06-14", time: "11:30" }, // a Sunday
+};
+
+function place(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "places-1",
+    displayName: { text: "Technik Museum" },
+    primaryType: "museum",
+    types: ["museum", "point_of_interest"],
+    location: { latitude: 49.41, longitude: 8.69 },
+    regularOpeningHours: {
+      periods: [
+        {
+          open: { day: 0, hour: 9, minute: 0 },
+          close: { day: 0, hour: 18, minute: 0 },
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+function respond(body: unknown, status = 200) {
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(body), { status }),
+  );
+}
+
+beforeEach(() => {
+  clearPlacesCache();
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("GOOGLE_MAPS_API_KEY", "test-key");
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("searchPlaces", () => {
+  it("maps a Google response to valid candidates", async () => {
+    respond({ places: [place()] });
+    const result = await searchPlaces(input);
+    expect(result).toEqual([
+      {
+        placeId: "places-1",
+        name: "Technik Museum",
+        category: "museum",
+        location: { lat: 49.41, lng: 8.69 },
+        openingHoursToday: { opensAt: "09:00", closesAt: "18:00" },
+      },
+    ]);
+    expect(candidateSchema.safeParse(result[0]).success).toBe(true);
+  });
+
+  it("gives unknown opening hours as null and drops places closed all day", async () => {
+    respond({
+      places: [
+        place({ id: "no-hours", regularOpeningHours: undefined }),
+        place({
+          id: "closed-today",
+          regularOpeningHours: {
+            periods: [
+              {
+                open: { day: 1, hour: 9, minute: 0 },
+                close: { day: 1, hour: 17, minute: 0 },
+              },
+            ],
+          },
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["no-hours"]);
+    expect(result[0].openingHoursToday).toBeNull();
+  });
+
+  it("sends the field mask and the key in headers, never in the URL", async () => {
+    respond({ places: [] });
+    await searchPlaces(input);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).not.toContain("test-key");
+    expect(String(url)).not.toContain("key=");
+    expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
+    expect(init.headers["X-Goog-FieldMask"]).toBe(
+      "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.formattedAddress",
+    );
+    const body = JSON.parse(init.body);
+    expect(body.includedTypes).toEqual(["museum"]);
+    expect(body.locationRestriction.circle.radius).toBe(3000);
+  });
+
+  it("throws a clear error for a Google error status, without the key", async () => {
+    respond({ error: { message: "denied" } }, 403);
+    const error = await searchPlaces(input).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: "google_places_http_403" });
+    expect(String((error as Error).message)).not.toContain("test-key");
+  });
+
+  it("rejects an answer with the wrong overall shape", async () => {
+    respond({ places: "nope" });
+    await expect(searchPlaces(input)).rejects.toMatchObject({
+      code: "google_places_bad_response",
+    });
+  });
+
+  it("a 200 answer that is not JSON becomes a ProviderError", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>oops</html>"));
+    await expect(searchPlaces(input)).rejects.toMatchObject({
+      code: "google_places_bad_response",
+    });
+  });
+
+  it("skips bad places (out-of-range location, hour 99) and keeps the good ones", async () => {
+    respond({
+      places: [
+        place({ id: "bad-lat", location: { latitude: 200, longitude: 8 } }),
+        place({
+          id: "bad-hour",
+          regularOpeningHours: {
+            periods: [{ open: { day: 0, hour: 99, minute: 0 } }],
+          },
+        }),
+        place({ id: "bad-name", displayName: { text: "x".repeat(500) } }),
+        place({ id: "good" }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["good"]);
+  });
+
+  it("leaves out a place with unknown hours AND unknown category, keeps unknown hours alone and unknown category alone", async () => {
+    respond({
+      places: [
+        place({
+          id: "both-unknown",
+          primaryType: "mystery",
+          types: ["x"],
+          regularOpeningHours: undefined,
+        }),
+        place({ id: "hours-unknown", regularOpeningHours: undefined }),
+        place({ id: "category-unknown", primaryType: "mystery", types: ["x"] }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual([
+      "hours-unknown",
+      "category-unknown",
+    ]);
+  });
+
+  it("drops a generic area record (name = town of its own address) and keeps a real place", async () => {
+    respond({
+      places: [
+        place({
+          id: "area",
+          displayName: { text: "Heidelberg" },
+          formattedAddress: "Fahrtgasse 18, 69117 Heidelberg-Altstadt, Germany",
+          regularOpeningHours: undefined,
+        }),
+        place({
+          id: "real",
+          displayName: { text: "Europa - Center" },
+          formattedAddress: "Heidelberger Altstadt, 69115 Heidelberg, Germany",
+          regularOpeningHours: undefined,
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["real"]);
+  });
+
+  it("an odd Google type like 'constructor' falls back to the generic category", async () => {
+    respond({
+      places: [place({ primaryType: "constructor", types: ["toString"] })],
+    });
+    const result = await searchPlaces(input);
+    expect(result[0].category).toBe("place");
+  });
+
+  it("gives a clear timeout error and passes a timeout signal to fetch", async () => {
+    fetchMock.mockRejectedValueOnce(
+      new DOMException("timed out", "TimeoutError"),
+    );
+    await expect(searchPlaces(input)).rejects.toMatchObject({
+      code: "google_timeout",
+    });
+    respond({ places: [] });
+    await searchPlaces({ ...input, googleType: "cafe" });
+    expect(fetchMock.mock.calls[1][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("keeps at most 500 cache entries, dropping the oldest", async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ places: [] })),
+    );
+    for (let i = 0; i < 501; i++) {
+      await searchPlaces({
+        ...input,
+        center: { lat: 10 + i * 0.01, lng: 8 },
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(501);
+    // The newest is still cached, the oldest was dropped.
+    await searchPlaces({ ...input, center: { lat: 10 + 500 * 0.01, lng: 8 } });
+    expect(fetchMock).toHaveBeenCalledTimes(501);
+    await searchPlaces({ ...input, center: { lat: 10, lng: 8 } });
+    expect(fetchMock).toHaveBeenCalledTimes(502);
+  });
+
+  it("asks Google once for the same search within 5 minutes, again for another place or later", async () => {
+    vi.useFakeTimers();
+    respond({ places: [place()] });
+    await searchPlaces(input);
+    await searchPlaces(input);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    respond({ places: [] });
+    await searchPlaces({ ...input, center: { lat: 50.1, lng: 8.69 } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+    respond({ places: [] });
+    await searchPlaces(input);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("categoryFromGoogle", () => {
+  it("maps adult-only types to the names checkGroupFit excludes", () => {
+    expect(categoryFromGoogle("bar", [])).toBe("bar");
+    expect(categoryFromGoogle("night_club", [])).toBe("nightclub");
+    expect(categoryFromGoogle("casino", [])).toBe("casino");
+    expect(categoryFromGoogle("movie_theater", [])).toBe("cinema");
+  });
+
+  it("falls back to another known type, then to a generic category", () => {
+    expect(categoryFromGoogle("unknown_type", ["x", "park"])).toBe("park");
+    expect(categoryFromGoogle(undefined, ["x"])).toBe("place");
+  });
+});
+
+describe("searchDestinations", () => {
+  it("maps results to the trip destination shape", async () => {
+    respond({
+      places: [
+        {
+          id: "dest-1",
+          displayName: { text: "Heidelberg" },
+          location: { latitude: 49.3988, longitude: 8.6724 },
+        },
+      ],
+    });
+    const result = await searchDestinations("Heidelberg");
+    expect(result).toEqual([
+      {
+        name: "Heidelberg",
+        placeId: "dest-1",
+        location: { lat: 49.3988, lng: 8.6724 },
+      },
+    ]);
+    expect(tripSchema.shape.destination.safeParse(result[0]).success).toBe(
+      true,
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      textQuery: "Heidelberg",
+    });
+  });
+
+  it("cuts a very long query to 100 characters before sending it", async () => {
+    respond({ places: [] });
+    await searchDestinations("a".repeat(5000));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).textQuery).toHaveLength(
+      100,
+    );
+  });
+
+  it("makes no call for an empty query", async () => {
+    expect(await searchDestinations("   ")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

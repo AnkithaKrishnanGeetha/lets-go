@@ -9,10 +9,12 @@
     "lint": "eslint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check": "npm test && npm run lint && npm run typecheck && npm run format:check",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "try:planb": "vitest run --config vitest.try.config.mts",
+    "try:planb": "vitest run --config vitest.try.config.mts tryPlanB.try.ts",
+    "try:planb:google": "vitest run --config vitest.try.config.mts tryPlanBGoogle.try.ts",
     "prepare": "husky"
   },
   "dependencies": {

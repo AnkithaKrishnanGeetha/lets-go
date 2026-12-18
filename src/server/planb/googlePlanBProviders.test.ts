@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeSituation } from "../../../test/fixtures/situation";
+import { clearPlacesCache } from "@/server/providers/places";
+import { getPlanB } from "./getPlanB";
+import { createGoogleProviders } from "./googlePlanBProviders";
+
+const fetchMock = vi.fn();
+
+function googlePlace(id: string, name: string, type: string, lat: number) {
+  return {
+    id,
+    displayName: { text: name },
+    primaryType: type,
+    types: [type],
+    location: { latitude: lat, longitude: 8.69 },
+    regularOpeningHours: {
+      periods: [
+        {
+          open: { day: 0, hour: 9, minute: 0 },
+          close: { day: 0, hour: 20, minute: 0 },
+        },
+      ],
+    },
+  };
+}
+
+/** Fake Google: places by included type, one route matrix answer. */
+function installFakeGoogle(options: { sameInEveryType?: boolean } = {}) {
+  fetchMock.mockImplementation(async (url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body);
+    if (String(url).includes("searchNearby")) {
+      const type = body.includedTypes[0];
+      const shared = googlePlace("shared", "Shared Place", "museum", 49.41);
+      const own = googlePlace(`own-${type}`, `Own ${type}`, type, 49.412);
+      return new Response(
+        JSON.stringify({
+          places: options.sameInEveryType ? [shared, own] : [own],
+        }),
+      );
+    }
+    // route matrix: 5 minutes for everyone
+    return new Response(
+      JSON.stringify(
+        body.destinations.map((_: unknown, i: number) => ({
+          destinationIndex: i,
+          duration: "300s",
+          condition: "ROUTE_EXISTS",
+        })),
+      ),
+    );
+  });
+}
+
+const callsTo = (part: string) =>
+  fetchMock.mock.calls.filter(([url]) => String(url).includes(part));
+
+beforeEach(() => {
+  clearPlacesCache();
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("GOOGLE_MAPS_API_KEY", "test-key");
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("createGoogleProviders", () => {
+  it("runs one search per place type and keeps a place found by several searches once", async () => {
+    installFakeGoogle({ sameInEveryType: true });
+    const providers = createGoogleProviders();
+    const found = await providers.findCandidates(makeSituation());
+    expect(callsTo("searchNearby")).toHaveLength(6); // rain: 6 types
+    expect(found.filter((c) => c.placeId === "shared")).toHaveLength(1);
+    expect(found).toHaveLength(7); // 6 own + 1 shared
+  });
+
+  it("one failed search does not break Plan B; all failing does", async () => {
+    let call = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!String(url).includes("searchNearby")) return new Response("[]");
+      call++;
+      if (call === 1) return new Response("{}", { status: 400 });
+      return new Response(
+        JSON.stringify({
+          places: [googlePlace(`p${call}`, "P", "museum", 49.41)],
+        }),
+      );
+    });
+    const found = await createGoogleProviders().findCandidates(makeSituation());
+    expect(found.length).toBe(5); // 6 searches, 1 failed
+
+    clearPlacesCache();
+    fetchMock.mockImplementation(
+      async () => new Response("{}", { status: 400 }),
+    );
+    await expect(
+      createGoogleProviders().findCandidates(makeSituation()),
+    ).rejects.toMatchObject({ code: "google_places_http_400" });
+  });
+
+  it("runs the searches at the same time", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    fetchMock.mockImplementation(async () => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      running--;
+      return new Response(JSON.stringify({ places: [] }));
+    });
+    await createGoogleProviders().findCandidates(makeSituation());
+    expect(maxRunning).toBeGreaterThan(1);
+  });
+
+  it("sends only pre-filtered places to the route matrix", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).includes("searchNearby")) {
+        return new Response(
+          JSON.stringify({
+            places: [
+              googlePlace("near", "Near", "museum", 49.41),
+              googlePlace("far", "Far", "museum", 49.6), // ~21 km, too far on foot
+            ],
+          }),
+        );
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            destinationIndex: 0,
+            duration: "300s",
+            condition: "ROUTE_EXISTS",
+          },
+        ]),
+      );
+    });
+    const providers = createGoogleProviders();
+    const situation = makeSituation({ disruption: { type: "sick" } });
+    const found = await providers.findCandidates(situation);
+    expect(found.map((c) => c.placeId)).toEqual(["near"]);
+    await providers.getTravelMinutes(
+      situation.location,
+      found,
+      situation.transport,
+    );
+    const matrixBody = JSON.parse(callsTo("computeRouteMatrix")[0][1].body);
+    expect(matrixBody.destinations).toHaveLength(1);
+  });
+
+  it("works end to end with getPlanB: 2-3 options and exactly one route matrix call", async () => {
+    installFakeGoogle();
+    const options = await getPlanB(makeSituation(), createGoogleProviders());
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    expect(options.length).toBeLessThanOrEqual(3);
+    expect(callsTo("computeRouteMatrix")).toHaveLength(1);
+    expect(
+      options.every((o) => o.travelMinutes === 5 && o.weather === null),
+    ).toBe(true);
+  });
+
+  it("puts the same request ID on every log line of one request", async () => {
+    vi.stubEnv("LOG_LEVEL", "debug");
+    const lines: string[] = [];
+    vi.spyOn(console, "log").mockImplementation(
+      (l: string) => void lines.push(l),
+    );
+    installFakeGoogle();
+    await getPlanB(makeSituation(), createGoogleProviders("req-42"));
+    const entries = lines.map((l) => JSON.parse(l));
+    expect(entries.length).toBeGreaterThan(5);
+    expect(entries.every((e) => e.requestId === "req-42")).toBe(true);
+    const files = new Set(entries.map((e) => e.file).filter(Boolean));
+    expect(files).toContain("planb/googlePlanBProviders.ts");
+    expect(files).toContain("providers/places.ts");
+    expect(files).toContain("providers/routes.ts");
+    expect(lines.join("")).not.toContain("test-key");
+  });
+});
