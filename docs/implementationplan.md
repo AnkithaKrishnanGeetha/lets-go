@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.7 · 18 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.8 · 18 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -63,7 +63,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | 1 | Repo, tooling, CLAUDE.md | Build rules | Next.js app runs locally; private GitHub repo; lint, Prettier, type check, Vitest, Git hooks and GitHub Actions run green; docs in `docs/`; folder structure from build rules §3 | 6 | | ✅ |
 | 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | ✅ |
 | 3 | Plan B engine with fake data + the four checks | REQ-2.3, 2.4 | `getPlanB(situation)` returns 2–3 options from fake providers; each check is a separate tested function, incl. the edge cases of REQ-2.4 | 10 | | ✅ |
-| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form; structured logging with enter/exit tracing and a request ID (no keys, coordinates or content in logs); MVP travel times are walking times (decision 23); places with unknown hours AND unknown category, and generic area records (name = the town in its own address), are left out (decision 25); Bored, Traffic and free text also search historical places, tourist attractions and parks, filed as `historical`, `attraction`, `park` (decision 26) | 10 | ∥ 5 | ⬜ |
+| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form; structured logging with enter/exit tracing and a request ID (no keys, coordinates or content in logs); MVP travel times are walking times (decision 23); places with unknown hours AND unknown category, and generic area records (name = the town in its own address), are left out (decision 25); Bored, Traffic and free text also search historical places, tourist attractions and parks, filed as `historical`, `attraction`, `park` (decision 26); a place with an adult-only type next to its main type is adult-only for children, cafés and restaurants with a side bar excepted (decision 27) | 10 | ∥ 5 | ⬜ |
 | 5 | Weather (Open-Meteo) | REQ-3.2 | `providers/weather.ts` returns hourly weather 07:00–22:00; cached 30 min; "Weather unavailable" fallback | 4 | ∥ 4 | ⬜ |
 | 6 | Rule-based picker | REQ-2.3 | `pickOptions(situation, candidates)` in `src/server/planb/` chooses 2–3 options from the candidates that passed the checks: preferred categories from the REQ-2.3 disruption rules first (Bored and Traffic also prefer historical places, tourist attractions and parks, decision 26), then shortest travel time. It writes a fact-based hint (e.g. "Indoor · 12 min away · open until 18:00"). Tested; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 3 | | ⬜ |
 
@@ -234,3 +234,4 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | 18 Dec 2026 | v1.5: task 4 logging, walking-times note and place filter rules (decision 25); tasks 9, 11 and 15 tell the user what data is sent outside the app (REQ-4.3, decision 24) |
 | 18 Dec 2026 | v1.6: end-to-end tests planned (one automated test after task 11, a live smoke test in task 12, full flow at phone and laptop width in task 16); `npm run check` |
 | 18 Dec 2026 | v1.7: task 4 and task 6 notes: historical places, tourist attractions and parks for Bored and Traffic (decision 26) |
+| 18 Dec 2026 | v1.8: task 4 note: mixed places with an adult-only type are excluded for children (decision 27) |

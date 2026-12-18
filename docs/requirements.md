@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.9 · 18 December 2026 (see change log at the end)
+Version 1.10 · 18 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -355,6 +355,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
   3. **Group fit:** if any child is in the group, adult-only categories (bar, nightclub, casino) are excluded
   4. **Time window:** arrival is possible before the next planned activity today, or before 22:00 if there is none
 - **Given** an option fails any check **when** results are built **then** it's dropped and not shown.
+- **Given** a place has an adult-only type (bar, night club, casino) besides its main type **when** its category is set **then** it counts as adult-only and is excluded for groups with children. **Exception:** if its main type is a café, coffee shop or restaurant, a side "bar" is tolerated (cafés often list one); a side night club or casino is not.
 - **Given** opening hours are **unknown** for a place **when** it's validated **then** it's **still shown** (if the other checks pass), with the warning **"Opening hours unknown. Please check before you go."**
 
 **Constraints**
@@ -636,6 +637,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 24 | Data that leaves the app is always disclosed: where it is sent, the user gets a short notice at that point and the privacy notice (REQ-4.3) lists what is sent to each service. (18 Dec 2026) |
 | 25 | A place with unknown opening hours **and** an unknown category is not offered in the MVP (too little to trust). A place with only one of the two unknown is still shown, with the warning where it applies. Also left out: a generic area record, i.e. a place whose name is only the town or district name of its own address (e.g. "Heidelberg" at "69117 Heidelberg-Altstadt"). To be reconsidered in MVP 2. (18 Dec 2026) |
 | 26 | Plan B is not only about indoor places: for Bored and Traffic (and free text, which is treated like Bored in the MVP) historical places, tourist attractions and parks are searched too, and places are filed as `historical`, `attraction` or `park`. Districts such as the old town come from the places provider as real places; a place that is only the name of the town is still not offered (decision #25). (18 Dec 2026) |
+| 27 | Child safety first for mixed places: a place with an adult-only type (bar, night club, casino) next to its main type is treated as adult-only for groups with children, because the group-fit check only sees one category. A café, coffee shop or restaurant with a side "bar" is excepted, as many family cafés list one (real data: Café Extrablatt). (18 Dec 2026) |
 
 ---
 
@@ -653,3 +655,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.7 | 17 Dec 2026 | Scope change: AI option selection (REQ-2.3) and AI reading of pasted text (REQ-1.3) move to week 4+, after the 2 Jan demo; a rule-based picker is used until then; decision log #22 |
 | 1.8 | 18 Dec 2026 | Task 4 findings: MVP travel times are walking times (REQ-2.3, 2.4, decision log #23); everything sent to outside services is disclosed in context and in the privacy notice (REQ-1.4, 2.3 location sentence, 4.3, decision log #24); places with both opening hours and category unknown, and generic area records, are left out (REQ-2.4, decision log #25) |
 | 1.9 | 18 Dec 2026 | REQ-2.3: Bored and Traffic also consider historical places, tourist attractions and parks (new criterion and disruption rules rows); decision log #26 |
+| 1.10 | 18 Dec 2026 | REQ-2.4: a place with an adult-only type next to its main type counts as adult-only for children (café or restaurant with a side bar excepted); decision log #27 |
