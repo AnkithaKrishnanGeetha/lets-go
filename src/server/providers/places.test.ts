@@ -394,6 +394,20 @@ describe("searchPlaces", () => {
     expect(result[0].openingHoursToday).toBeNull();
   });
 
+  it("a mixed attraction + night club reaches the engine as a nightclub, so it is excluded for children", async () => {
+    respond({
+      places: [
+        place({
+          id: "mixed",
+          primaryType: "tourist_attraction",
+          types: ["tourist_attraction", "night_club"],
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result[0].category).toBe("nightclub");
+  });
+
   it("an odd Google type like 'constructor' falls back to the generic category", async () => {
     respond({
       places: [place({ primaryType: "constructor", types: ["toString"] })],
@@ -483,6 +497,59 @@ describe("categoryFromGoogle", () => {
     expect(
       categoryFromGoogle(undefined, ["tourist_attraction", "night_club"]),
     ).toBe("nightclub");
+  });
+
+  it("an adult-only type beats the main type for mixed places, so they cannot pass the child check", () => {
+    // Reviewer cases
+    expect(
+      categoryFromGoogle("tourist_attraction", [
+        "tourist_attraction",
+        "night_club",
+      ]),
+    ).toBe("nightclub");
+    expect(categoryFromGoogle(undefined, ["museum", "night_club"])).toBe(
+      "nightclub",
+    );
+    expect(categoryFromGoogle("museum", ["museum", "casino"])).toBe("casino");
+    expect(
+      categoryFromGoogle("sports_complex", ["sports_complex", "bar"]),
+    ).toBe("bar");
+    // A night club or casino is not tolerated even as a side type of a restaurant or café
+    expect(categoryFromGoogle("restaurant", ["restaurant", "night_club"])).toBe(
+      "nightclub",
+    );
+    expect(categoryFromGoogle("cafe", ["cafe", "casino"])).toBe("casino");
+  });
+
+  it("a café or restaurant with a side 'bar' stays a café or restaurant (real Heidelberg data)", () => {
+    expect(
+      categoryFromGoogle("cafe", [
+        "cafe",
+        "breakfast_restaurant",
+        "brunch_restaurant",
+        "bar",
+      ]),
+    ).toBe("cafe");
+    expect(
+      categoryFromGoogle("cafe", [
+        "cafe",
+        "breakfast_restaurant",
+        "bar",
+        "restaurant",
+      ]),
+    ).toBe("cafe");
+    expect(
+      categoryFromGoogle("restaurant", [
+        "restaurant",
+        "movie_theater",
+        "cocktail_bar",
+        "cafe",
+        "bar",
+      ]),
+    ).toBe("restaurant");
+    expect(categoryFromGoogle("coffee_shop", ["coffee_shop", "bar"])).toBe(
+      "cafe",
+    );
   });
 
   it("falls back to another known type, then to a generic category", () => {

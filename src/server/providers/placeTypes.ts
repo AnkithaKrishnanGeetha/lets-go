@@ -30,6 +30,16 @@ const CATEGORY_BY_GOOGLE_TYPE: Record<string, string> = {
   restaurant: "restaurant",
 };
 
+/** The categories `checkGroupFit` excludes when children are in the group. */
+const ADULT_ONLY_CATEGORIES = ["bar", "nightclub", "casino"];
+
+/**
+ * Cafés and restaurants often list `bar` as a side type (Café Extrablatt, a brunch café with a bar).
+ * For them the main type says what the place is, so a side `bar` is tolerated; a side night club or
+ * casino is not.
+ */
+const FOOD_PRIMARY_TYPES = ["cafe", "coffee_shop", "restaurant"];
+
 /** Used when Google gives no type we know. The place is still shown. */
 export const FALLBACK_CATEGORY = "place";
 
@@ -42,6 +52,22 @@ export function categoryFromGoogle(
     Object.hasOwn(CATEGORY_BY_GOOGLE_TYPE, type)
       ? CATEGORY_BY_GOOGLE_TYPE[type]
       : undefined;
+  if (primaryType && known(primaryType)) {
+    const primaryCategory = known(primaryType)!;
+    if (ADULT_ONLY_CATEGORIES.includes(primaryCategory)) return primaryCategory;
+  }
+  // An adult-only type anywhere beats the main type, so mixed places (an attraction that is also a
+  // night club) cannot pass the child check as something else. Exception: see FOOD_PRIMARY_TYPES.
+  const foodVenue = !!primaryType && FOOD_PRIMARY_TYPES.includes(primaryType);
+  const adultOnly = (types ?? [])
+    .map(known)
+    .find(
+      (category) =>
+        category !== undefined &&
+        ADULT_ONLY_CATEGORIES.includes(category) &&
+        !(foodVenue && category === "bar"),
+    );
+  if (adultOnly) return adultOnly;
   if (primaryType && known(primaryType)) return known(primaryType)!;
   // "attraction" is the general label, so a more specific type wins: a city park that Google also
   // calls a tourist attraction is a park (real data: Bismarckplatz City Park).
