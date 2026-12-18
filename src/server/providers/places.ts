@@ -15,7 +15,7 @@ import { ProviderError } from "./providerError";
 const BASE_URL = "https://places.googleapis.com/v1";
 // Only the fields we need (build rules §9.2): fewer fields can mean a cheaper tier.
 const NEARBY_FIELD_MASK =
-  "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress";
+  "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress";
 const DESTINATION_FIELD_MASK = "places.id,places.displayName,places.location";
 const RESULTS_PER_SEARCH = 10;
 // Longest destination search text sent to Google.
@@ -66,6 +66,7 @@ const googlePlaceSchema = z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
   }),
+  businessStatus: z.string().max(40).optional(),
   regularOpeningHours: openingHoursSchema.optional(),
   currentOpeningHours: openingHoursSchema.optional(),
   utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
@@ -219,6 +220,9 @@ export const searchPlaces = traced(
     );
     const candidates: Candidate[] = [];
     for (const place of places) {
+      // Closed for good or for now (Google only says OPERATIONAL for places open for business).
+      if (place.businessStatus && place.businessStatus !== "OPERATIONAL")
+        continue;
       let periods = place.regularOpeningHours?.periods;
       if (place.currentOpeningHours) {
         if (place.utcOffsetMinutes === undefined) {

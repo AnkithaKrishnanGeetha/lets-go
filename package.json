@@ -13,8 +13,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "try:planb": "vitest run --config vitest.try.config.mts tryPlanB.try.ts",
-    "try:planb:google": "vitest run --config vitest.try.config.mts tryPlanBGoogle.try.ts",
+    "try:planb": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanB.try.ts",
+    "try:planb:google": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanBGoogle.try.ts",
     "prepare": "husky"
   },
   "dependencies": {

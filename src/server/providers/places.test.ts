@@ -100,7 +100,7 @@ describe("searchPlaces", () => {
     expect(String(url)).not.toContain("key=");
     expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
     expect(init.headers["X-Goog-FieldMask"]).toBe(
-      "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress",
+      "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress",
     );
     const body = JSON.parse(init.body);
     expect(body.includedTypes).toEqual(["museum"]);
@@ -247,6 +247,19 @@ describe("searchPlaces", () => {
     await expect(searchPlaces(input)).rejects.toMatchObject({
       code: "google_places_bad_response",
     });
+  });
+
+  it("drops places that are not operational (closed temporarily or for good), keeps missing status", async () => {
+    respond({
+      places: [
+        place({ id: "gone", businessStatus: "CLOSED_PERMANENTLY" }),
+        place({ id: "renovation", businessStatus: "CLOSED_TEMPORARILY" }),
+        place({ id: "ok", businessStatus: "OPERATIONAL" }),
+        place({ id: "no-status" }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["ok", "no-status"]);
   });
 
   it("a 200 answer that is not JSON becomes a ProviderError", async () => {
