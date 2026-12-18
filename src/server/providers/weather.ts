@@ -84,8 +84,6 @@ function mapHours(
   answer.time.forEach((stamp, i) => {
     const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):00$/.exec(stamp);
     if (!match || match[1] !== day) return;
-    const hour = Number(match[2]);
-    if (hour < FIRST_HOUR || hour > LAST_HOUR) return;
     const temperatureC = answer.temperature_2m[i];
     const precipitationProbability = answer.precipitation_probability[i];
     const code = answer.weather_code[i];
@@ -109,10 +107,10 @@ function mapHours(
   return [...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour));
 }
 
-/** Hourly forecast for one day, 07:00–22:00 local time (REQ-3.2). Throws ProviderError if Open-Meteo fails. */
-export const getHourlyWeather = traced(
+/** The whole day (all 24 hours, local time), kept in the cache. Throws ProviderError if Open-Meteo fails. */
+const getDayWeather = traced(
   "providers/weather.ts",
-  "getHourlyWeather",
+  "getDayWeather",
   async (
     location: LatLng,
     day: string,
@@ -200,9 +198,34 @@ export const getHourlyWeather = traced(
   },
 );
 
+/** Hourly forecast for the daily view: 07:00–22:00 local time (REQ-3.2). Throws ProviderError if Open-Meteo fails. */
+export const getHourlyWeather = traced(
+  "providers/weather.ts",
+  "getHourlyWeather",
+  async (
+    location: LatLng,
+    day: string,
+    timeoutMs: number = TIMEOUT_MS,
+  ): Promise<HourlyWeather[]> => {
+    const wholeDay = await getDayWeather(location, day, timeoutMs);
+    const shown = wholeDay.filter((h) => {
+      const hour = Number(h.hour.slice(0, 2));
+      return hour >= FIRST_HOUR && hour <= LAST_HOUR;
+    });
+    if (shown.length === 0) {
+      throw new ProviderError(
+        "weather_no_data",
+        "Open-Meteo has no forecast for this day",
+      );
+    }
+    return shown;
+  },
+);
+
 /**
  * The weather for one moment, for a Plan B option card. `null` means "Weather unavailable":
  * any failure, or a time with no forecast, never breaks Plan B (REQ-3.2).
+ * Plan B can run at any time of day, so this reads the whole day, not only 07:00–22:00.
  */
 export async function getWeatherNow(
   location: LatLng,
@@ -211,11 +234,7 @@ export async function getWeatherNow(
 ): Promise<Option["weather"]> {
   try {
     if (!localTimeSchema.safeParse(time).success) return null;
-    const hours = await getHourlyWeather(
-      location,
-      day,
-      PLAN_B_WEATHER_TIMEOUT_MS,
-    );
+    const hours = await getDayWeather(location, day, PLAN_B_WEATHER_TIMEOUT_MS);
     const entry = hours.find((h) => h.hour === `${time.slice(0, 2)}:00`);
     if (!entry) return null;
     return {

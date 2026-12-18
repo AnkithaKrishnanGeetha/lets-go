@@ -320,10 +320,48 @@ describe("getWeatherNow", () => {
     });
   });
 
-  it("returns null for a time before 07:00 or after 22:59", async () => {
+  it("gives Plan B weather at any time of day, also before 07:00 and after 22:00", async () => {
     respond(answer());
-    expect(await getWeatherNow(heidelberg, DAY, "06:59")).toBeNull();
-    expect(await getWeatherNow(heidelberg, DAY, "23:00")).toBeNull();
+    expect(await getWeatherNow(heidelberg, DAY, "05:10")).toEqual({
+      temperatureC: 7.5,
+      precipitationProbability: 20,
+    });
+    expect(await getWeatherNow(heidelberg, DAY, "23:30")).toEqual({
+      temperatureC: 16.5,
+      precipitationProbability: 92,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("on a day with only night hours: Plan B at night has weather, the daily view says unavailable", async () => {
+    const t = (h: string) => `${DAY}T${h}:00`;
+    respond({
+      hourly: {
+        time: [t("01"), t("02"), t("23")],
+        temperature_2m: [3, 4, 5],
+        precipitation_probability: [10, 20, 30],
+        weather_code: [0, 0, 0],
+      },
+    });
+    expect(await getWeatherNow(heidelberg, DAY, "02:15")).toEqual({
+      temperatureC: 4,
+      precipitationProbability: 20,
+    });
+    expect(await getWeatherNow(heidelberg, DAY, "12:00")).toBeNull();
+    await expect(getHourlyWeather(heidelberg, DAY)).rejects.toMatchObject({
+      code: "weather_no_data",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("still shows only 07:00–22:00 in the daily view, from the same cached day", async () => {
+    respond(answer());
+    await getWeatherNow(heidelberg, DAY, "05:10");
+    const hours = await getHourlyWeather(heidelberg, DAY);
+    expect(hours).toHaveLength(16);
+    expect(hours[0].hour).toBe("07:00");
+    expect(hours[15].hour).toBe("22:00");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("returns null, does not throw, and logs only a code when Open-Meteo fails", async () => {
