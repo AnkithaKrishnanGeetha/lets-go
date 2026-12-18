@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withRequestId } from "@/server/logging/requestContext";
 import { makeSituation } from "../../../test/fixtures/situation";
 import { clearPlacesCache } from "@/server/providers/places";
 import { clearWeatherCache } from "@/server/providers/weather";
@@ -372,7 +373,10 @@ describe("createGoogleProviders", () => {
       (l: string) => void lines.push(l),
     );
     installFakeGoogle();
-    await getPlanB(makeSituation(), createGoogleProviders("req-42"));
+    // The route sets the request ID around the whole engine run; the picker is not a provider.
+    await withRequestId("req-42", () =>
+      getPlanB(makeSituation(), createGoogleProviders("req-42")),
+    );
     const entries = lines.map((l) => JSON.parse(l));
     expect(entries.length).toBeGreaterThan(5);
     expect(entries.every((e) => e.requestId === "req-42")).toBe(true);
@@ -380,6 +384,8 @@ describe("createGoogleProviders", () => {
     expect(files).toContain("planb/googlePlanBProviders.ts");
     expect(files).toContain("providers/places.ts");
     expect(files).toContain("providers/routes.ts");
+    // The picker is traced too: its log lines must carry the request ID as well (follow-up F8).
+    expect(files).toContain("planb/pickOptions.ts");
     expect(lines.join("")).not.toContain("test-key");
   });
 });

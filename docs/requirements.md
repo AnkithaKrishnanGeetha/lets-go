@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.10 · 18 December 2026 (see change log at the end)
+Version 1.11 · 18 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -320,7 +320,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 |---|---|---|
 | Rain | Indoor: museum, cinema, café, indoor play area, aquarium, shopping centre | 30 min |
 | Tired | Calm, low effort: café, cinema, spa, park (only if no rain) | 15 min |
-| Sick | Quiet and close: café, pharmacy, or a suggestion to return to the accommodation | 15 min |
+| Sick | Quiet and close, only these: pharmacy, hospital (emergency), café, or a suggestion to return to the accommodation | 15 min |
 | Bored | A category different from the affected or last activity, e.g. a historical place, tourist attraction, museum or park | 30 min |
 | Traffic | Places near the current location instead of the original destination, e.g. café, park, historical place or tourist attraction | 20 min |
 | Free text only | Chosen by the AI from the text, using the categories above | 30 min |
@@ -332,6 +332,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - Places and weather are fetched in parallel; one AI call per request.
 - Every option gets a unique ID.
 - Check badges show only results of the code checks in REQ-2.4. An option with unknown opening hours shows the warning from REQ-2.4 instead of the **Open** badge.
+- Medical places (hospital, doctor, dentist and similar) get the category `clinic` and are offered for **Sick only**, never for other reasons; Sick offers only pharmacy, clinic and café (decision log #28). The one-line hint shows "open 24 hours" for a place open from 00:00 to 00:00.
 
 **Edge cases**
 - Places API or AI fails → error "Something went wrong. Try again" with a "Try again" button.
@@ -638,6 +639,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 25 | A place with unknown opening hours **and** an unknown category is not offered in the MVP (too little to trust). A place with only one of the two unknown is still shown, with the warning where it applies. Also left out: a generic area record, i.e. a place whose name is only the town or district name of its own address (e.g. "Heidelberg" at "69117 Heidelberg-Altstadt"). To be reconsidered in MVP 2. (18 Dec 2026) |
 | 26 | Plan B is not only about indoor places: for Bored and Traffic (and free text, which is treated like Bored in the MVP) historical places, tourist attractions and parks are searched too, and places are filed as `historical`, `attraction` or `park`. Districts such as the old town come from the places provider as real places; a place that is only the name of the town is still not offered (decision #25). (18 Dec 2026) |
 | 27 | Child safety first for mixed places: a place with an adult-only type (bar, night club, casino) next to its main type is treated as adult-only for groups with children, because the group-fit check only sees one category. A café, coffee shop or restaurant with a side "bar" is excepted, as many family cafés list one (real data: Café Extrablatt). (18 Dec 2026) |
+| 28 | Medical places (hospital, doctor, dermatologist, dentist, dental clinic, physiotherapist, medical lab) are filed as `clinic`, not as a leisure type Google also lists (real data: a dermatology practice listed as a spa), wherever the medical type appears in the Google types. Exceptions: adult-only types still win for children (#27); a place with a pharmacy type stays a pharmacy; a place whose main type is a café or restaurant keeps its category. `clinic` is offered for Sick only; Sick searches pharmacies, hospitals and cafés, ranked pharmacy and clinic first, then café, and offers nothing else (no bar, spa or other filler). Google Places has no urgent-care type, so "hospital" stands for emergency care in the MVP. Going back to the accommodation needs a new trip field and is a follow-up (plan F10). (18 Dec 2026) |
 
 ---
 
@@ -656,3 +658,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.8 | 18 Dec 2026 | Task 4 findings: MVP travel times are walking times (REQ-2.3, 2.4, decision log #23); everything sent to outside services is disclosed in context and in the privacy notice (REQ-1.4, 2.3 location sentence, 4.3, decision log #24); places with both opening hours and category unknown, and generic area records, are left out (REQ-2.4, decision log #25) |
 | 1.9 | 18 Dec 2026 | REQ-2.3: Bored and Traffic also consider historical places, tourist attractions and parks (new criterion and disruption rules rows); decision log #26 |
 | 1.10 | 18 Dec 2026 | REQ-2.4: a place with an adult-only type next to its main type counts as adult-only for children (café or restaurant with a side bar excepted); decision log #27 |
+| 1.11 | 18 Dec 2026 | REQ-2.3: Sick prefers pharmacy and hospital (as `clinic`), then café; medical places are offered for Sick only and Sick offers only pharmacy, clinic and café; the hint says "open 24 hours" for all-day places; decision log #28 |

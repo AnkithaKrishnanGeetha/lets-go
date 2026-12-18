@@ -416,6 +416,37 @@ describe("searchPlaces", () => {
     expect(result[0].category).toBe("place");
   });
 
+  it("files a medical practice as clinic even if Google also lists it as a spa", async () => {
+    respond({
+      places: [
+        place({
+          id: "doctor-1",
+          displayName: { text: "Hautarztpraxis" },
+          primaryType: "dermatologist",
+          types: ["dermatologist", "doctor", "health", "spa"],
+        }),
+        place({
+          id: "spa-1",
+          displayName: { text: "Therme" },
+          primaryType: "spa",
+          types: ["spa"],
+        }),
+        place({
+          id: "hospital-1",
+          displayName: { text: "Klinikum" },
+          primaryType: "hospital",
+          types: ["hospital", "health"],
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => [c.placeId, c.category])).toEqual([
+      ["doctor-1", "clinic"],
+      ["spa-1", "spa"],
+      ["hospital-1", "clinic"],
+    ]);
+  });
+
   it("gives a clear timeout error and passes a timeout signal to fetch", async () => {
     fetchMock.mockRejectedValueOnce(
       new DOMException("timed out", "TimeoutError"),

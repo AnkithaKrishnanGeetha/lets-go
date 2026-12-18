@@ -14,9 +14,9 @@ describe("googleTypesFor", () => {
     }
   });
 
-  it("Rain stays indoors and Sick stays quiet and close", () => {
+  it("Rain stays indoors and Sick searches cafés, pharmacies and hospitals", () => {
     expect(googleTypesFor.rain).not.toContain("historical_landmark");
     expect(googleTypesFor.rain).not.toContain("park");
-    expect(googleTypesFor.sick).toEqual(["cafe", "pharmacy"]);
+    expect(googleTypesFor.sick).toEqual(["cafe", "pharmacy", "hospital"]);
   });
 });

@@ -15,7 +15,8 @@ export const googleTypesFor: Record<DisruptionType, string[]> = {
     "indoor_playground",
   ],
   tired: ["cafe", "movie_theater", "spa", "park"],
-  sick: ["cafe", "pharmacy"],
+  // Google has no urgent-care type: "hospital" covers emergency departments (decision #28).
+  sick: ["cafe", "pharmacy", "hospital"],
   bored: [
     "museum",
     "park",

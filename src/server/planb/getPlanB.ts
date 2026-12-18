@@ -2,19 +2,19 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { optionSchema, type Option } from "@/shared/option";
 import type { Situation } from "@/shared/situation";
+import { buildHint } from "./buildHint";
 import { checkGroupFit } from "./checkGroupFit";
 import { checkOpen } from "./checkOpen";
 import { checkReachable } from "./checkReachable";
 import { checkTimeWindow } from "./checkTimeWindow";
 import { getDeadline } from "./getDeadline";
+import { pickOptions } from "./pickOptions";
 import { toMinutes } from "./time";
 import type { PlanBProviders } from "./types";
 
-const MAX_OPTIONS = 3;
-
 /**
  * Plan B engine: situation in, checked options out.
- * Task 3 uses a stand-in pick (shortest travel time first); the rule-based picker replaces it in task 6.
+ * Code checks the facts, then the rule-based picker chooses 2-3 options (task 6).
  */
 export async function getPlanB(
   situation: Situation,
@@ -79,14 +79,17 @@ export async function getPlanB(
         travelMinutes,
         openingHoursToday: candidate.openingHoursToday,
         weather,
-        suitableFor: `${candidate.category} · ${travelMinutes} min away`,
+        // Needed because the schema wants a hint; pickOptions writes the final one with the same buildHint.
+        suitableFor: buildHint({
+          category: candidate.category,
+          travelMinutes,
+          openingHoursToday: candidate.openingHoursToday,
+        }),
         beforeTime: deadline,
         checks,
       }),
     );
   }
 
-  return options
-    .sort((a, b) => a.travelMinutes - b.travelMinutes)
-    .slice(0, MAX_OPTIONS);
+  return pickOptions(situation, options);
 }
