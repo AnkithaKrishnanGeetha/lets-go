@@ -14,11 +14,12 @@ function todayInHeidelberg(): string {
   ); // en-CA gives YYYY-MM-DD
 }
 
-it("prints real Plan B options for rain and for being bored in Heidelberg", async () => {
+it("prints real Plan B options for rain, tired, bored and sick in Heidelberg", async () => {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   process.env.LOG_LEVEL ||= "debug";
 
-  for (const reason of ["rain", "bored"] as const) {
+  for (const reason of ["rain", "tired", "bored", "sick"] as const) {
+    const started = Date.now();
     const situation = makeSituation({
       disruption: { type: reason },
       // Today's real date in Heidelberg: Google's current opening hours are date-specific (holidays).
@@ -37,9 +38,12 @@ it("prints real Plan B options for rain and for being bored in Heidelberg", asyn
       `\n=== ${reason} in Heidelberg at 11:30: ${found.length} candidate(s): ${JSON.stringify(perCategory)} ===`,
     );
     const options = await getPlanB(situation, providers);
+    console.log(
+      `Plan B took ${Date.now() - started} ms (goal: under 60 000 ms)`,
+    );
     for (const option of options) {
       console.log(
-        `- ${option.name} (${option.category}), ${option.travelMinutes} min on foot, hours ${JSON.stringify(option.openingHoursToday)}, weather ${option.weather ? JSON.stringify(option.weather) : "unavailable"}, checks ${JSON.stringify(option.checks)}`,
+        `- ${option.name} (${option.category}), hint "${option.suitableFor}", hours ${JSON.stringify(option.openingHoursToday)}, weather ${option.weather ? JSON.stringify(option.weather) : "unavailable"}, checks ${JSON.stringify(option.checks)}`,
       );
     }
   }

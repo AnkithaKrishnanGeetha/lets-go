@@ -33,15 +33,22 @@ function providersFor(
 }
 
 describe("getPlanB", () => {
-  it("returns 2-3 valid options for daytime rain, shortest travel time first", async () => {
+  it("returns 2-3 valid options for daytime rain, preferred indoor places first, then shortest travel time", async () => {
     const options = await getPlanB(makeSituation(), createFakeProviders());
     expect(options.length).toBeGreaterThanOrEqual(2);
     expect(options.length).toBeLessThanOrEqual(3);
     for (const option of options) {
       expect(optionSchema.safeParse(option).success).toBe(true);
     }
-    const minutes = options.map((o) => o.travelMinutes);
-    expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
+    // Fake data: cafe (6 min), museum (12 min) and cinema (15 min) are all preferred for rain.
+    expect(options.map((o) => o.category)).toEqual([
+      "cafe",
+      "museum",
+      "cinema",
+    ]);
+    expect(options[1].suitableFor).toBe(
+      "Indoor · 12 min away · open until 18:00",
+    );
   });
 
   it("returns fewer options at 21:30", async () => {
@@ -70,13 +77,19 @@ describe("getPlanB", () => {
   });
 
   it("never shows the bar to a family with children, but can for adults only", async () => {
-    const family = await getPlanB(makeSituation(), createFakeProviders());
-    expect(family.map((o) => o.category)).not.toContain("bar");
+    // Only two places exist, so the group check alone decides whether the bar is shown.
+    const bar = candidate({ placeId: "bar", category: "bar" });
+    const cafe = candidate({ placeId: "cafe", category: "cafe" });
+    const family = await getPlanB(
+      makeSituation(),
+      providersFor([bar, cafe], { bar: 8, cafe: 6 }),
+    );
+    expect(family.map((o) => o.category)).toEqual(["cafe"]);
     const adults = await getPlanB(
       makeSituation({ group: adultsOnly }),
-      createFakeProviders(),
+      providersFor([bar, cafe], { bar: 8, cafe: 6 }),
     );
-    expect(adults.map((o) => o.category)).toContain("bar");
+    expect(adults.map((o) => o.category)).toEqual(["cafe", "bar"]);
   });
 
   it("shows a place with unknown opening hours with open = unknown", async () => {
@@ -266,5 +279,31 @@ describe("getPlanB", () => {
       expect(options).toHaveLength(1);
       expect(options[0].weather).toBeNull();
     }
+  });
+
+  it("sick with children: a clinic and a pharmacy are offered, a spa is not (the bar is removed by the group check)", async () => {
+    const places = [
+      candidate({ placeId: "clinic", category: "clinic" }),
+      candidate({ placeId: "pharmacy", category: "pharmacy" }),
+      candidate({ placeId: "bar", category: "bar" }),
+      candidate({ placeId: "spa", category: "spa" }),
+    ];
+    const options = await getPlanB(
+      makeSituation({ disruption: { type: "sick" } }),
+      providersFor(places, { clinic: 9, pharmacy: 5, bar: 3, spa: 4 }),
+    );
+    expect(options.map((o) => o.category)).toEqual(["pharmacy", "clinic"]);
+  });
+
+  it("sick with adults only: the allow-list drops a bar that the group check would allow", async () => {
+    const places = [
+      candidate({ placeId: "pharmacy", category: "pharmacy" }),
+      candidate({ placeId: "bar", category: "bar" }),
+    ];
+    const options = await getPlanB(
+      makeSituation({ group: adultsOnly, disruption: { type: "sick" } }),
+      providersFor(places, { pharmacy: 5, bar: 3 }),
+    );
+    expect(options.map((o) => o.category)).toEqual(["pharmacy"]);
   });
 });

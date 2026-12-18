@@ -28,6 +28,15 @@ const CATEGORY_BY_GOOGLE_TYPE: Record<string, string> = {
   casino: "casino",
   tourist_attraction: "attraction",
   restaurant: "restaurant",
+  // Medical places are "clinic" so that a practice Google also lists as a spa is never a "spa"
+  // (real data: a dermatology practice). The picker offers "clinic" for Sick only (decision #28).
+  hospital: "clinic",
+  doctor: "clinic",
+  dermatologist: "clinic",
+  dentist: "clinic",
+  dental_clinic: "clinic",
+  medical_lab: "clinic",
+  physiotherapist: "clinic",
 };
 
 /** The categories `checkGroupFit` excludes when children are in the group. */
@@ -68,6 +77,15 @@ export function categoryFromGoogle(
         !(foodVenue && category === "bar"),
     );
   if (adultOnly) return adultOnly;
+  // A medical type anywhere means "clinic", whatever leisure type Google lists next to it (a practice
+  // listed as a spa). Exceptions: a pharmacy type anywhere keeps it a pharmacy, and a place whose MAIN
+  // type is a café or restaurant keeps its category (like the bar rule above).
+  const all = [primaryType, ...(types ?? [])];
+  if (all.some((type) => !!type && known(type) === "clinic") && !foodVenue) {
+    return all.some((type) => !!type && known(type) === "pharmacy")
+      ? "pharmacy"
+      : "clinic";
+  }
   if (primaryType && known(primaryType)) return known(primaryType)!;
   // "attraction" is the general label, so a more specific type wins: a city park that Google also
   // calls a tourist attraction is a park (real data: Bismarckplatz City Park).
