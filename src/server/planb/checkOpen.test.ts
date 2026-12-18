@@ -43,14 +43,33 @@ describe("checkOpen", () => {
   });
 
   it("counts an arrival after midnight against late opening hours from the evening", () => {
-    // 18:00-02:00, arrival 00:30 (30 min past midnight, still the same opening period)
-    expect(checkOpen(hours("18:00", "02:00"), 30)).toBe("passed");
     // arrival 24:30 expressed as minutes past 24:00
     expect(checkOpen(hours("18:00", "02:00"), toMinutes("24:30"))).toBe(
       "passed",
     );
     // 01:30 is less than 60 minutes before closing at 02:00
-    expect(checkOpen(hours("18:00", "02:00"), toMinutes("01:30"))).toBe(
+    expect(checkOpen(hours("18:00", "02:00"), toMinutes("25:30"))).toBe(
+      "failed",
+    );
+  });
+
+  it("does not shift tonight's overnight window into yesterday", () => {
+    expect(checkOpen(hours("18:00", "02:00"), toMinutes("00:35"))).toBe(
+      "failed",
+    );
+    expect(checkOpen(hours("18:00", "00:00"), toMinutes("00:35"))).toBe(
+      "failed",
+    );
+  });
+
+  it("checks a provider-mapped carryover window with the 60-minute boundary", () => {
+    expect(checkOpen(hours("00:00", "02:00"), toMinutes("00:35"))).toBe(
+      "passed",
+    );
+    expect(checkOpen(hours("00:00", "02:00"), toMinutes("01:00"))).toBe(
+      "passed",
+    );
+    expect(checkOpen(hours("00:00", "02:00"), toMinutes("01:01"))).toBe(
       "failed",
     );
   });

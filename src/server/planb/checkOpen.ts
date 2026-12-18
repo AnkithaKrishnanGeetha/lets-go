@@ -9,9 +9,9 @@ const MINUTES_PER_DAY = 24 * 60;
  * Open at arrival and for at least 60 more minutes (REQ-2.4, check 1).
  * Unknown opening hours give "unknown": the option is still shown with a warning.
  * - Equal opening and closing times (e.g. 00:00-00:00) mean open all day.
- * - A closing time before the opening time means it closes after midnight. Arrival
- *   times past midnight (above 24:00) and arrivals in the early hours that still fall
- *   into yesterday's late opening period are both covered.
+ * - A closing time before the opening time means it closes after midnight.
+ *   Arrivals past midnight are expressed above 24:00. Providers map yesterday's
+ *   carried-over period to a window starting at 00:00 today.
  */
 export function checkOpen(
   openingHoursToday: Option["openingHoursToday"],
@@ -23,14 +23,8 @@ export function checkOpen(
   if (closesAt === opensAt) return "passed";
   if (closesAt < opensAt) closesAt += MINUTES_PER_DAY;
 
-  const windows = [
-    [opensAt, closesAt],
-    [opensAt - MINUTES_PER_DAY, closesAt - MINUTES_PER_DAY],
-  ];
-  const isOpen = windows.some(
-    ([opens, closes]) =>
-      arrivalMinutes >= opens &&
-      arrivalMinutes + MINIMUM_OPEN_MINUTES <= closes,
-  );
+  const isOpen =
+    arrivalMinutes >= opensAt &&
+    arrivalMinutes + MINIMUM_OPEN_MINUTES <= closesAt;
   return isOpen ? "passed" : "failed";
 }

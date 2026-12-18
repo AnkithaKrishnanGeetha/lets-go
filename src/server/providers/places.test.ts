@@ -37,6 +37,8 @@ function respond(body: unknown, status = 200) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-14T09:30:00Z"));
   clearPlacesCache();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -98,11 +100,139 @@ describe("searchPlaces", () => {
     expect(String(url)).not.toContain("key=");
     expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
     expect(init.headers["X-Goog-FieldMask"]).toBe(
-      "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.formattedAddress",
+      "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress",
     );
     const body = JSON.parse(init.body);
     expect(body.includedTypes).toEqual(["museum"]);
     expect(body.locationRestriction.circle.radius).toBe(3000);
+  });
+
+  it("drops explicitly empty regular or current schedules, keeping missing hours unknown", async () => {
+    respond({
+      places: [
+        place({ id: "empty-regular", regularOpeningHours: { periods: [] } }),
+        place({
+          id: "holiday",
+          utcOffsetMinutes: 120,
+          currentOpeningHours: { periods: [] },
+        }),
+        place({ id: "missing", regularOpeningHours: undefined }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["missing"]);
+    expect(result[0].openingHoursToday).toBeNull();
+  });
+
+  it("uses date-specific hours instead of the regular schedule", async () => {
+    respond({
+      places: [
+        place({
+          utcOffsetMinutes: 120,
+          currentOpeningHours: {
+            periods: [
+              {
+                open: {
+                  day: 0,
+                  hour: 10,
+                  minute: 0,
+                  date: { year: 2026, month: 6, day: 14 },
+                },
+                close: {
+                  day: 0,
+                  hour: 13,
+                  minute: 0,
+                  date: { year: 2026, month: 6, day: 14 },
+                },
+              },
+            ],
+          },
+        }),
+      ],
+    });
+    expect((await searchPlaces(input))[0].openingHoursToday).toEqual({
+      opensAt: "10:00",
+      closesAt: "13:00",
+    });
+    // The same weekday in the following week uses regular hours, even from the cache.
+    const nextWeek = await searchPlaces({
+      ...input,
+      now: { day: "2026-06-21", time: "11:30" },
+    });
+    expect(nextWeek[0].openingHoursToday).toEqual({
+      opensAt: "09:00",
+      closesAt: "18:00",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the place's local date at fetch time to determine current-hours coverage", async () => {
+    vi.setSystemTime(new Date("2026-06-13T23:30:00Z"));
+    respond({
+      places: [
+        place({
+          utcOffsetMinutes: 120,
+          currentOpeningHours: { periods: [] },
+        }),
+      ],
+    });
+    expect(await searchPlaces(input)).toEqual([]);
+    // Six days ahead is still covered, seven days ahead is not.
+    expect(
+      await searchPlaces({
+        ...input,
+        now: { day: "2026-06-20", time: "11:30" },
+      }),
+    ).toEqual([]);
+    expect(
+      await searchPlaces({
+        ...input,
+        now: { day: "2026-06-21", time: "11:30" },
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("does not replace missing current periods or an unknown local date with regular hours", async () => {
+    respond({
+      places: [
+        place({
+          id: "missing-periods",
+          utcOffsetMinutes: 120,
+          currentOpeningHours: {},
+        }),
+        place({ id: "missing-offset", currentOpeningHours: { periods: [] } }),
+      ],
+    });
+    const found = await searchPlaces(input);
+    expect(found).toHaveLength(2);
+    expect(found.every((c) => c.openingHoursToday === null)).toBe(true);
+  });
+
+  it("rejects malformed current-hours dates and offsets without dropping valid places", async () => {
+    respond({
+      places: [
+        place({
+          id: "bad-date",
+          currentOpeningHours: {
+            periods: [
+              {
+                open: {
+                  day: 0,
+                  hour: 9,
+                  minute: 0,
+                  date: { year: 2026, month: 2, day: 30 },
+                },
+              },
+            ],
+          },
+        }),
+        place({ id: "bad-offset", utcOffsetMinutes: 1500 }),
+        place({ id: "valid" }),
+      ],
+    });
+    expect((await searchPlaces(input)).map((c) => c.placeId)).toEqual([
+      "valid",
+    ]);
   });
 
   it("throws a clear error for a Google error status, without the key", async () => {

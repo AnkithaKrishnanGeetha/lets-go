@@ -3,7 +3,7 @@ import { z } from "zod";
 import { log } from "@/server/logging/log";
 import { traced } from "@/server/logging/traced";
 import { candidateSchema, type Candidate } from "@/shared/candidate";
-import type { LatLng } from "@/shared/common";
+import { dayNumber, type LatLng } from "@/shared/common";
 import { tripSchema } from "@/shared/trip";
 import { getGoogleApiKey } from "./googleConfig";
 import { fetchGoogle, readGoogleJson } from "./googleFetch";
@@ -15,7 +15,7 @@ import { ProviderError } from "./providerError";
 const BASE_URL = "https://places.googleapis.com/v1";
 // Only the fields we need (build rules §9.2): fewer fields can mean a cheaper tier.
 const NEARBY_FIELD_MASK =
-  "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.formattedAddress";
+  "places.id,places.displayName,places.primaryType,places.types,places.location,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress";
 const DESTINATION_FIELD_MASK = "places.id,places.displayName,places.location";
 const RESULTS_PER_SEARCH = 10;
 // Longest destination search text sent to Google.
@@ -29,6 +29,32 @@ const pointSchema = z.object({
   day: z.number().int().min(0).max(6),
   hour: z.number().int().min(0).max(24),
   minute: z.number().int().min(0).max(59),
+  date: z
+    .object({
+      year: z.number().int().min(1000).max(9999),
+      month: z.number().int().min(1).max(12),
+      day: z.number().int().min(1).max(31),
+    })
+    .refine(
+      ({ year, month, day }) =>
+        !Number.isNaN(
+          dayNumber(
+            `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+          ),
+        ),
+    )
+    .optional(),
+});
+const openingHoursSchema = z.object({
+  periods: z
+    .array(
+      z.object({
+        open: pointSchema.optional(),
+        close: pointSchema.optional(),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 const googlePlaceSchema = z.object({
   id: z.string().min(1).max(300),
@@ -40,19 +66,9 @@ const googlePlaceSchema = z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
   }),
-  regularOpeningHours: z
-    .object({
-      periods: z
-        .array(
-          z.object({
-            open: pointSchema.optional(),
-            close: pointSchema.optional(),
-          }),
-        )
-        .max(50)
-        .optional(),
-    })
-    .optional(),
+  regularOpeningHours: openingHoursSchema.optional(),
+  currentOpeningHours: openingHoursSchema.optional(),
+  utcOffsetMinutes: z.number().int().min(-840).max(840).optional(),
 });
 type GooglePlace = z.infer<typeof googlePlaceSchema>;
 
@@ -119,7 +135,8 @@ async function postToGoogle(
 }
 
 // Raw Google places by search, kept briefly (build rules §9.3). Opening hours are mapped after the cache.
-const cache = new Map<string, { at: number; places: GooglePlace[] }>();
+type NearbyResult = { at: number; places: GooglePlace[] };
+const cache = new Map<string, NearbyResult>();
 
 const MAX_CACHE_ENTRIES = 500;
 
@@ -134,7 +151,9 @@ function storeInCache(key: string, places: GooglePlace[]) {
     if (oldest === undefined) break;
     cache.delete(oldest);
   }
-  cache.set(key, { at: now, places });
+  const entry = { at: now, places };
+  cache.set(key, entry);
+  return entry;
 }
 
 export function clearPlacesCache() {
@@ -145,7 +164,7 @@ async function fetchNearby(
   center: LatLng,
   googleType: string,
   radiusMeters: number,
-): Promise<GooglePlace[]> {
+): Promise<NearbyResult> {
   const key = `${center.lat.toFixed(3)},${center.lng.toFixed(3)}|${googleType}|${radiusMeters}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_MS) {
@@ -155,7 +174,7 @@ async function fetchNearby(
       cacheHit: true,
       count: cached.places.length,
     });
-    return cached.places;
+    return cached;
   }
   const json = await postToGoogle(
     "/places:searchNearby",
@@ -173,8 +192,7 @@ async function fetchNearby(
     "places.search",
   );
   const places = parseGooglePlaces(json);
-  storeInCache(key, places);
-  return places;
+  return storeInCache(key, places);
 }
 
 export type PlaceSearchInput = {
@@ -194,18 +212,29 @@ export const searchPlaces = traced(
   "providers/places.ts",
   "searchPlaces",
   async (input: PlaceSearchInput): Promise<Candidate[]> => {
-    const places = await fetchNearby(
+    const { places, at } = await fetchNearby(
       input.center,
       input.googleType,
       input.radiusMeters,
     );
     const candidates: Candidate[] = [];
     for (const place of places) {
-      const hours = openingHoursForDay(
-        place.regularOpeningHours?.periods,
-        input.now.day,
-        input.now.time,
-      );
+      let periods = place.regularOpeningHours?.periods;
+      if (place.currentOpeningHours) {
+        if (place.utcOffsetMinutes === undefined) {
+          // Without the local date we cannot establish the current schedule's seven-day coverage.
+          periods = undefined;
+        } else {
+          const localDay = new Date(at + place.utcOffsetMinutes * 60_000)
+            .toISOString()
+            .slice(0, 10);
+          const daysAhead = dayNumber(input.now.day) - dayNumber(localDay);
+          if (daysAhead >= 0 && daysAhead < 7) {
+            periods = place.currentOpeningHours.periods;
+          }
+        }
+      }
+      const hours = openingHoursForDay(periods, input.now.day, input.now.time);
       if (hours === "closed") continue;
       // A place called just "Heidelberg" is the town, not a destination (decision log #25).
       if (isAreaRecord(place.displayName.text, place.formattedAddress))

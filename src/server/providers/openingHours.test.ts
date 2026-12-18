@@ -23,7 +23,10 @@ describe("openingHoursForDay", () => {
 
   it("returns null (unknown) when Google gives no hours", () => {
     expect(openingHoursForDay(undefined, SUNDAY, "11:00")).toBeNull();
-    expect(openingHoursForDay([], SUNDAY, "11:00")).toBeNull();
+  });
+
+  it("returns closed for an explicitly empty schedule", () => {
+    expect(openingHoursForDay([], SUNDAY, "11:00")).toBe("closed");
   });
 
   it("returns closed when there are hours but none for today", () => {
@@ -39,14 +42,61 @@ describe("openingHoursForDay", () => {
     });
   });
 
-  it("an always-open place (one Sunday 00:00 period, no close) is open on every weekday", () => {
-    const always = [p(0, 0, 0)];
-    for (const day of ["2026-06-14", "2026-06-15", "2026-06-20"]) {
-      expect(openingHoursForDay(always, day, "11:00")).toEqual({
-        opensAt: "00:00",
-        closesAt: "00:00",
-      });
+  it("an always-open place can start on any weekday and is open every day", () => {
+    for (let startDay = 0; startDay < 7; startDay++) {
+      for (let day = 14; day <= 20; day++) {
+        expect(
+          openingHoursForDay([p(startDay, 0, 0)], `2026-06-${day}`, "11:00"),
+        ).toEqual({
+          opensAt: "00:00",
+          closesAt: "00:00",
+        });
+      }
     }
+  });
+
+  it("uses actual dates rather than repeating current hours in another week", () => {
+    const dated = {
+      open: {
+        day: 0,
+        hour: 9,
+        minute: 0,
+        date: { year: 2026, month: 6, day: 21 },
+      },
+      close: {
+        day: 0,
+        hour: 18,
+        minute: 0,
+        date: { year: 2026, month: 6, day: 21 },
+      },
+    };
+    expect(openingHoursForDay([dated], SUNDAY, "11:00")).toBe("closed");
+    expect(openingHoursForDay([dated], "2026-06-21", "11:00")).toEqual({
+      opensAt: "09:00",
+      closesAt: "18:00",
+    });
+  });
+
+  it("maps a truncated multi-day current period as open all day within its dates", () => {
+    const period = {
+      open: {
+        day: 0,
+        hour: 0,
+        minute: 0,
+        date: { year: 2026, month: 6, day: 14 },
+      },
+      close: {
+        day: 6,
+        hour: 23,
+        minute: 59,
+        date: { year: 2026, month: 6, day: 20 },
+      },
+    };
+    expect(openingHoursForDay([period], "2026-06-15", "11:00")).toEqual({
+      opensAt: "00:00",
+      closesAt: "00:00",
+    });
+    expect(openingHoursForDay([period], "2026-06-21", "11:00")).toBe("closed");
   });
 
   it("a place that opened yesterday and closes after midnight is open early this morning", () => {

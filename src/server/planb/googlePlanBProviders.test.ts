@@ -55,6 +55,8 @@ const callsTo = (part: string) =>
   fetchMock.mock.calls.filter(([url]) => String(url).includes(part));
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-14T09:30:00Z"));
   clearPlacesCache();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -64,6 +66,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -161,6 +164,116 @@ describe("createGoogleProviders", () => {
     expect(
       options.every((o) => o.travelMinutes === 5 && o.weather === null),
     ).toBe(true);
+  });
+
+  it("does not show a holiday closure even when the regular schedule is open", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            places: [
+              {
+                ...googlePlace("holiday", "Museum", "museum", 49.41),
+                utcOffsetMinutes: 120,
+                currentOpeningHours: {
+                  periods: [
+                    {
+                      open: {
+                        day: 1,
+                        hour: 9,
+                        minute: 0,
+                        date: { year: 2026, month: 6, day: 15 },
+                      },
+                      close: {
+                        day: 1,
+                        hour: 18,
+                        minute: 0,
+                        date: { year: 2026, month: 6, day: 15 },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+    );
+    expect(await getPlanB(makeSituation(), createGoogleProviders())).toEqual(
+      [],
+    );
+    expect(callsTo("computeRouteMatrix")).toHaveLength(0);
+  });
+
+  it("does not apply tonight's overnight hours to a morning when yesterday was closed", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            places: [
+              {
+                ...googlePlace("night", "Museum", "museum", 49.41),
+                regularOpeningHours: {
+                  periods: [
+                    {
+                      open: { day: 0, hour: 18, minute: 0 },
+                      close: { day: 1, hour: 2, minute: 0 },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+    );
+    const situation = makeSituation({
+      now: { day: "2026-06-14", time: "00:30" },
+    });
+    expect(await getPlanB(situation, createGoogleProviders())).toEqual([]);
+    expect(callsTo("computeRouteMatrix")).toHaveLength(0);
+  });
+
+  it("keeps yesterday's actual overnight carryover open at a morning arrival", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).includes("searchNearby")) {
+        return new Response(
+          JSON.stringify({
+            places: [
+              {
+                ...googlePlace("night", "Museum", "museum", 49.41),
+                regularOpeningHours: {
+                  periods: [
+                    {
+                      open: { day: 6, hour: 18, minute: 0 },
+                      close: { day: 0, hour: 2, minute: 0 },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            destinationIndex: 0,
+            duration: "300s",
+            condition: "ROUTE_EXISTS",
+          },
+        ]),
+      );
+    });
+    const situation = makeSituation({
+      now: { day: "2026-06-14", time: "00:30" },
+    });
+    const options = await getPlanB(situation, createGoogleProviders());
+    expect(options).toHaveLength(1);
+    expect(options[0].checks.open).toBe("passed");
+    expect(options[0].openingHoursToday).toEqual({
+      opensAt: "00:00",
+      closesAt: "02:00",
+    });
+    expect(callsTo("computeRouteMatrix")).toHaveLength(1);
   });
 
   it("puts the same request ID on every log line of one request", async () => {
