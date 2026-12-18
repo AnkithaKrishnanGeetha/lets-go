@@ -9,6 +9,77 @@ const p = (day: number, oh: number, om: number, ch?: number, cm?: number) => ({
 });
 
 describe("openingHoursForDay", () => {
+  it("open all day but closing within the first hour after midnight does not read as open 24 h", () => {
+    // Monday 00:00 -> Tuesday 00:30, asked on Monday: open all day, closes 00:30 tomorrow.
+    const lateClose = [
+      {
+        open: { day: 1, hour: 0, minute: 0 },
+        close: { day: 2, hour: 0, minute: 30 },
+      },
+    ];
+    expect(openingHoursForDay(lateClose, "2026-06-15", "12:00")).toEqual({
+      opensAt: "00:00",
+      closesAt: "23:59",
+    });
+    // Closing later than that is plain "open all day".
+    const muchLater = [
+      {
+        open: { day: 1, hour: 0, minute: 0 },
+        close: { day: 2, hour: 3, minute: 0 },
+      },
+    ];
+    expect(openingHoursForDay(muchLater, "2026-06-15", "12:00")).toEqual({
+      opensAt: "00:00",
+      closesAt: "00:00",
+    });
+  });
+
+  it("a period of 24 hours or more that starts today is not mapped to 'open all day' (Sunday 09:00 -> Monday 09:00)", () => {
+    const long = [
+      {
+        open: { day: 0, hour: 9, minute: 0 },
+        close: { day: 1, hour: 9, minute: 0 },
+      },
+    ];
+    // Cut at midnight, so an arrival at 08:05 is before the opening time and not "09:00-09:00 = 24 h".
+    expect(openingHoursForDay(long, SUNDAY, "08:00")).toEqual({
+      opensAt: "09:00",
+      closesAt: "00:00",
+    });
+    // A normal overnight period keeps its real closing time.
+    const overnight = [
+      {
+        open: { day: 0, hour: 18, minute: 0 },
+        close: { day: 1, hour: 2, minute: 0 },
+      },
+    ];
+    expect(openingHoursForDay(overnight, SUNDAY, "17:00")).toEqual({
+      opensAt: "18:00",
+      closesAt: "02:00",
+    });
+    // Monday: the long period is still running until 09:00 (opened yesterday).
+    expect(openingHoursForDay(long, "2026-06-15", "08:00")).toEqual({
+      opensAt: "00:00",
+      closesAt: "09:00",
+    });
+    // A multi-day period (Friday 18:00 -> Monday 06:00): Saturday is open all day.
+    const weekend = [
+      {
+        open: { day: 5, hour: 18, minute: 0 },
+        close: { day: 1, hour: 6, minute: 0 },
+      },
+    ];
+    expect(openingHoursForDay(weekend, "2026-06-13", "12:00")).toEqual({
+      opensAt: "00:00",
+      closesAt: "00:00",
+    });
+    // Friday: not before 18:00 (the closing clock time 06:00 is later than tonight's midnight, which is fine).
+    expect(openingHoursForDay(weekend, "2026-06-12", "12:00")).toEqual({
+      opensAt: "18:00",
+      closesAt: "06:00",
+    });
+  });
+
   it("returns today's window for the right weekday", () => {
     const periods = [p(0, 9, 0, 18, 30), p(1, 8, 0, 12, 0)];
     expect(openingHoursForDay(periods, SUNDAY, "11:00")).toEqual({

@@ -14,22 +14,33 @@ function todayInHeidelberg(): string {
   ); // en-CA gives YYYY-MM-DD
 }
 
-it("prints real Plan B options for rain in Heidelberg", async () => {
+it("prints real Plan B options for rain and for being bored in Heidelberg", async () => {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   process.env.LOG_LEVEL ||= "debug";
 
-  const situation = makeSituation({
-    // Today's real date in Heidelberg: Google's current opening hours are date-specific (holidays).
-    now: { day: todayInHeidelberg(), time: "11:30" },
-    location: { lat: 49.4093, lng: 8.6942 }, // Heidelberg old town
-  });
-  const options = await getPlanB(situation, createGoogleProviders());
-  console.log(
-    `\n=== Rain in Heidelberg at 11:30: ${options.length} option(s) ===`,
-  );
-  for (const option of options) {
+  for (const reason of ["rain", "bored"] as const) {
+    const situation = makeSituation({
+      disruption: { type: reason },
+      // Today's real date in Heidelberg: Google's current opening hours are date-specific (holidays).
+      now: { day: todayInHeidelberg(), time: "11:30" },
+      location: { lat: 49.4093, lng: 8.6942 }, // Heidelberg old town
+    });
+    const providers = createGoogleProviders();
+    // What was found (before the stand-in pick of the 3 closest): count per category.
+    const found = await providers.findCandidates(situation);
+    const perCategory: Record<string, number> = {};
+    for (const candidate of found) {
+      perCategory[candidate.category] =
+        (perCategory[candidate.category] ?? 0) + 1;
+    }
     console.log(
-      `- ${option.name} (${option.category}), ${option.travelMinutes} min on foot, hours ${JSON.stringify(option.openingHoursToday)}, checks ${JSON.stringify(option.checks)}`,
+      `\n=== ${reason} in Heidelberg at 11:30: ${found.length} candidate(s): ${JSON.stringify(perCategory)} ===`,
     );
+    const options = await getPlanB(situation, providers);
+    for (const option of options) {
+      console.log(
+        `- ${option.name} (${option.category}), ${option.travelMinutes} min on foot, hours ${JSON.stringify(option.openingHoursToday)}, checks ${JSON.stringify(option.checks)}`,
+      );
+    }
   }
 }, 60_000);

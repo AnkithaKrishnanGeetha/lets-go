@@ -100,7 +100,7 @@ describe("searchPlaces", () => {
     expect(String(url)).not.toContain("key=");
     expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
     expect(init.headers["X-Goog-FieldMask"]).toBe(
-      "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress",
+      "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.addressComponents",
     );
     const body = JSON.parse(init.body);
     expect(body.includedTypes).toEqual(["museum"]);
@@ -313,19 +313,85 @@ describe("searchPlaces", () => {
         place({
           id: "area",
           displayName: { text: "Heidelberg" },
-          formattedAddress: "Fahrtgasse 18, 69117 Heidelberg-Altstadt, Germany",
+          addressComponents: [
+            { longText: "Fahrtgasse", types: ["route"] },
+            {
+              longText: "Altstadt",
+              types: ["sublocality_level_1", "sublocality"],
+            },
+            { longText: "Heidelberg", types: ["locality", "political"] },
+          ],
           regularOpeningHours: undefined,
         }),
         place({
           id: "real",
           displayName: { text: "Europa - Center" },
-          formattedAddress: "Heidelberger Altstadt, 69115 Heidelberg, Germany",
+          addressComponents: [
+            {
+              longText: "Heidelberger Altstadt",
+              types: ["sublocality_level_1", "sublocality"],
+            },
+            { longText: "Heidelberg", types: ["locality", "political"] },
+          ],
           regularOpeningHours: undefined,
         }),
       ],
     });
     const result = await searchPlaces(input);
     expect(result.map((c) => c.placeId)).toEqual(["real"]);
+  });
+
+  it("keeps a place whose address component has no types or text (seen in real Google data)", async () => {
+    respond({
+      places: [
+        place({
+          id: "odd-address",
+          addressComponents: [
+            { longText: "Hauptstraße", types: ["route"] },
+            { longText: "69117" },
+            { types: ["country"] },
+          ],
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => c.placeId)).toEqual(["odd-address"]);
+  });
+
+  it("keeps the old town as a historical place: only a name that is just the town is dropped", async () => {
+    respond({
+      places: [
+        place({
+          id: "altstadt",
+          displayName: { text: "Historische Altstadt Heidelberg" },
+          primaryType: "historical_landmark",
+          types: ["historical_landmark", "historical_place"],
+          addressComponents: [
+            {
+              longText: "Altstadt",
+              types: ["sublocality_level_1", "sublocality"],
+            },
+            { longText: "Heidelberg", types: ["locality", "political"] },
+          ],
+          regularOpeningHours: undefined,
+        }),
+        place({
+          id: "town",
+          displayName: { text: "Heidelberg" },
+          primaryType: "historical_landmark",
+          types: ["historical_landmark"],
+          addressComponents: [
+            { longText: "Heidelberg", types: ["locality", "political"] },
+          ],
+          regularOpeningHours: undefined,
+        }),
+      ],
+    });
+    const result = await searchPlaces(input);
+    expect(result.map((c) => [c.placeId, c.category])).toEqual([
+      ["altstadt", "historical"],
+    ]);
+    expect(result[0].openingHoursToday).toBeNull();
   });
 
   it("an odd Google type like 'constructor' falls back to the generic category", async () => {
@@ -390,6 +456,33 @@ describe("categoryFromGoogle", () => {
     expect(categoryFromGoogle("night_club", [])).toBe("nightclub");
     expect(categoryFromGoogle("casino", [])).toBe("casino");
     expect(categoryFromGoogle("movie_theater", [])).toBe("cinema");
+  });
+
+  it("files historical places, castles and parks, and lets a specific type beat 'attraction' (real Google data)", () => {
+    expect(categoryFromGoogle("historical_landmark", [])).toBe("historical");
+    expect(
+      categoryFromGoogle("castle", ["castle", "tourist_attraction", "museum"]),
+    ).toBe("historical");
+    // Bismarckplatz City Park: state_park, tourist_attraction, park
+    expect(
+      categoryFromGoogle("state_park", [
+        "state_park",
+        "tourist_attraction",
+        "park",
+      ]),
+    ).toBe("park");
+    // Not primary, but a park type listed after tourist_attraction still wins over the general label.
+    expect(categoryFromGoogle(undefined, ["tourist_attraction", "park"])).toBe(
+      "park",
+    );
+    // Only the general label: stays an attraction (zoo, plaza).
+    expect(categoryFromGoogle("zoo", ["zoo", "tourist_attraction"])).toBe(
+      "attraction",
+    );
+    // An adult-only type still wins over the general label (group fit stays safe).
+    expect(
+      categoryFromGoogle(undefined, ["tourist_attraction", "night_club"]),
+    ).toBe("nightclub");
   });
 
   it("falls back to another known type, then to a generic category", () => {

@@ -15,7 +15,7 @@ import { ProviderError } from "./providerError";
 const BASE_URL = "https://places.googleapis.com/v1";
 // Only the fields we need (build rules §9.2): fewer fields can mean a cheaper tier.
 const NEARBY_FIELD_MASK =
-  "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.formattedAddress";
+  "places.id,places.displayName,places.primaryType,places.types,places.location,places.businessStatus,places.regularOpeningHours,places.currentOpeningHours,places.utcOffsetMinutes,places.addressComponents";
 const DESTINATION_FIELD_MASK = "places.id,places.displayName,places.location";
 const RESULTS_PER_SEARCH = 10;
 // Longest destination search text sent to Google.
@@ -61,7 +61,17 @@ const googlePlaceSchema = z.object({
   displayName: z.object({ text: z.string().min(1).max(200) }),
   primaryType: z.string().max(100).optional(),
   types: z.array(z.string().max(100)).max(100).optional(),
-  formattedAddress: z.string().max(300).optional(),
+  addressComponents: z
+    .array(
+      z.object({
+        // Google sometimes leaves a field out (seen in real data: a component without `types`).
+        longText: z.string().max(200).default(""),
+        shortText: z.string().max(200).optional(),
+        types: z.array(z.string().max(60)).max(20).default([]),
+      }),
+    )
+    .max(30)
+    .optional(),
   location: z.object({
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
@@ -241,7 +251,7 @@ export const searchPlaces = traced(
       const hours = openingHoursForDay(periods, input.now.day, input.now.time);
       if (hours === "closed") continue;
       // A place called just "Heidelberg" is the town, not a destination (decision log #25).
-      if (isAreaRecord(place.displayName.text, place.formattedAddress))
+      if (isAreaRecord(place.displayName.text, place.addressComponents))
         continue;
       const category = categoryFromGoogle(place.primaryType, place.types);
       // Unknown hours alone are fine (shown with a warning, REQ-2.4). Unknown hours AND no known

@@ -14,6 +14,14 @@ const CATEGORY_BY_GOOGLE_TYPE: Record<string, string> = {
   indoor_playground: "indoor_play",
   spa: "spa",
   park: "park",
+  state_park: "park",
+  national_park: "park",
+  dog_park: "park",
+  garden: "park",
+  botanical_garden: "park",
+  historical_landmark: "historical",
+  historical_place: "historical",
+  castle: "historical",
   pharmacy: "pharmacy",
   bar: "bar",
   night_club: "nightclub",
@@ -35,8 +43,12 @@ export function categoryFromGoogle(
       ? CATEGORY_BY_GOOGLE_TYPE[type]
       : undefined;
   if (primaryType && known(primaryType)) return known(primaryType)!;
-  for (const type of types ?? []) {
-    if (known(type)) return known(type)!;
-  }
-  return FALLBACK_CATEGORY;
+  // "attraction" is the general label, so a more specific type wins: a city park that Google also
+  // calls a tourist attraction is a park (real data: Bismarckplatz City Park).
+  const fromTypes = (types ?? []).map(known).filter((c) => c !== undefined);
+  return (
+    fromTypes.find((category) => category !== "attraction") ??
+    fromTypes[0] ??
+    FALLBACK_CATEGORY
+  );
 }

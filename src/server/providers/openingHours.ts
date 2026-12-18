@@ -91,11 +91,28 @@ export function openingHoursForDay(
     if (starts >= 1440 || ends <= 0) continue;
 
     if (starts <= 0 && ends >= 1440) {
-      windows.push({ opensAt: "00:00", closesAt: "00:00" });
+      // Open all day. One that closes within the first hour after midnight must not read as "open 24 h"
+      // (an arrival at 23:30 would pass with less than 60 minutes left), so it ends at 23:59. That costs
+      // nothing: the 22:00 deadline already turns away later arrivals.
+      const closesSoonAfterMidnight = ends < 1440 + 60;
+      windows.push({
+        opensAt: "00:00",
+        closesAt: closesSoonAfterMidnight ? "23:59" : "00:00",
+      });
     } else {
+      const closesAt = period.close ? clock(period.close) : "00:00";
+      // The window holds one clock time per day. A period that runs past tonight and closes at or
+      // after its own opening clock time (Sunday 09:00 -> Monday 09:00) would look like "open 24 h"
+      // and pass arrivals before it opens. It is cut at midnight instead (cautious: a late arrival
+      // may be turned down, an early one is never wrongly accepted). Normal overnight periods
+      // (Sunday 18:00 -> Monday 02:00) keep their closing time.
+      const runsPastMidnight = ends > 1440;
+      const closeClock = minutesOf(closesAt);
+      const cutAtMidnight =
+        runsPastMidnight && closeClock >= Math.max(starts, 0);
       windows.push({
         opensAt: starts < 0 ? "00:00" : clock(open),
-        closesAt: period.close ? clock(period.close) : "00:00",
+        closesAt: cutAtMidnight ? "00:00" : closesAt,
       });
     }
   }

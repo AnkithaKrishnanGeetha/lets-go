@@ -106,6 +106,57 @@ describe("createGoogleProviders", () => {
     ).rejects.toMatchObject({ code: "google_places_http_400" });
   });
 
+  it("a place open from Sunday 09:00 to Monday 09:00 is not offered before 09:00 (no 24 h misreading)", async () => {
+    fetchMock.mockImplementation(
+      async (url: string, init: { body: string }) => {
+        if (String(url).includes("searchNearby")) {
+          const body = JSON.parse(init.body);
+          if (body.includedTypes[0] !== "museum") {
+            return new Response(JSON.stringify({ places: [] }));
+          }
+          return new Response(
+            JSON.stringify({
+              places: [
+                {
+                  ...googlePlace("long", "Long Opening", "museum", 49.41),
+                  regularOpeningHours: {
+                    periods: [
+                      {
+                        open: { day: 0, hour: 9, minute: 0 },
+                        close: { day: 1, hour: 9, minute: 0 },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              destinationIndex: 0,
+              duration: "300s",
+              condition: "ROUTE_EXISTS",
+            },
+          ]),
+        );
+      },
+    );
+    // 2026-06-14 is a Sunday. Leaving at 08:00 means arriving at 08:05, before it opens.
+    const early = await getPlanB(
+      makeSituation({ now: { day: "2026-06-14", time: "08:00" } }),
+      createGoogleProviders(),
+    );
+    expect(early).toEqual([]);
+    clearPlacesCache();
+    const later = await getPlanB(
+      makeSituation({ now: { day: "2026-06-14", time: "10:00" } }),
+      createGoogleProviders(),
+    );
+    expect(later.map((o) => o.placeId)).toEqual(["long"]);
+  });
+
   it("runs the searches at the same time", async () => {
     let running = 0;
     let maxRunning = 0;
