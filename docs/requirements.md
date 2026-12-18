@@ -359,6 +359,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Constraints**
 - Checks are implemented **in code** as small, separate, unit-tested functions, not by the AI.
 - The result of each check is logged per option, so validity can be measured (target: at least 85% of shown options valid in manual review).
+- Opening hours come from the places provider's **date-specific current hours** (so holiday closures and special hours count), else from its weekly schedule. A place the provider reports as not operational (closed temporarily or for good) is never offered.
 - Options with unknown opening hours are logged and reviewed separately from verified options.
 - **MVP:** a place whose opening hours **and** category are both unknown is left out entirely, and so is a "generic area record": a place whose name is only the town or district name of its own address (decision log #25).
 
