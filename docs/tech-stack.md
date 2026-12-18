@@ -162,7 +162,7 @@ Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explan
 
 ## 12. Data providers: Google Places (New), Google Routes, Open-Meteo
 
-**Why it fits:** Google has the best opening-hours data (core of the "open at arrival" check) and travel times by car and public transport (the "reachable" check). Open-Meteo gives hourly weather without a key.
+**Why it fits:** Google has the best opening-hours data (core of the "open at arrival" check) and travel times (the "reachable" check); in the MVP on foot and by car, public transport comes later (requirements decision #23). Open-Meteo gives hourly weather without a key.
 
 - ➕ Google's free monthly allowances likely cover MVP scale
 - ➖ Paid beyond the allowances; price tier depends on fields requested

@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.2 · 17 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.8 · 18 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -15,9 +15,11 @@ Version 1.2 · 17 Dec 2026 · Living document: update the status after every tas
 2. In Claude Code (VS Code), ask for a plan in **plan mode**: "Plan task N: [task], based on [REQ-x.y] in `docs/requirements.md`." Ask Claude to list the tests it will write, in plain language, before any code. Compare the list with the acceptance criteria.
 3. Review the plan. Remove anything that isn't needed for this task.
 4. Approve. Claude builds it and runs tests, lint and type check.
-5. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
-6. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
-7. Update the status in this file, commit, push. Then the next task.
+5. Independent review: ask Claude to start a review subagent that only gets the task's requirement(s) from `docs/requirements.md`, `CLAUDE.md` and the changed files, not the build discussion. It checks: all acceptance criteria and edge cases are covered by code and tests; the build rules are followed; no security issues; nothing is built that the requirement doesn't ask for. Fix the findings you agree with.
+6. Security review (only for tasks that touch security: tokens, database, API routes and input validation, secrets, providers, deployment, anything sent to an AI or other outside service): ask Claude to run the `security-review` skill on the changes. Fix the findings you agree with.
+7. Check it yourself: `npm test` green; test names match the acceptance criteria; the task's own check from section 3b; changed files read, and Claude explains them in plain language. Any file outside the task's scope is a warning sign.
+8. Did the behaviour change compared with `requirements.md`? Then update the requirement first (build rules §14.7).
+9. Update the status in this file, commit, push. Then the next task.
 
 ### Definition of done (every task)
 
@@ -61,9 +63,9 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | 1 | Repo, tooling, CLAUDE.md | Build rules | Next.js app runs locally; private GitHub repo; lint, Prettier, type check, Vitest, Git hooks and GitHub Actions run green; docs in `docs/`; folder structure from build rules §3 | 6 | | ✅ |
 | 2 | Data shapes | Glossary, C-G9 | Zod schemas + types for `Trip`, `Activity`, `Situation`, `Option` in `src/shared/`, with tests | 4 | | ✅ |
 | 3 | Plan B engine with fake data + the four checks | REQ-2.3, 2.4 | `getPlanB(situation)` returns 2–3 options from fake providers; each check is a separate tested function, incl. the edge cases of REQ-2.4 | 10 | | ✅ |
-| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form | 10 | ∥ 5 | ⬜ |
+| 4 | Google Places + Routes | REQ-2.3, C-G6 | `providers/places.ts` and `routes.ts` return real candidates with travel times; pre-filter before routing; one route matrix call; candidates de-duplicated by place ID when several searches are merged; destination search ready for the form; structured logging with enter/exit tracing and a request ID (no keys, coordinates or content in logs); MVP travel times are walking times (decision 23); places with unknown hours AND unknown category, and generic area records (name = the town in its own address), are left out (decision 25); Bored, Traffic and free text also search historical places, tourist attractions and parks, filed as `historical`, `attraction`, `park` (decision 26); a place with an adult-only type next to its main type is adult-only for children, cafés and restaurants with a side bar excepted (decision 27) | 10 | ∥ 5 | ⬜ |
 | 5 | Weather (Open-Meteo) | REQ-3.2 | `providers/weather.ts` returns hourly weather 07:00–22:00; cached 30 min; "Weather unavailable" fallback | 4 | ∥ 4 | ⬜ |
-| 6 | Rule-based picker | REQ-2.3 | `pickOptions(situation, candidates)` in `src/server/planb/` chooses 2–3 options from the candidates that passed the checks: preferred categories from the REQ-2.3 disruption rules first, then shortest travel time. It writes a fact-based hint (e.g. "Indoor · 12 min away · open until 18:00"). Tested; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 3 | | ⬜ |
+| 6 | Rule-based picker | REQ-2.3 | `pickOptions(situation, candidates)` in `src/server/planb/` chooses 2–3 options from the candidates that passed the checks: preferred categories from the REQ-2.3 disruption rules first (Bored and Traffic also prefer historical places, tourist attractions and parks, decision 26), then shortest travel time. It writes a fact-based hint (e.g. "Indoor · 12 min away · open until 18:00"). Tested; a script runs a real Plan B for a sample Heidelberg situation in under 60 s | 3 | | ⬜ |
 
 **Before task 4:** Google Cloud project with Places API (New) + Routes API, billing and a budget alert.
 
@@ -73,10 +75,10 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 |---|---|---|---|---|---|---|
 | 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips, activities, Plan B requests, options, events) and first migration incl. row-level security; `POST /api/v1/trips` creates owner + share tokens (only hashes stored); `GET` by owner token; tested with curl | 8 | ∥ 8 | ⬜ |
 | 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ⬜ |
-| 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search; "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
+| 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search (with the note "what you type is sent to Google", REQ-1.4); "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
 | 10 | Trip overview, daily view, tab bar | REQ-1.5, 3.1, 1.7, 3.2 | Day cards, daily view with weather and "Rain likely", tab bar (owner: 4 tabs), Today greyed out outside trip dates | 8 | | ⬜ |
-| 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged | 10 | | ⬜ |
-| 12 | Vercel deployment | Tech stack §8 | Supabase cloud project (Frankfurt) with migrations applied; env variables set; region Frankfurt; a demo trip works end to end on the live URL | 3 | | ⬜ |
+| 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged. Location sentence says the location is sent to Google and the weather provider; travel times are shown as walking times with a note that public transport is not included yet (REQ-2.1, 2.3, decisions 23, 24). One automated end-to-end test (Playwright) of the main flow create trip → rain Plan B → Choose this, against fake providers, so it costs nothing (Playwright is a new package: ask first) | 10 | | ⬜ |
+| 12 | Vercel deployment | Tech stack §8 | Supabase cloud project (Frankfurt) with migrations applied; env variables set; region Frankfurt; a demo trip works end to end on the live URL; the same end-to-end flow runs once against the live URL as a smoke test | 3 | | ⬜ |
 
 ### Week 3: Complete and demo
 
@@ -84,8 +86,8 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 |---|---|---|---|---|---|---|
 | 13 | Free text + refresh | REQ-2.2, 2.5 | Free text alone or with a reason; "Show other options" excludes shown options, max 3 refreshes. Until week 4+, free text is treated as a general request (REQ-2.2 edge case): it is kept, but the options are picked as for Bored (max 30 min) | 4 | | ⬜ |
 | 14 | Share link | REQ-4.2, 1.7 | Share tab; companion view with "View only" banner and 2 tabs; no owner actions | 4 | ∥ 15 | ⬜ |
-| 15 | Privacy page + manual deletion | REQ-4.3, 4.5 | Privacy page; Settings tab with "Delete trip"; deleted links show "This trip doesn't exist or was deleted" | 4 | ∥ 14 | ⬜ |
-| 16 | Hardening + demo rehearsal | All | Full flow checked at laptop width; security checklist (section 6) done; code and security review; demo trip and demo script ready; rehearsed | 6 | | ⬜ |
+| 15 | Privacy page + manual deletion | REQ-4.3, 4.5 | Privacy page listing every outside service and exactly what is sent to it (REQ-4.3, decision 24); Settings tab with "Delete trip"; deleted links show "This trip doesn't exist or was deleted" | 4 | ∥ 14 | ⬜ |
+| 16 | Hardening + demo rehearsal | All | Full flow checked at phone and laptop width (as end-to-end tests where they exist); security checklist (section 6) done; code and security review; demo trip and demo script ready; rehearsed | 6 | | ⬜ |
 
 **Must-haves: about 97 hours.** Week 3 is lighter on purpose, as a buffer.
 
@@ -98,6 +100,16 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | C5 | Paste a plan, AI fills the form | REQ-1.2, 1.3 | Moved here from "If time allows" | 6 | ⬜ |
 
 **Before A1:** Anthropic API key with a spending limit.
+
+**Before A1 and C5: AI data check** (nothing leaves the app for an AI provider until this is done)
+
+- **What the AI receives:** only candidate names, categories, travel minutes, the disruption type and the group's composition (adults, children's ages). No coordinates, no dates, no tokens or trip IDs.
+- **Free text and pasted text (A2, C5):** a notice in the UI ("Don't enter names or contact details"), the existing length limits, and rule-based removal of emails, phone numbers and long number sequences before sending. For C5 the user reviews what was extracted.
+- **Providers:** a data processing agreement with Anthropic; check the current terms on retention, training use and region. The same for Google Places and Routes.
+- **Privacy page (REQ-4.3):** names the AI provider and Google as processors, and says what is kept and for how long.
+- **Logging:** model, prompt version, duration and success only, never content (build rules §8.7).
+- **Lawful basis:** decide between consent and legitimate interest, and get a legal check before real travellers use the app.
+- **Tests:** a test that the AI request contains none of the forbidden fields, and a test that the filter removes emails and phone numbers.
 
 ### If time allows (cut in this order, first to last)
 
@@ -119,7 +131,7 @@ C3 (automatic deletion) is required before real travellers use the app, even if 
 | 1 | `npm run dev` opens the start page; `npm test`, lint and type check pass; a commit runs the hooks; GitHub Actions is green after a push |
 | 2 | `npm test`: a valid sample trip is accepted; invalid ones are rejected (end date before start date, 0 adults, trip over 14 days) |
 | 3 | `npm test`: one test per check and per REQ-2.4 edge case. The try-it script prints 2–3 options from fake data; at 21:30 there are fewer or none |
-| 4 | Try-it script with real places for Heidelberg: check two places in Google Maps; travel times plausible; Google Cloud console shows one route matrix call per Plan B |
+| 4 | `.env.local` holds the key; try-it script with real places for Heidelberg (`LOG_LEVEL=debug` shows enter/exit per file): check two places in Google Maps; travel times plausible; Google Cloud console shows one route matrix call per Plan B |
 | 5 | Script prints tomorrow's hourly weather for Heidelberg; compare with a weather app; with a broken connection you get "Weather unavailable" |
 | 6 | `npm test`: preferred categories come first, then shortest travel time; 2–3 options; the hint matches the option's facts. Script runs a full Plan B in under 60 s (time shown); try rain, tired and 21:30 |
 | 7 | With `npm run dev` + curl: create a trip → token returned; read it back; wrong token → "not found"; missing destination → clear error; the local Supabase dashboard shows only token hashes |
@@ -130,7 +142,7 @@ C3 (automatic deletion) is required before real travellers use the app, even if 
 | 12 | Same flow on the live Vercel URL, on laptop and phone |
 | 13 | Text only (general options), text + reason, empty text → message; refresh 3 times → "That's all we found nearby" |
 | 14 | "View as companion": View only banner, 2 tabs, no Plan B or edit; owner accepts a Plan B → companion reloads and sees it |
-| 15 | Privacy page from the footer; delete a trip → message; old owner and share links → "doesn't exist or was deleted" |
+| 15 | Privacy page from the footer lists Google (location, place searches, destination text) and the weather provider with what each receives; delete a trip → message; old owner and share links → "doesn't exist or was deleted" |
 | 16 | Run the demo script start to finish twice without help; security checklist ticked |
 
 ---
@@ -178,6 +190,7 @@ Not in the repo: the technical handoff and the Word files (long background, some
 | Bad input | Zod validation on every API request |
 | Wrong access | Token check on every trip route, with tests (owner vs share) |
 | Manipulated pasted text or AI output | Options only from real candidates (code picks them). From week 4+: AI answers validated with Zod; pasted text only after C5 |
+| Personal data sent to the AI or Google | Only the fields needed; text filtered; processor agreements; privacy page (see the Week 4+ AI data check) |
 | Browser access to Supabase | Row-level security on every table, no policies |
 | Cost abuse of Google and AI endpoints | Budget alerts and spending limits (before task 4; AI limit before A1) |
 | Vulnerable packages | `npm audit` in CI |
@@ -193,7 +206,7 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | Coding | VS Code + Claude Code (plan mode for every task) |
 | Task tracking | This file (status column) |
 | Automated checks | Husky + lint-staged (pre-commit, pre-push), GitHub Actions |
-| Code review | Your own review of the changes + Claude Code's review commands (`/review`, `/security-review`) |
+| Code review | Independent review subagent (requirement + build rules only) + your own review of the changes + Claude Code's /review and /security-review |
 | API testing without screens | curl, Vitest |
 | Deployment | Vercel (task 12) |
 
@@ -214,5 +227,11 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 | Date | Change |
 |---|---|
 | 16 Dec 2026 | v1.0: first version (Plan B engine first, own task list instead of OpenSpec, 16 tasks + 5 optional, Vercel in task 12) |
-| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended |
+| 16 Dec 2026 | v1.1: "How to check" per task (section 3b); task loop steps 2 and 5 extended (step 5 is now step 7) |
 | 17 Dec 2026 | v1.2: scope change, AI features move to week 4+ (after the 2 Jan demo); task 6 is now the rule-based picker; new section "Week 4+: AI features" (A1 AI picker behind a server flag, A2 AI free text, C5); task 13 note; security notes updated |
+| 17 Dec 2026 | v1.3: independent review subagent added to the task loop (step 5) and tools |
+| 17 Dec 2026 | v1.4: security review step added to the task loop (only for security-relevant tasks); AI data check added to Week 4+ and the security checklist |
+| 18 Dec 2026 | v1.5: task 4 logging, walking-times note and place filter rules (decision 25); tasks 9, 11 and 15 tell the user what data is sent outside the app (REQ-4.3, decision 24) |
+| 18 Dec 2026 | v1.6: end-to-end tests planned (one automated test after task 11, a live smoke test in task 12, full flow at phone and laptop width in task 16); `npm run check` |
+| 18 Dec 2026 | v1.7: task 4 and task 6 notes: historical places, tourist attractions and parks for Bored and Traffic (decision 26) |
+| 18 Dec 2026 | v1.8: task 4 note: mixed places with an adult-only type are excluded for children (decision 27) |
