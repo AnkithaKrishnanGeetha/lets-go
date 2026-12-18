@@ -65,7 +65,7 @@ describe("log", () => {
     expect(lines[1]).not.toContain("Zoo");
   });
 
-  it("only lets known error codes through: google_*, Node codes, standard class names", () => {
+  it("only lets known error codes through: google_*, weather_*, Node codes, standard class names", () => {
     for (const code of [
       "Hotel-Adler_Heidelberg",
       "John_Smith_phone_0151",
@@ -75,6 +75,7 @@ describe("log", () => {
     }
     for (const code of [
       "google_timeout",
+      "weather_timeout",
       "ECONNRESET",
       "TypeError",
       "TimeoutError",
@@ -87,6 +88,7 @@ describe("log", () => {
       "invalid_code",
       "invalid_code",
       "google_timeout",
+      "weather_timeout",
       "ECONNRESET",
       "TypeError",
       "TimeoutError",

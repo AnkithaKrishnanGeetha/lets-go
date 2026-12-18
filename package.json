@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "try:planb": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanB.try.ts",
+    "try:weather": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryWeather.try.ts",
     "try:planb:google": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanBGoogle.try.ts",
     "prepare": "husky"
   },
