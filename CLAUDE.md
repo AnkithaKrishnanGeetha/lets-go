@@ -271,3 +271,13 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.3: run commands, task loop, definition of done and commit format (§16–17); doc paths point to `docs/` |
 | 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
 | 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
+
+## Agent skills
+
+### Issue tracker
+
+No issue tracker; tasks live in `docs/implementationplan.md`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` + `docs/adr/` at the repo root). See `docs/agents/domain.md`.
