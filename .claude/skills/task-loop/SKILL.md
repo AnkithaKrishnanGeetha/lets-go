@@ -1,6 +1,6 @@
 ---
 name: task-loop
-description: Run one task from docs/implementationplan.md the way this project works, from plan to approved commit. Use whenever the user says "plan task N", "start task N", "next task", "let's do task N" or asks to build a task or requirement from the plan, even if they don't say "task loop".
+description: Run one task from docs/implementationplan.md the way this project works, from plan to approved commit. Invoked only by the user calling the skill (`/task-loop`); never start it on your own, even when the user mentions a task or asks to build something from the plan.
 ---
 
 # Task loop (one task at a time)
@@ -10,13 +10,14 @@ The owner approves each gate, so stop and wait at every "STOP".
 
 1. **Read** the task row in section 3 of `docs/implementationplan.md`, its check in
    section 3b, and the named requirement(s) in `docs/requirements.md`.
-2. **Grill the user on the task** before any plan exists. Use the
+2. **Grill the user on the task, in plan mode,** before any plan exists. Enter plan
+   mode first (so nothing is edited while grilling), then use the
    `mattpocock-skills:grilling` skill, based on what you read in step 1: ask about
    unclear acceptance criteria, edge cases, scope, gaps or contradictions with
    `requirements.md`, and open decisions from memory or the plan. One question at a
    time. **STOP: wait until the user says the grilling is done.** Carry the answers
    into the plan.
-3. **Plan in plan mode.** Explore the code first. The plan lists, in plain language:
+3. **Plan, still in plan mode.** Explore the code first. The plan lists, in plain language:
    the tests (matched to acceptance criteria and edge cases), packages to install and
    why, new names (reuse names from `src/shared/`, invent nothing without asking),
    files to create, and what is out of scope. Ask when something is unclear.
