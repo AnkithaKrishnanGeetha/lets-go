@@ -4,7 +4,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
 import { isLocalDatabase } from "@/server/db/localDatabase";
 import { activities, trips } from "@/server/db/schema";
-import { insertTripWithActivities } from "@/server/db/tripQueries";
+import {
+  insertTripWithActivities,
+  readSnapshotOptions,
+} from "@/server/db/tripQueries";
 import { hashToken } from "@/server/tokens/hashToken";
 import type { Trip } from "@/shared/trip";
 import { createTrip } from "./createTrip";
@@ -114,6 +117,57 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       vi.stubEnv("SHARE_TOKEN_SECRET", "test-secret-" + "x".repeat(32));
       const restored = await getTripByOwnerToken(ownerToken);
       expect(restored?.shareToken).toBe(shareToken);
+    });
+
+    describe("reading a trip and its activities from one snapshot", () => {
+      // Reads the trip, deletes it from ANOTHER connection, then reads its activities.
+      async function readWithConcurrentDelete(
+        ownerToken: string,
+        snapshot: boolean,
+      ) {
+        const db = getDb();
+        const run = async (reader: Pick<typeof db, "select">) => {
+          const [trip] = await reader
+            .select()
+            .from(trips)
+            .where(eq(trips.ownerTokenHash, hashToken(ownerToken)));
+          await db.delete(trips).where(eq(trips.id, trip.id)); // another connection
+          return reader
+            .select()
+            .from(activities)
+            .where(eq(activities.tripId, trip.id));
+        };
+        return snapshot ? db.transaction(run, readSnapshotOptions) : run(db);
+      }
+
+      it("shows what happens without a snapshot: the activities vanish between the two reads", async () => {
+        const { ownerToken } = await create(sampleTrip);
+        expect(await readWithConcurrentDelete(ownerToken, false)).toHaveLength(
+          0,
+        );
+      });
+
+      it("keeps the activities when both reads share one read-only repeatable-read snapshot", async () => {
+        const { ownerToken } = await create(sampleTrip);
+        expect(await readWithConcurrentDelete(ownerToken, true)).toHaveLength(
+          2,
+        );
+      });
+
+      it("reads a trip with exactly that transaction setting", async () => {
+        const { ownerToken } = await create(sampleTrip);
+        const spy = vi.spyOn(getDb(), "transaction");
+
+        const found = await getTripByOwnerToken(ownerToken);
+
+        expect(found?.trip.activities).toHaveLength(2);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(spy.mock.calls[0][1]).toEqual({
+          isolationLevel: "repeatable read",
+          accessMode: "read only",
+        });
+        spy.mockRestore();
+      });
     });
 
     it("returns null for a well-formed token that belongs to no trip", async () => {

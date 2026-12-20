@@ -1,3 +1,4 @@
+import "server-only";
 import type { Trip } from "@/shared/trip";
 
 /** A complete sample trip for tests: accommodation, a timed and an untimed activity, a matched place. */
