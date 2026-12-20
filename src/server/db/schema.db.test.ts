@@ -7,8 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // so it can never write to the cloud database.
 function isLocalDatabase(url: string): boolean {
   try {
-    const host = new URL(url).hostname;
-    return host === "127.0.0.1" || host === "localhost";
+    const parsed = new URL(url);
+    // The postgres driver lets a query string override the host (?host=...),
+    // so a local-looking URL with any query string is not trusted.
+    if (parsed.search !== "") return false;
+    return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
   } catch {
     return false;
   }
@@ -40,6 +43,15 @@ describe("isLocalDatabase", () => {
     ).toBe(false);
     expect(
       isLocalDatabase("postgresql://u:p@db.example.com:5432/db?x=@localhost/"),
+    ).toBe(false);
+  });
+
+  it("rejects a local-looking URL whose query string can override the host", () => {
+    expect(
+      isLocalDatabase("postgresql://u:p@localhost:5432/db?host=db.example.com"),
+    ).toBe(false);
+    expect(
+      isLocalDatabase("postgresql://u:p@127.0.0.1:5432/db?port=6543"),
     ).toBe(false);
   });
 
