@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tripSchema } from "@/shared/trip";
 import { computeDeleteAfter } from "./computeDeleteAfter";
 
 describe("computeDeleteAfter, automatic deletion on (end + 30 days)", () => {
@@ -48,5 +49,34 @@ describe("computeDeleteAfter, bad input", () => {
   it("throws for a date that does not exist", () => {
     expect(() => computeDeleteAfter("2030-02-30", false)).toThrow();
     expect(() => computeDeleteAfter("tomorrow", true)).toThrow();
+  });
+});
+
+describe("computeDeleteAfter and tripSchema agree on the last end date", () => {
+  const trip = (endDate: string, autoDeleteAfterTrip: boolean) => ({
+    destination: {
+      name: "Heidelberg",
+      placeId: "place-hd",
+      location: { lat: 49.4, lng: 8.69 },
+    },
+    startDate: endDate,
+    endDate,
+    group: { adults: 2, childrenAges: [] },
+    autoDeleteAfterTrip,
+  });
+
+  it.each([false, true])(
+    "the last accepted end date has a deletion date (automatic deletion %s)",
+    (auto) => {
+      expect(tripSchema.safeParse(trip("9999-09-30", auto)).success).toBe(true);
+      expect(() => computeDeleteAfter("9999-09-30", auto)).not.toThrow();
+    },
+  );
+
+  it("the first rejected end date is the first one the default rule cannot store", () => {
+    expect(tripSchema.safeParse(trip("9999-10-01", false)).success).toBe(false);
+    expect(() => computeDeleteAfter("9999-10-01", false)).toThrow(
+      "after the year 9999",
+    );
   });
 });

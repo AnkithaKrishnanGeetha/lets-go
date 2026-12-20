@@ -239,7 +239,6 @@ Things found in code and pull request reviews that were left for later on purpos
 | F9 | Bored: REQ-2.3 says "a category different from the affected or last activity"; the rule-based picker does not look at the affected activity | Task 6 review | AI picker (week 4+) or MVP 2 |
 | F10 | Sick: "go back to the accommodation" (REQ-2.3) needs a new optional trip field for where the group stays (form field, privacy text because the address goes to Google, `src/shared/` name to be agreed), then the picker offers it as an option when it is close | Task 6 | Decided 18 Dec 2026: optional trip field plus a "go back" option for Sick; field name `accommodation` agreed in task 7; form in task 9 |
 | F11 | `isOfferedFor` (`planb/restrictedCategories.ts`: clinic for Sick only, Sick allow-list) must also be applied by the accept route and by the AI picker, or a clinic could reach other reasons | Task 6 review | Task 11 and the AI picker (week 4+) |
-| F12 | Date range: an end date in year 9999 makes `computeDeleteAfter` throw, so saving gives a 500. Cap the date range in `isoDateSchema` or the form | Task 7 review | Task 9 |
 | F13 | The database tests run only against a local database, so they do not run in GitHub Actions. Option: a Postgres container in the workflow | Task 7 | Task 12 |
 | F14 | Activities with the same day and time are ordered by name only (no sequence column) | Task 7 | Task 9 or later |
 
@@ -260,3 +259,4 @@ Things found in code and pull request reviews that were left for later on purpos
 | 18 Dec 2026 | v1.8: task 4 note: mixed places with an adult-only type are excluded for children (decision 27) |
 | 18 Dec 2026 | v1.9: new section 9 "Follow-ups" for things found in reviews and left for later |
 | 20 Dec 2026 | v1.10: task 7 done-when, tasks 11, 12, 14 and C3 notes, O1 and F5 moved to task 11, new follow-ups F12 to F14 |
+| 20 Dec 2026 | v1.11: follow-up F12 closed: the trip end date is capped at 30 Sep 9999 in `tripSchema` (PR #10 review) |

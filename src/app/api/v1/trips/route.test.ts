@@ -77,6 +77,19 @@ describe("POST /api/v1/trips", () => {
     expect(createTrip).not.toHaveBeenCalled();
   });
 
+  it("answers 400, not 500, for an end date whose deletion date would pass year 9999", async () => {
+    const response = await post({
+      ...validBody,
+      startDate: "9999-12-14",
+      endDate: "9999-12-15",
+    });
+    expect(response.status).toBe(400);
+    expect(apiErrorSchema.parse(await response.json()).error.message).toBe(
+      "That end date is too far in the future",
+    );
+    expect(createTrip).not.toHaveBeenCalled();
+  });
+
   it("answers 400 for a trip longer than 14 days", async () => {
     const response = await post({ ...validBody, endDate: "2030-06-30" });
     expect(response.status).toBe(400);
