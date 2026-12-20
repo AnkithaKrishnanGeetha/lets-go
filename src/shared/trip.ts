@@ -7,6 +7,10 @@ import {
   transportSchema,
 } from "./common";
 
+// Last end date whose deletion date still exists: 30 Sep 9999 + 3 months = 30 Dec 9999.
+// Keep in step with computeDeleteAfter (src/server/trips); a test checks that they agree.
+const LAST_END_DATE_DAY_NUMBER = dayNumber("9999-09-30");
+
 export const groupSchema = z
   .object({
     adults: z
@@ -70,6 +74,13 @@ export const tripSchema = z
         code: "custom",
         path: ["endDate"],
         message: "Trips can be up to 14 days",
+      });
+    }
+    if (end > LAST_END_DATE_DAY_NUMBER) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: "That end date is too far in the future",
       });
     }
     trip.activities.forEach((activity, index) => {

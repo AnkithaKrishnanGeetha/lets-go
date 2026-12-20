@@ -113,6 +113,28 @@ describe("tripSchema", () => {
     ).toContain("Trips can be up to 14 days");
   });
 
+  it("accepts the last end date whose deletion date exists and rejects later ones", () => {
+    const trip = { ...validTrip, activities: [] };
+    expect(
+      accepts({ ...trip, startDate: "9999-09-30", endDate: "9999-09-30" }),
+    ).toBe(true);
+    for (const endDate of ["9999-10-01", "9999-12-15"]) {
+      const result = tripSchema.safeParse({
+        ...trip,
+        startDate: "9999-09-30",
+        endDate,
+      });
+      expect(result.success).toBe(false);
+      expect(
+        result.error?.issues.some(
+          (i) =>
+            i.path.join(".") === "endDate" &&
+            i.message === "That end date is too far in the future",
+        ),
+      ).toBe(true);
+    }
+  });
+
   it("counts days correctly across a month end, a year end and a leap day", () => {
     const trip = { ...validTrip, activities: [] };
     // 14 days: 25 Jan to 7 Feb

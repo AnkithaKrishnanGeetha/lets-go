@@ -512,7 +512,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** the owner changes the trip or accepts a Plan B **when** a companion reloads the share link **then** they see the updated plan.
 
 **Constraints**
-- A separate token, with the same security rules as REQ-4.1.
+- A separate token, with the same security rules as REQ-4.1. The share token is derived from the owner token with a server secret (decision 29), so the owner can see the share link again while only its hash is stored.
 - "Share via…" uses the browser's share function where it exists; where it doesn't (e.g. many laptop browsers), only "Copy link" is shown.
 
 **Edge cases**
@@ -640,6 +640,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 26 | Plan B is not only about indoor places: for Bored and Traffic (and free text, which is treated like Bored in the MVP) historical places, tourist attractions and parks are searched too, and places are filed as `historical`, `attraction` or `park`. Districts such as the old town come from the places provider as real places; a place that is only the name of the town is still not offered (decision #25). (18 Dec 2026) |
 | 27 | Child safety first for mixed places: a place with an adult-only type (bar, night club, casino) next to its main type is treated as adult-only for groups with children, because the group-fit check only sees one category. A café, coffee shop or restaurant with a side "bar" is excepted, as many family cafés list one (real data: Café Extrablatt). (18 Dec 2026) |
 | 28 | Medical places (hospital, doctor, dermatologist, dentist, dental clinic, physiotherapist, medical lab) are filed as `clinic`, not as a leisure type Google also lists (real data: a dermatology practice listed as a spa), wherever the medical type appears in the Google types. Exceptions: adult-only types still win for children (#27); a place with a pharmacy type stays a pharmacy; a place whose main type is a café or restaurant keeps its category. `clinic` is offered for Sick only; Sick searches pharmacies, hospitals and cafés, ranked pharmacy and clinic first, then café, and offers nothing else (no bar, spa or other filler). Google Places has no urgent-care type, so "hospital" stands for emergency care in the MVP. Going back to the accommodation needs a new trip field and is a follow-up (plan F10). (18 Dec 2026) |
+| 29 | Share token is derived: HMAC-SHA256 of the owner token with a server-only secret (`SHARE_TOKEN_SECRET`), only its hash is stored. REQ-4.1 ("only a hash is stored") and REQ-4.2 ("a separate token") still hold, and the owner can see the share link again. A missing or invalid secret makes saving and opening trips fail. If the secret is changed to another valid value, share links already sent keep working, but the owner's Share tab cannot show the link until the owner creates a new one ("Create a new share link", task 14). (20 Dec 2026) |
 
 ---
 
@@ -659,3 +660,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.9 | 18 Dec 2026 | REQ-2.3: Bored and Traffic also consider historical places, tourist attractions and parks (new criterion and disruption rules rows); decision log #26 |
 | 1.10 | 18 Dec 2026 | REQ-2.4: a place with an adult-only type next to its main type counts as adult-only for children (café or restaurant with a side bar excepted); decision log #27 |
 | 1.11 | 18 Dec 2026 | REQ-2.3: Sick prefers pharmacy and hospital (as `clinic`), then café; medical places are offered for Sick only and Sick offers only pharmacy, clinic and café; the hint says "open 24 hours" for all-day places; decision log #28 |
+| 1.12 | 20 Dec 2026 | Decision log #29: derived share token and its behaviour when the secret is missing or changed; REQ-4.2 constraint |

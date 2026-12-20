@@ -73,19 +73,19 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
-| 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips, activities, Plan B requests, options, events) and first migration incl. row-level security; `POST /api/v1/trips` creates owner + share tokens (only hashes stored); `GET` by owner token; tested with curl | 8 | ∥ 8 | ⬜ |
+| 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips and activities, incl. optional `accommodation` and `deleteAfter`) and migrations incl. row-level security and check constraints; `POST /api/v1/trips` creates an owner token and a share token derived from it (only hashes stored); `GET /api/v1/trips/{ownerToken}` returns the trip, `deleteAfter` and the share token; security headers on all `/api/v1` responses; tested with curl | 8 | ∥ 8 | ⬜ |
 | 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ⬜ |
 | 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search (with the note "what you type is sent to Google", REQ-1.4); "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
 | 10 | Trip overview, daily view, tab bar | REQ-1.5, 3.1, 1.7, 3.2 | Day cards, daily view with weather and "Rain likely", tab bar (owner: 4 tabs), Today greyed out outside trip dates | 8 | | ⬜ |
-| 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged. Location sentence says the location is sent to Google and the weather provider; travel times are shown as walking times with a note that public transport is not included yet (REQ-2.1, 2.3, decisions 23, 24). One automated end-to-end test (Playwright) of the main flow create trip → rain Plan B → Choose this, against fake providers, so it costs nothing (Playwright is a new package: ask first) | 10 | | ⬜ |
-| 12 | Vercel deployment | Tech stack §8 | Supabase cloud project (Frankfurt) with migrations applied; env variables set; region Frankfurt; a demo trip works end to end on the live URL; the same end-to-end flow runs once against the live URL as a smoke test | 3 | | ⬜ |
+| 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged. Location sentence says the location is sent to Google and the weather provider; travel times are shown as walking times with a note that public transport is not included yet (REQ-2.1, 2.3, decisions 23, 24). One automated end-to-end test (Playwright) of the main flow create trip → rain Plan B → Choose this, against fake providers, so it costs nothing (Playwright is a new package: ask first). Also: create the `plan_b_requests`, `options` and `events` tables (with row-level security, no policies); decide O1 (anonymous trip ID) first; add rate limiting (F5) | 10 | | ⬜ |
+| 12 | Vercel deployment | Tech stack §8 | Supabase cloud project (Frankfurt) with migrations applied; env variables set; region Frankfurt; a demo trip works end to end on the live URL; the same end-to-end flow runs once against the live URL as a smoke test. Set ALL production variables in Vercel (Production, no `NEXT_PUBLIC_` prefix, never in Git; names are in `.env.example`): `DATABASE_URL` (Supabase session pooler string, never the direct one), `SHARE_TOKEN_SECRET` (a NEW value from `openssl rand -base64 32`, copy kept in a password manager), `GOOGLE_MAPS_API_KEY`, `LOG_LEVEL` (info). The smoke test also opens the live owner link and checks that a share token comes back | 3 | | ⬜ |
 
 ### Week 3: Complete and demo
 
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
 | 13 | Free text + refresh | REQ-2.2, 2.5 | Free text alone or with a reason; "Show other options" excludes shown options, max 3 refreshes. Until week 4+, free text is treated as a general request (REQ-2.2 edge case): it is kept, but the options are picked as for Bored (max 30 min) | 4 | | ⬜ |
-| 14 | Share link | REQ-4.2, 1.7 | Share tab; companion view with "View only" banner and 2 tabs; no owner actions | 4 | ∥ 15 | ⬜ |
+| 14 | Share link | REQ-4.2, 1.7 | Share tab; companion view with "View only" banner and 2 tabs; no owner actions. When `shareToken` is null (secret changed or lost) the Share tab says the link is unavailable and offers "Create a new share link" (a deliberate owner action that stores a new hash; endpoint and requirement text proposed at task 14) | 4 | ∥ 15 | ⬜ |
 | 15 | Privacy page + manual deletion | REQ-4.3, 4.5 | Privacy page listing every outside service and exactly what is sent to it (REQ-4.3, decision 24); Settings tab with "Delete trip"; deleted links show "This trip doesn't exist or was deleted" | 4 | ∥ 14 | ⬜ |
 | 16 | Hardening + demo rehearsal | All | Full flow checked at phone and laptop width (as end-to-end tests where they exist); security checklist (section 6) done; code and security review; demo trip and demo script ready; rehearsed | 6 | | ⬜ |
 
@@ -117,7 +117,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 |---|---|---|---|---|
 | C1 | "Already planned", move, free slot | REQ-2.3, 2.6, 3.1 | 5 | ⬜ |
 | C2 | "Plan B for rain" one-tap button | REQ-2.1 | 2 | ⬜ |
-| C3 | Automatic deletion (opt-in) + Supabase Cron | REQ-4.4 | 4 | ⬜ |
+| C3 | Automatic deletion (opt-in) + Supabase Cron (only the pg_cron job: `deleteAfter` is already stored by task 7) | REQ-4.4 | 4 | ⬜ |
 | C4 | Edit trip | REQ-1.6 | 5 | ⬜ |
 
 C3 (automatic deletion) is required before real travellers use the app, even if it's cut for the demo.
@@ -216,7 +216,7 @@ If a key ever reaches GitHub: replace the key; deleting the commit is not enough
 
 | # | Topic | Decide by |
 |---|---|---|
-| O1 | Events need an anonymous trip ID (no trip content) so that "50 trips with an accepted Plan B" can be counted; build rules currently mention only request and option IDs | Task 7 |
+| O1 | Events need an anonymous trip ID (no trip content) so that "50 trips with an accepted Plan B" can be counted; build rules currently mention only request and option IDs | Task 11 |
 | O2 | Fill button label "Use my plan" or "Let's go!" (requirements Q1) | Week 4+ (C5) |
 | O3 | Demo date | Now |
 
@@ -232,13 +232,15 @@ Things found in code and pull request reviews that were left for later on purpos
 | F2 | A place with a lunch break shorter than the travel limit is represented by one window and may be dropped | PR #1 review | MVP 2 |
 | F3 | Picker: prefer places with known opening hours; rank `historical`, `park` and `attraction` for Bored, Traffic and Tired (decision 26) | Task 4 | Task 6 |
 | F4 | UI wording: times are walking times (decision 23); open-air places with no hours (e.g. "Open-air, no opening hours"); tell the user what is sent outside the app (decision 24) | Task 4 | Tasks 9, 11, 15 |
-| F5 | Rate limiting per token on the route handlers, so the Google calls cannot be abused | Task 4 security review | When the routes are built (task 7 onwards) |
+| F5 | Rate limiting per token on the route handlers, so the Google calls cannot be abused | Task 4 security review | Task 11 |
 | F6 | Public-transport routing next to walking; shopping streets (Google has no type for them); a real business named exactly like its own town or district is dropped by the area rule (decision 25); a "walk around" option for districts | Task 4 | MVP 2 |
 | F7 | Weekday maths is wrong for dates before 1970; concurrent identical searches both call Google | PR #1 review | Not planned (no real effect) |
 | F8 | Request ID: `pickOptions` and other engine functions are traced outside the provider wrappers, so their log lines carry a request ID only if the Plan B route handler wraps the whole engine run in `withRequestId`. The test in `googlePlanBProviders.test.ts` already runs `getPlanB` inside `withRequestId` to imitate this | Task 6 review | Task 11 (Plan B route) |
 | F9 | Bored: REQ-2.3 says "a category different from the affected or last activity"; the rule-based picker does not look at the affected activity | Task 6 review | AI picker (week 4+) or MVP 2 |
-| F10 | Sick: "go back to the accommodation" (REQ-2.3) needs a new optional trip field for where the group stays (form field, privacy text because the address goes to Google, `src/shared/` name to be agreed), then the picker offers it as an option when it is close | Task 6 | Decided 18 Dec 2026: optional trip field plus a "go back" option for Sick; propose the field name at the task 7 plan, form in task 9 |
+| F10 | Sick: "go back to the accommodation" (REQ-2.3) needs a new optional trip field for where the group stays (form field, privacy text because the address goes to Google, `src/shared/` name to be agreed), then the picker offers it as an option when it is close | Task 6 | Decided 18 Dec 2026: optional trip field plus a "go back" option for Sick; field name `accommodation` agreed in task 7; form in task 9 |
 | F11 | `isOfferedFor` (`planb/restrictedCategories.ts`: clinic for Sick only, Sick allow-list) must also be applied by the accept route and by the AI picker, or a clinic could reach other reasons | Task 6 review | Task 11 and the AI picker (week 4+) |
+| F13 | The database tests run only against a local database, so they do not run in GitHub Actions. Option: a Postgres container in the workflow | Task 7 | Task 12 |
+| F14 | Activities with the same day and time are ordered by name only (no sequence column) | Task 7 | Task 9 or later |
 
 ---
 
@@ -256,3 +258,5 @@ Things found in code and pull request reviews that were left for later on purpos
 | 18 Dec 2026 | v1.7: task 4 and task 6 notes: historical places, tourist attractions and parks for Bored and Traffic (decision 26) |
 | 18 Dec 2026 | v1.8: task 4 note: mixed places with an adult-only type are excluded for children (decision 27) |
 | 18 Dec 2026 | v1.9: new section 9 "Follow-ups" for things found in reviews and left for later |
+| 20 Dec 2026 | v1.10: task 7 done-when, tasks 11, 12, 14 and C3 notes, O1 and F5 moved to task 11, new follow-ups F12 to F14 |
+| 20 Dec 2026 | v1.11: follow-up F12 closed: the trip end date is capped at 30 Sep 9999 in `tripSchema` (PR #10 review) |
