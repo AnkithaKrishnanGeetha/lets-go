@@ -16,7 +16,8 @@ function isLocalDatabase(url: string): boolean {
 const url = process.env.DATABASE_URL ?? "";
 
 // Postgres error details the tests check (code 23505 = unique violation).
-const CHECK_TEST_NAME = "check-test";
+// Unique per run, so cleanup can only ever remove this run's own trips.
+const CHECK_TEST_NAME = `check-test-${randomUUID()}`;
 
 type PostgresError = { code?: string; constraint_name?: string };
 
