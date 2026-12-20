@@ -88,6 +88,27 @@ describe("getTripByOwnerToken, share token check", () => {
     vi.unstubAllEnvs();
   });
 
+  it.each([
+    ["missing", ""],
+    ["too short", "a".repeat(31)],
+    ["ending with a newline", SECRET + "\n"],
+  ])(
+    "throws, and does not return shareToken null, when the secret is %s",
+    async (_name, secret) => {
+      vi.stubEnv("SHARE_TOKEN_SECRET", secret);
+      const owner = createToken();
+      findTripByOwnerTokenHash.mockResolvedValue(
+        storedWith(owner.hash, hashToken("any")),
+      );
+
+      await expect(getTripByOwnerToken(owner.token)).rejects.toThrow(
+        /SHARE_TOKEN_SECRET/,
+      );
+      expect(findTripByOwnerTokenHash).not.toHaveBeenCalled();
+      expect(mismatchLogs()).toHaveLength(0);
+    },
+  );
+
   it("returns the share token and logs no error when the stored hash matches", async () => {
     const owner = createToken();
     const share = deriveShareToken(owner.token);

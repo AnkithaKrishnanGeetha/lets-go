@@ -9,6 +9,11 @@ const MIN_SECRET_LENGTH = 32;
  * same share token, so the owner can see the share link again at any time, while the
  * database still stores only the hash of it (REQ-4.1, REQ-4.2).
  * Without SHARE_TOKEN_SECRET the share token cannot be guessed from the owner token.
+ *
+ * A missing or invalid secret THROWS (saving and opening trips fail). A different valid
+ * secret does not throw: it gives other share tokens, so the stored hash no longer matches
+ * (getTripByOwnerToken then returns shareToken null). Links already sent keep working,
+ * because they are looked up by the stored hash. Changing the secret does not revoke them.
  */
 export function deriveShareToken(ownerToken: string): string {
   const secret = process.env.SHARE_TOKEN_SECRET;
