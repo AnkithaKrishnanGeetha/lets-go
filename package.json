@@ -16,15 +16,20 @@
     "try:planb": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanB.try.ts",
     "try:weather": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryWeather.try.ts",
     "try:planb:google": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanBGoogle.try.ts",
+    "db:generate": "node --conditions=react-server --env-file=.env.local node_modules/drizzle-kit/bin.cjs generate",
+    "db:migrate": "node --conditions=react-server --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate",
     "prepare": "husky"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.93.0",
     "next": "16.5.2",
+    "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
     "tw-animate-css": "^1.5.0",
     "zod": "^4.6.7"
@@ -35,6 +40,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "eslint-config-prettier": "^10.2.0",
