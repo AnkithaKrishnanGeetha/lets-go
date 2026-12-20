@@ -1,21 +1,11 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isLocalDatabase } from "./localDatabase";
 
 // Database test: runs against the LOCAL Supabase database only.
 // Skipped when DATABASE_URL is not set (for example on GitHub) or its host is not this machine,
 // so it can never write to the cloud database.
-function isLocalDatabase(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    // The postgres driver lets a query string override the host (?host=...),
-    // so a local-looking URL with any query string is not trusted.
-    if (parsed.search !== "") return false;
-    return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-  } catch {
-    return false;
-  }
-}
 const url = process.env.DATABASE_URL ?? "";
 
 // Postgres error details the tests check (code 23505 = unique violation).
@@ -23,43 +13,6 @@ const url = process.env.DATABASE_URL ?? "";
 const CHECK_TEST_NAME = `check-test-${randomUUID()}`;
 
 type PostgresError = { code?: string; constraint_name?: string };
-
-describe("isLocalDatabase", () => {
-  it("accepts the local Supabase URL", () => {
-    expect(
-      isLocalDatabase(
-        "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
-      ),
-    ).toBe(true);
-    expect(isLocalDatabase("postgresql://u:p@localhost:5432/db")).toBe(true);
-  });
-
-  it("rejects a cloud host, even if the password or query mentions localhost", () => {
-    expect(
-      isLocalDatabase("postgresql://u:p@db.example.com:5432/postgres"),
-    ).toBe(false);
-    expect(
-      isLocalDatabase("postgresql://u:p%40localhost%2F@db.example.com:5432/db"),
-    ).toBe(false);
-    expect(
-      isLocalDatabase("postgresql://u:p@db.example.com:5432/db?x=@localhost/"),
-    ).toBe(false);
-  });
-
-  it("rejects a local-looking URL whose query string can override the host", () => {
-    expect(
-      isLocalDatabase("postgresql://u:p@localhost:5432/db?host=db.example.com"),
-    ).toBe(false);
-    expect(
-      isLocalDatabase("postgresql://u:p@127.0.0.1:5432/db?port=6543"),
-    ).toBe(false);
-  });
-
-  it("rejects an empty or invalid URL", () => {
-    expect(isLocalDatabase("")).toBe(false);
-    expect(isLocalDatabase("not a url")).toBe(false);
-  });
-});
 
 describe.skipIf(!isLocalDatabase(url))(
   "database schema (local Supabase)",

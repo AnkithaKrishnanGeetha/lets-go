@@ -1,1 +1,3 @@
 Zod schemas and derived types (Situation, Option, Trip, API requests and responses). This is the API contract.
+
+Trips API (`tripApi.ts`): `createTripRequestSchema` (a Trip), `createTripResponseSchema` (`ownerToken`, `shareToken`), `getTripResponseSchema` (`trip`, `deleteAfter`, `shareToken`, which is `null` when the share link is unavailable; never the owner token or a hash). A trip can have an optional `accommodation` (a whole place or nothing).

@@ -41,6 +41,14 @@ export const tripSchema = z
     endDate: isoDateSchema,
     group: groupSchema,
     transport: transportSchema.default("walking_public_transport"),
+    // Optional: where the group stays (F10). A whole place or nothing, never a half-filled one.
+    accommodation: z
+      .object({
+        name: z.string().min(1),
+        placeId: z.string().min(1),
+        location: latLngSchema,
+      })
+      .optional(),
     autoDeleteAfterTrip: z.boolean().default(false),
     activities: z.array(activitySchema).default([]),
   })

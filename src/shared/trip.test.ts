@@ -40,6 +40,50 @@ describe("tripSchema", () => {
     expect(accepts({ ...validTrip, transport: "bike" })).toBe(false);
   });
 
+  describe("accommodation", () => {
+    const accommodation = {
+      name: "Hotel Europa",
+      placeId: "place-hotel",
+      location: { lat: 49.41, lng: 8.7 },
+    };
+
+    it("is optional", () => {
+      expect(accepts(validTrip)).toBe(true);
+      expect(tripSchema.parse(validTrip).accommodation).toBeUndefined();
+    });
+
+    it("accepts a whole place", () => {
+      expect(accepts({ ...validTrip, accommodation })).toBe(true);
+    });
+
+    it("rejects a name without a place ID or location", () => {
+      expect(accepts({ ...validTrip, accommodation: { name: "Hotel" } })).toBe(
+        false,
+      );
+      expect(
+        accepts({
+          ...validTrip,
+          accommodation: { name: "Hotel", placeId: "p" },
+        }),
+      ).toBe(false);
+    });
+
+    it("rejects an empty name or an empty place ID", () => {
+      expect(
+        accepts({
+          ...validTrip,
+          accommodation: { ...accommodation, name: "" },
+        }),
+      ).toBe(false);
+      expect(
+        accepts({
+          ...validTrip,
+          accommodation: { ...accommodation, placeId: "" },
+        }),
+      ).toBe(false);
+    });
+  });
+
   it("defaults auto-delete to off", () => {
     expect(tripSchema.parse(validTrip).autoDeleteAfterTrip).toBe(false);
   });
