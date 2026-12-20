@@ -5,3 +5,5 @@ Shared: token creation and hashing (Node `crypto`, only hashes are stored). Ever
 - `isWellFormedToken(value)` is true only for a string shaped like a token we create. Routes check it first and answer "not found" without a database lookup.
 
 Tokens are never logged.
+
+- `deriveShareToken(ownerToken)` makes the share token from the owner token and the server secret `SHARE_TOKEN_SECRET` (HMAC-SHA256, base64url, 43 characters). The same owner token always gives the same share token, so the owner can see the share link again later while only its hash is stored. It throws if the secret is missing, shorter than 32 characters, or has leading or trailing whitespace (saving and opening trips then fail). Changing it to another valid value does not revoke share links already sent (they are looked up by their stored hash), but owners can no longer re-create their link from the owner token, so `getTripByOwnerToken` returns `shareToken: null` until a new share link is created. To revoke a share link, the owner creates a new one (task 14).
