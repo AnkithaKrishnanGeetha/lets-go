@@ -73,7 +73,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
-| 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips and activities, incl. optional `accommodation` and `deleteAfter`) and migrations incl. row-level security and check constraints; `POST /api/v1/trips` creates an owner token and a share token derived from it (only hashes stored); `GET /api/v1/trips/{ownerToken}` returns the trip, `deleteAfter` and the share token; security headers on all `/api/v1` responses; tested with curl | 8 | ∥ 8 | ⬜ |
+| 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips and activities, incl. optional `accommodation` and `deleteAfter`) and migrations incl. row-level security and check constraints; `POST /api/v1/trips` creates an owner token and a share token derived from it (only hashes stored); `GET /api/v1/trips/{ownerToken}` returns the trip, `deleteAfter` and the share token; security headers on all `/api/v1` responses; tested with curl | 8 | ∥ 8 | ✅ |
 | 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ⬜ |
 | 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search (with the note "what you type is sent to Google", REQ-1.4); "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
 | 10 | Trip overview, daily view, tab bar | REQ-1.5, 3.1, 1.7, 3.2 | Day cards, daily view with weather and "Rain likely", tab bar (owner: 4 tabs), Today greyed out outside trip dates | 8 | | ⬜ |
