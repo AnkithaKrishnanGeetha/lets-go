@@ -624,8 +624,51 @@ describe("searchDestinations", () => {
     );
   });
 
+  it("serves the same text again from the cache, ignoring case and spaces", async () => {
+    respond({
+      places: [
+        {
+          id: "dest-1",
+          displayName: { text: "Heidelberg" },
+          location: { latitude: 49.3988, longitude: 8.6724 },
+        },
+      ],
+    });
+    const first = await searchDestinations("Heidelberg");
+    const second = await searchDestinations("  heidelberg ");
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks Google again after 5 minutes", async () => {
+    respond({ places: [] });
+    respond({ places: [] });
+    await searchDestinations("Heidelberg");
+    vi.setSystemTime(new Date("2026-06-14T09:36:00Z"));
+    await searchDestinations("Heidelberg");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("makes no call for an empty query", async () => {
     expect(await searchDestinations("   ")).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchDestinations cache copies", () => {
+  it("is not changed when a caller changes the list it got", async () => {
+    respond({
+      places: [
+        {
+          id: "dest-1",
+          displayName: { text: "Heidelberg" },
+          location: { latitude: 49.3988, longitude: 8.6724 },
+        },
+      ],
+    });
+    const first = await searchDestinations("Heidelberg");
+    first.length = 0;
+    const second = await searchDestinations("Heidelberg");
+    expect(second).toHaveLength(1);
   });
 });

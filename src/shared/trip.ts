@@ -27,20 +27,23 @@ export type Group = z.infer<typeof groupSchema>;
 
 const chooseDestination = "Please choose a destination from the list";
 
+/** A place picked from the destination search: what the trip stores as its destination. */
+export const destinationSchema = z.object(
+  {
+    name: z
+      .string({ error: chooseDestination })
+      .min(1, { error: chooseDestination }),
+    placeId: z
+      .string({ error: chooseDestination })
+      .min(1, { error: chooseDestination }),
+    location: latLngSchema,
+  },
+  { error: chooseDestination },
+);
+
 export const tripSchema = z
   .object({
-    destination: z.object(
-      {
-        name: z
-          .string({ error: chooseDestination })
-          .min(1, { error: chooseDestination }),
-        placeId: z
-          .string({ error: chooseDestination })
-          .min(1, { error: chooseDestination }),
-        location: latLngSchema,
-      },
-      { error: chooseDestination },
-    ),
+    destination: destinationSchema,
     startDate: isoDateSchema,
     endDate: isoDateSchema,
     group: groupSchema,

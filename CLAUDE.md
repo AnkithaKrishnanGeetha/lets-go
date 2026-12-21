@@ -78,6 +78,7 @@ supabase/           → Supabase CLI config for the local database
 | `GET /api/v1/trips/{token}/weather?date=` | Hourly weather |
 | `POST /api/v1/trips/{token}/plan-b` | Situation in → options out |
 | `POST /api/v1/plan-b/{requestId}/accept` | Accept an option, update the day |
+| `GET /api/v1/places/search?q=` | Destination and activity place suggestions for the form (no token; needs rate limiting, F5) |
 
 The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside the database.
 
