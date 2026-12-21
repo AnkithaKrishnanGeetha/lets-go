@@ -56,7 +56,9 @@ export default function Home() {
                     <Icon aria-hidden className="size-5" />
                   </span>
                   <div>
-                    <p className="text-xs text-slate-400">Step {index + 1}</p>
+                    <p className="text-xs text-slate-400">
+                      {landingTexts.stepLabel} {index + 1}
+                    </p>
                     <h3 className="text-lg font-semibold">{step.title}</h3>
                     <p className="mt-1 text-slate-300">{step.description}</p>
                   </div>

@@ -10,6 +10,10 @@ describe("landing page texts (REQ-1.1)", () => {
     );
   });
 
+  it("has the label for the step numbers", () => {
+    expect(landingTexts.stepLabel).toBe("Step");
+  });
+
   it("has exactly 3 steps in the agreed order", () => {
     expect(landingTexts.steps.map((step) => step.title)).toEqual([
       "Add your trip",

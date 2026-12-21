@@ -50,6 +50,11 @@ describe("landing page (REQ-1.1)", () => {
     expect(html).not.toContain("Get a checked Plan B");
   });
 
+  it("numbers the steps 1 to 3 with the shared label", () => {
+    expect(html).toMatch(/Step(<!-- --> | )(<!-- -->)?1/);
+    expect(html).toMatch(/Step(<!-- --> | )(<!-- -->)?3/);
+  });
+
   it("has one button that opens the Create trip screen", () => {
     expect(html).toMatch(/<a [^>]*href="\/trips\/new"[^>]*>Start a trip<\/a>/);
   });

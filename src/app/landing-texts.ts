@@ -4,6 +4,7 @@ export const landingTexts = {
   umbrellaLine: "Your always-on travel companion",
   headline: "Plans change. Your day doesn't have to.",
   howItWorks: "How it works",
+  stepLabel: "Step",
   steps: [
     {
       title: "Add your trip",
