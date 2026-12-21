@@ -115,14 +115,14 @@ export function PlaceSearchBox({
               setDismissed(true);
               setActive(-1);
             }}
-            className="min-h-11 rounded-full bg-white/10 px-4 text-white"
+            className="min-h-11 rounded-full border-white/60 bg-white/70 px-4 text-neutral-900 placeholder:text-neutral-500"
           />
           {/* Always in the page, so screen readers announce text changes. The visible copy is hidden from them. */}
           <div role="status" className="sr-only">
             {messageText}
           </div>
           {view.kind === "closed" ? null : (
-            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-white/10 bg-neutral-900/95 text-white shadow-lg backdrop-blur">
+            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white text-neutral-900 shadow-lg">
               {hasOptions ? (
                 <ul id={listId} role="listbox" aria-label={label}>
                   {search.places.map((place, index) => (
@@ -137,7 +137,7 @@ export function PlaceSearchBox({
                         event.preventDefault();
                         pick(place);
                       }}
-                      className={`flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm ${index === active ? "bg-white/20" : "hover:bg-white/10"}`}
+                      className={`flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm ${index === active ? "bg-teal-100" : "hover:bg-neutral-100"}`}
                     >
                       {place.name}
                     </li>
@@ -146,7 +146,7 @@ export function PlaceSearchBox({
               ) : (
                 <p
                   aria-hidden="true"
-                  className={`px-4 py-3 text-sm ${view.kind === "message" ? "text-red-300" : "text-white/70"}`}
+                  className={`px-4 py-3 text-sm ${view.kind === "message" ? "text-red-700" : "text-neutral-600"}`}
                 >
                   {messageText}
                 </p>

@@ -30,12 +30,16 @@ export function FormField({ id, label, hint, error, children }: Props) {
         "aria-describedby": describedBy,
       })}
       {hint ? (
-        <p id={hintId} className="text-xs text-white/70">
+        <p id={hintId} className="text-xs text-neutral-700">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="text-sm text-red-300">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-sm font-medium text-red-700"
+        >
           {error}
         </p>
       ) : null}

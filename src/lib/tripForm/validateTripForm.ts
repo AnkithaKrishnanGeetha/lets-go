@@ -3,16 +3,19 @@ import { tripSchema, type Trip } from "@/shared/trip";
 import { sortIssues, type FieldErrors } from "./fieldErrors";
 import type { TripFormState } from "./formState";
 import { formMessages } from "./messages";
+import { startsTooFarInThePast, todayIso } from "./pastDates";
 import { toTripCandidate, wholeNumber } from "./toTripCandidate";
 
 export type ValidationResult =
   { ok: true; trip: Trip } | { ok: false; errors: FieldErrors };
 
 // Checks only the form can word: empty boxes, text that is not a number, a place typed but not picked.
-function formOnlyErrors(state: TripFormState): FieldErrors {
+function formOnlyErrors(state: TripFormState, today: string): FieldErrors {
   const errors: FieldErrors = {};
   if (Number.isNaN(dayNumber(state.startDate))) {
     errors.startDate = formMessages.date;
+  } else if (startsTooFarInThePast(state.startDate, today)) {
+    errors.startDate = formMessages.startTooFarBack;
   }
   if (Number.isNaN(dayNumber(state.endDate))) {
     errors.endDate = formMessages.date;
@@ -41,8 +44,11 @@ function formOnlyErrors(state: TripFormState): FieldErrors {
  * Checks the whole form. The form's own wording comes first; the shared trip schema (the same one
  * the server uses) adds everything else, with its messages unchanged. One message per field.
  */
-export function validateTripForm(state: TripFormState): ValidationResult {
-  const errors = formOnlyErrors(state);
+export function validateTripForm(
+  state: TripFormState,
+  today: string = todayIso(),
+): ValidationResult {
+  const errors = formOnlyErrors(state, today);
   const parsed = tripSchema.safeParse(toTripCandidate(state));
   if (parsed.success && Object.keys(errors).length === 0) {
     return { ok: true, trip: parsed.data };
