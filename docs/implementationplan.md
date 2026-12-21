@@ -267,3 +267,4 @@ Things found in code and pull request reviews that were left for later on purpos
 | 21 Dec 2026 | v1.12: follow-ups F16 (re-check all browser scenarios with Playwright after task 11) and F17 (place search returns one city for a bare name) |
 | 21 Dec 2026 | v1.13: task 9 marked done; F16 says every browser check, including the hand-checked ones, is repeated with Playwright; follow-ups F4, F14 and F15 updated |
 | 21 Dec 2026 | v1.14: coverage rule (80 %, CLAUDE.md v2.7), CI runs the database tests and the build, F13 done, F16 also removes the coverage exclusions |
+| 21 Dec 2026 | v1.15: CI scans the Git history for secrets (gitleaks), `npm audit` gate for shipped packages, dependabot (CLAUDE.md v2.8) |

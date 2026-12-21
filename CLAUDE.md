@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.7 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.8 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -99,6 +99,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 7. **Deletion:** deleting a trip removes all linked data (cascade). A nightly Supabase Cron job deletes trips past their deletion date (opt-in: 30 days after trip end; otherwise at most 3 months), including any missed by earlier runs.
 8. **No secrets in code or Git.** Use environment variables; keep `.env` files out of Git.
 9. **Data that leaves the app is disclosed.** Whenever a feature sends data to an outside service (Google, the weather provider, the AI), the user is told at that point in plain language, and the privacy page (REQ-4.3) lists what each service receives. Never add an outside data flow without updating the requirement first (decision log #24).
+10. **Secret scan:** CI scans the full Git history with gitleaks (pinned version, checksum checked); a finding fails the check. Known fake test values are listed one by one, with a reason, in `.gitleaksignore`. CI also runs `npm audit --omit=dev --audit-level=high`; a high or critical vulnerability in a shipped package fails the check. These two checks can turn CI red without any code change (a new advisory appears, or the download fails); fix by updating the package or retrying. Dependabot proposes weekly updates (`.github/dependabot.yml`).
 
 ---
 
@@ -164,7 +165,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 4. GitHub Actions runs lint, type check and tests on every push.
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
-7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead.
+7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead. If gitleaks is installed locally (`brew install gitleaks`, optional), pre-commit also scans the staged changes for secrets.
 8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. Screens and browser hooks are excluded until Playwright tests exist; then decide how their coverage is measured (follow-up F16). Playwright tests do not feed into the Vitest numbers by themselves.
 
 ---
@@ -278,6 +279,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
 | 21 Dec 2026 | v2.6: rules 2.2, 2.3, 2.5, 2.10 and 9.1 are enforced by ESLint (`eslint.config.mjs`), tested in `src/architectureRules.test.ts` |
 | 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright, then decide how browser coverage is measured); `npm run check` runs `test:coverage` |
+| 21 Dec 2026 | v2.8: rule 5.10 (gitleaks secret scan of the full history and `npm audit` gate for shipped packages in CI, dependabot); optional gitleaks in the pre-commit hook |
 
 ## Agent skills
 

@@ -1,0 +1,4 @@
+# Fake value in a unit test (SECRET = "0123456789..."), not a real secret.
+# Fingerprint = commit:file:rule:line. Only this one finding is ignored, no whole path.
+# It names a commit: if the Git history is ever rewritten, update the commit hash here or CI fails.
+7bf684adb3f8b1f4a87aee14075963c441b84436:src/server/tokens/deriveShareToken.test.ts:generic-api-key:6
