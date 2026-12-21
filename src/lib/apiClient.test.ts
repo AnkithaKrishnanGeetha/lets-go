@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError, createTrip, getTrip, searchPlaces } from "./apiClient";
+
+const fetchMock = vi.fn();
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const place = {
+  name: "Heidelberg",
+  placeId: "p1",
+  location: { lat: 49.4, lng: 8.69 },
+};
+const tokens = { ownerToken: "A".repeat(43), shareToken: "B".repeat(43) };
+const trip = {
+  destination: place,
+  startDate: "2030-06-14",
+  endDate: "2030-06-16",
+  group: { adults: 2, childrenAges: [5] },
+  transport: "walking_public_transport" as const,
+  autoDeleteAfterTrip: false,
+  activities: [],
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+describe("searchPlaces", () => {
+  it("calls /api/v1/places/search with the text encoded", async () => {
+    fetchMock.mockResolvedValue(json({ places: [place] }));
+
+    expect(await searchPlaces("Bad Homburg & Co")).toEqual([place]);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/api/v1/places/search?q=Bad%20Homburg%20%26%20Co",
+    );
+  });
+
+  it("throws the server's message on an error answer", async () => {
+    fetchMock.mockResolvedValue(
+      json(
+        {
+          error: {
+            code: "invalid_request",
+            message: "Type at least 3 characters",
+          },
+        },
+        400,
+      ),
+    );
+    await expect(searchPlaces("He")).rejects.toMatchObject({
+      message: "Type at least 3 characters",
+      status: 400,
+    });
+  });
+
+  it("throws a generic message when the answer has the wrong shape", async () => {
+    fetchMock.mockResolvedValue(json({ places: [{ nope: 1 }] }));
+    await expect(searchPlaces("Heidelberg")).rejects.toBeInstanceOf(
+      ApiClientError,
+    );
+  });
+
+  it("lets a cancel while the answer is being read through unchanged", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(abort),
+    });
+    await expect(searchPlaces("Heidelberg")).rejects.toBe(abort);
+
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: () => Promise.reject(abort),
+    });
+    await expect(searchPlaces("Heidelberg")).rejects.toBe(abort);
+  });
+
+  it("throws a connection message when the network fails", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(searchPlaces("Heidelberg")).rejects.toMatchObject({
+      message: expect.stringContaining("connection"),
+    });
+  });
+
+  it("lets a cancelled search through unchanged", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    fetchMock.mockRejectedValue(abort);
+    await expect(searchPlaces("Heidelberg")).rejects.toBe(abort);
+  });
+});
+
+describe("createTrip", () => {
+  it("posts the trip as JSON and returns the tokens", async () => {
+    fetchMock.mockResolvedValue(json(tokens, 201));
+
+    expect(await createTrip(trip)).toEqual(tokens);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/trips");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(init.body)).toMatchObject({ startDate: "2030-06-14" });
+  });
+
+  it("keeps the field messages of a 400", async () => {
+    const issues = [
+      { path: "group.adults", message: "At least 1 adult is needed" },
+    ];
+    fetchMock.mockResolvedValue(
+      json(
+        {
+          error: {
+            code: "invalid_request",
+            message: issues[0].message,
+            issues,
+          },
+        },
+        400,
+      ),
+    );
+    await expect(createTrip(trip)).rejects.toMatchObject({ issues });
+  });
+});
+
+describe("getTrip", () => {
+  it("returns null for an unknown or deleted trip (404)", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "not_found", message: "gone" } }, 404),
+    );
+    expect(await getTrip(tokens.ownerToken)).toBeNull();
+  });
+
+  it("treats a 404 that is not the trip route's own answer as an error", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("<html>Not found</html>", { status: 404 }),
+    );
+    await expect(getTrip(tokens.ownerToken)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("treats a 500 that carries the not_found code as an error, not a missing trip", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "not_found", message: "gone" } }, 500),
+    );
+    await expect(getTrip(tokens.ownerToken)).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+
+  it("returns the trip with its deletion date", async () => {
+    fetchMock.mockResolvedValue(
+      json({ trip, deleteAfter: "2030-09-16", shareToken: tokens.shareToken }),
+    );
+    const result = await getTrip(tokens.ownerToken);
+    expect(result?.trip.destination.name).toBe("Heidelberg");
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `/api/v1/trips/${tokens.ownerToken}`,
+    );
+  });
+
+  it("throws on a server error", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "server_error", message: "Oops" } }, 500),
+    );
+    await expect(getTrip(tokens.ownerToken)).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+});

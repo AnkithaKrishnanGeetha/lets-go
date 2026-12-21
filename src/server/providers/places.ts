@@ -4,11 +4,16 @@ import { log } from "@/server/logging/log";
 import { traced } from "@/server/logging/traced";
 import { candidateSchema, type Candidate } from "@/shared/candidate";
 import { dayNumber, type LatLng } from "@/shared/common";
-import { tripSchema } from "@/shared/trip";
+import type { destinationSchema } from "@/shared/trip";
 import { getGoogleApiKey } from "./googleConfig";
 import { fetchGoogle, readGoogleJson } from "./googleFetch";
 import { openingHoursForDay } from "./openingHours";
 import { isAreaRecord } from "./areaRecord";
+import {
+  clearDestinationCache,
+  getCachedDestinations,
+  storeDestinations,
+} from "./destinationCache";
 import { FALLBACK_CATEGORY, categoryFromGoogle } from "./placeTypes";
 import { ProviderError } from "./providerError";
 
@@ -22,7 +27,7 @@ const RESULTS_PER_SEARCH = 10;
 const MAX_QUERY_LENGTH = 100;
 const CACHE_MS = 5 * 60 * 1000;
 
-export type Destination = z.infer<typeof tripSchema>["destination"];
+export type Destination = z.infer<typeof destinationSchema>;
 
 // Google's data is untrusted: every value is bounded, and one bad place never ruins the list.
 const pointSchema = z.object({
@@ -169,6 +174,7 @@ function storeInCache(key: string, places: GooglePlace[]) {
 
 export function clearPlacesCache() {
   cache.clear();
+  clearDestinationCache();
 }
 
 async function fetchNearby(
@@ -284,16 +290,28 @@ export const searchDestinations = traced(
   async (query: string): Promise<Destination[]> => {
     const text = query.trim().slice(0, MAX_QUERY_LENGTH);
     if (text.length === 0) return [];
+    const cached = getCachedDestinations(text);
+    if (cached) {
+      log("info", "places.destination", {
+        provider: "google_places",
+        operation: "places.destination",
+        cacheHit: true,
+        count: cached.length,
+      });
+      return cached;
+    }
     const json = await postToGoogle(
       "/places:searchText",
       DESTINATION_FIELD_MASK,
       { textQuery: text, pageSize: 5 },
       "places.destination",
     );
-    return parseGooglePlaces(json).map((place) => ({
+    const destinations = parseGooglePlaces(json).map((place) => ({
       name: place.displayName.text,
       placeId: place.id,
       location: { lat: place.location.latitude, lng: place.location.longitude },
     }));
+    storeDestinations(text, destinations);
+    return destinations;
   },
 );

@@ -232,7 +232,7 @@ Things found in code and pull request reviews that were left for later on purpos
 | F2 | A place with a lunch break shorter than the travel limit is represented by one window and may be dropped | PR #1 review | MVP 2 |
 | F3 | Picker: prefer places with known opening hours; rank `historical`, `park` and `attraction` for Bored, Traffic and Tired (decision 26) | Task 4 | Task 6 |
 | F4 | UI wording: times are walking times (decision 23); open-air places with no hours (e.g. "Open-air, no opening hours"); tell the user what is sent outside the app (decision 24) | Task 4 | Tasks 9, 11, 15 |
-| F5 | Rate limiting per token on the route handlers, so the Google calls cannot be abused | Task 4 security review | Task 11 |
+| F5 | Rate limiting per token on the route handlers, so the Google calls cannot be abused. Also covers the public `GET /api/v1/places/search` (no token, so limit per caller; concurrent identical searches each call Google) | Task 4 security review, task 9a review | Task 11 |
 | F6 | Public-transport routing next to walking; shopping streets (Google has no type for them); a real business named exactly like its own town or district is dropped by the area rule (decision 25); a "walk around" option for districts | Task 4 | MVP 2 |
 | F7 | Weekday maths is wrong for dates before 1970; concurrent identical searches both call Google | PR #1 review | Not planned (no real effect) |
 | F8 | Request ID: `pickOptions` and other engine functions are traced outside the provider wrappers, so their log lines carry a request ID only if the Plan B route handler wraps the whole engine run in `withRequestId`. The test in `googlePlanBProviders.test.ts` already runs `getPlanB` inside `withRequestId` to imitate this | Task 6 review | Task 11 (Plan B route) |
