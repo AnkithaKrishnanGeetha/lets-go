@@ -1,0 +1,62 @@
+import { dayNumber } from "@/shared/common";
+import { tripSchema, type Trip } from "@/shared/trip";
+import { sortIssues, type FieldErrors } from "./fieldErrors";
+import type { TripFormState } from "./formState";
+import { formMessages } from "./messages";
+import { toTripCandidate, wholeNumber } from "./toTripCandidate";
+
+export type ValidationResult =
+  { ok: true; trip: Trip } | { ok: false; errors: FieldErrors };
+
+// Checks only the form can word: empty boxes, text that is not a number, a place typed but not picked.
+function formOnlyErrors(state: TripFormState): FieldErrors {
+  const errors: FieldErrors = {};
+  if (Number.isNaN(dayNumber(state.startDate))) {
+    errors.startDate = formMessages.date;
+  }
+  if (Number.isNaN(dayNumber(state.endDate))) {
+    errors.endDate = formMessages.date;
+  }
+  const adults = wholeNumber(state.adults);
+  if (adults === null) errors.adults = formMessages.adults;
+  else if (adults > 10) errors.adults = formMessages.tooManyPeople;
+  state.childAges.forEach((age, i) => {
+    const value = wholeNumber(age);
+    if (value === null || value > 17) {
+      errors[`childAges.${i}`] = formMessages.childAge;
+    }
+  });
+  state.activities.forEach((activity, i) => {
+    if (Number.isNaN(dayNumber(activity.day))) {
+      errors[`activities.${i}.day`] = formMessages.activityDay;
+    }
+    if (activity.place === null && activity.placeText.trim() !== "") {
+      errors[`activities.${i}.place`] = formMessages.activityPlace;
+    }
+  });
+  return errors;
+}
+
+/**
+ * Checks the whole form. The form's own wording comes first; the shared trip schema (the same one
+ * the server uses) adds everything else, with its messages unchanged. One message per field.
+ */
+export function validateTripForm(state: TripFormState): ValidationResult {
+  const errors = formOnlyErrors(state);
+  const parsed = tripSchema.safeParse(toTripCandidate(state));
+  if (parsed.success && Object.keys(errors).length === 0) {
+    return { ok: true, trip: parsed.data };
+  }
+  if (!parsed.success) {
+    const { fieldErrors } = sortIssues(
+      parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      })),
+    );
+    for (const [key, message] of Object.entries(fieldErrors)) {
+      if (!(key in errors)) errors[key] = message;
+    }
+  }
+  return { ok: false, errors };
+}
