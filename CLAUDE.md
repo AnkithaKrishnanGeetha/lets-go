@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.8 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.9 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -162,11 +162,11 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 1. Write tests (Vitest) for every check function, token logic and engine behaviour. Run tests after every change.
 2. Keep the F1 50-scenario quality test as a runnable script.
 3. ESLint + Prettier must pass. TypeScript strict mode, no `any` unless explained.
-4. GitHub Actions runs lint, type check and tests on every push.
+4. GitHub Actions runs on every pull request and every push to `main`: lint, format check, type check, database migrations, tests with coverage (the database tests must really run), the production build, the secret scan and the audit gate. Older runs on a pull request are cancelled by a newer push.
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
 7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead. If gitleaks is installed locally (`brew install gitleaks`, optional), pre-commit also scans the staged changes for secrets.
-8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. Screens and browser hooks are excluded until Playwright tests exist; then decide how their coverage is measured (follow-up F16). Playwright tests do not feed into the Vitest numbers by themselves.
+8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. The 80 % applies to the overall numbers, not to each file. Screens and browser hooks are excluded, by file name in `vitest.config.mts`, until Playwright tests exist; then decide how their coverage is measured (follow-up F16). Playwright tests do not feed into the Vitest numbers by themselves.
 
 ---
 
@@ -223,7 +223,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | ----------------------------------------- | --------------------------------------------------------- |
 | `npm run dev`                             | Start the dev server (http://localhost:3000)              |
 | `npm test`                                | Run all Vitest tests once (`npm run test:watch` to watch) |
-| `npm run test:coverage`                   | Tests + coverage report (`coverage/index.html`); fails under 80 % |
+| `npm run test:coverage`                   | Tests + coverage report (`coverage/index.html`); fails when an overall measure is under 80 % |
 | `npm run check`                           | Test with coverage + lint + typecheck + format check in one go |
 | `npm run lint`                            | ESLint                                                    |
 | `npm run typecheck`                       | TypeScript check (`tsc --noEmit`)                         |
@@ -280,6 +280,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 21 Dec 2026 | v2.6: rules 2.2, 2.3, 2.5, 2.10 and 9.1 are enforced by ESLint (`eslint.config.mjs`), tested in `src/architectureRules.test.ts` |
 | 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright, then decide how browser coverage is measured); `npm run check` runs `test:coverage` |
 | 21 Dec 2026 | v2.8: rule 5.10 (gitleaks secret scan of the full history and `npm audit` gate for shipped packages in CI, dependabot); optional gitleaks in the pre-commit hook |
+| 21 Dec 2026 | v2.9: rule 10.4 lists the CI triggers and gates; rule 10.8 says the 80 % is overall and the exclusions are listed by file name; CI fails when the database tests would be skipped (`REQUIRE_DB`) |
 
 ## Agent skills
 

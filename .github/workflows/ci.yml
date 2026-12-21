@@ -10,10 +10,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch cancels the older run.
+# On a pull request, a newer push to the same branch cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on main is not cancelled by a newer push (GitHub may still drop a run that was only queued).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -35,6 +36,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # Makes the database tests fail instead of skip when the database URL is not accepted.
+      REQUIRE_DB: "1"
       # Not a real secret: only the throwaway test database above uses it.
       SHARE_TOKEN_SECRET: ci-only-dummy-secret-not-a-real-secret-0123456789
     steps:

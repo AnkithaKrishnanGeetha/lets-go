@@ -22,19 +22,28 @@ export default defineConfig({
         "**/*.test.{ts,tsx}",
         "**/*.try.ts",
         "**/*.d.ts",
-        // Temporary (follow-up F16): screens and browser hooks need a real browser (Playwright, after
-        // task 11). Then decide how browser coverage is measured (merge it into this number or
-        // keep screens out of it); deleting these lines alone would show the screens as untested.
-        "src/components/*.tsx",
-        "src/components/trip-form/**/*.tsx",
-        "src/app/**/page.tsx",
+        // Temporary (follow-up F16): screens and browser hooks that need a real browser (Playwright,
+        // after task 11) are listed BY NAME, so a new screen file counts towards the 80 % until it is
+        // added here on purpose. When Playwright exists, decide how browser coverage is measured (merge
+        // it into this number or keep these files out); deleting the lines alone would show them as untested.
+        "src/components/place-search-box.tsx",
+        "src/components/trip-saved-dialog.tsx",
+        "src/components/trip-page.tsx",
+        "src/components/trip-form/trip-form-screen.tsx",
+        "src/components/trip-form/dates-section.tsx",
+        "src/components/trip-form/activities-section.tsx",
+        "src/components/trip-form/group-section.tsx",
+        "src/components/trip-form/destination-section.tsx",
+        "src/components/trip-form/deletion-section.tsx",
+        "src/components/trip-form/transport-section.tsx",
         "src/app/layout.tsx",
+        "src/app/trips/*/page.tsx",
         "src/lib/useTrip.ts",
         "src/lib/tripForm/useTripForm.ts",
         "src/lib/tripForm/usePlaceSearch.ts",
       ],
       reporter: ["text-summary", "text", "html"],
-      // The rule (CLAUDE.md §10): `npm run test:coverage` fails when any measure is under 80 %.
+      // The rule (CLAUDE.md §10.8): `npm run test:coverage` fails when any overall measure is under 80 % (not per file).
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
     },
   },

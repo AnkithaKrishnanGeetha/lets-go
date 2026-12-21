@@ -1,3 +1,7 @@
+# Stop at the first failing command. Husky 9 already runs hooks with `sh -e`; this keeps the hook
+# safe if that ever changes, so a failing lint-staged can never be hidden by the steps after it.
+set -e
+
 npx lint-staged
 
 # Secret scan of the staged changes. Skipped when gitleaks is not installed (CI scans the full history).

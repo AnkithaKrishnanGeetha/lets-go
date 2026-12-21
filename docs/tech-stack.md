@@ -200,7 +200,7 @@ Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explan
 
 - **pre-commit** (Husky + lint-staged): lint + format changed files
 - **pre-push:** type check + tests
-- **GitHub Actions:** everything again on every push
+- **GitHub Actions:** everything again on every pull request and every push to `main`, plus the database tests, the build, the secret scan and the audit gate
 
 - ➕ Mistakes caught before they leave the laptop; CI as a safety net that can't be skipped
 - ➖ Small setup (hooks, lint-staged config, one workflow file)
