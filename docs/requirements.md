@@ -62,7 +62,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller, I want to understand quickly what the app does, so that I can decide to start a trip.
 
 **Acceptance criteria**
-- **Given** I open the app URL **when** the page loads **then** I see the umbrella line *"Your always-on travel companion"*, the headline **"Plans change. Your day doesn't have to."**, a one-line value statement, a 3-step "how it works" and one button: **"Start a trip"**.
+- **Given** I open the app URL **when** the page loads **then** I see the umbrella line *"Your always-on travel companion"*, the headline **"Plans change. Your day doesn't have to."**, a 3-step "how it works" and one button: **"Start a trip"** with the note **"No account needed. Your trip is deleted at the latest 3 months after it ends."** below it.
 - **Given** I read "how it works" **when** the page loads **then** the 3 steps are: **1. Add your trip** (paste your plan or fill in a short form), **2. Follow your day** (your plan and the hourly weather in one place), **3. Plans change?** (get your Plan B in under a minute).
 - **Given** I'm on the landing page **when** I tap "Start a trip" **then** I go to the Create trip screen (REQ-1.2).
 - **Given** I'm on any page **when** I look at the footer **then** I see a "Privacy" link (REQ-4.3).
@@ -641,6 +641,8 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 27 | Child safety first for mixed places: a place with an adult-only type (bar, night club, casino) next to its main type is treated as adult-only for groups with children, because the group-fit check only sees one category. A café, coffee shop or restaurant with a side "bar" is excepted, as many family cafés list one (real data: Café Extrablatt). (18 Dec 2026) |
 | 28 | Medical places (hospital, doctor, dermatologist, dentist, dental clinic, physiotherapist, medical lab) are filed as `clinic`, not as a leisure type Google also lists (real data: a dermatology practice listed as a spa), wherever the medical type appears in the Google types. Exceptions: adult-only types still win for children (#27); a place with a pharmacy type stays a pharmacy; a place whose main type is a café or restaurant keeps its category. `clinic` is offered for Sick only; Sick searches pharmacies, hospitals and cafés, ranked pharmacy and clinic first, then café, and offers nothing else (no bar, spa or other filler). Google Places has no urgent-care type, so "hospital" stands for emergency care in the MVP. Going back to the accommodation needs a new trip field and is a follow-up (plan F10). (18 Dec 2026) |
 | 29 | Share token is derived: HMAC-SHA256 of the owner token with a server-only secret (`SHARE_TOKEN_SECRET`), only its hash is stored. REQ-4.1 ("only a hash is stored") and REQ-4.2 ("a separate token") still hold, and the owner can see the share link again. A missing or invalid secret makes saving and opening trips fail. If the secret is changed to another valid value, share links already sent keep working, but the owner's Share tab cannot show the link until the owner creates a new one ("Create a new share link", task 14). (20 Dec 2026) |
+| 30 | The landing page has no separate value statement; the umbrella line and the headline carry the message. Dropped on request while building task 8. (21 Dec 2026) |
+| 31 | The landing page shows a short privacy note under "Start a trip" ("No account needed. Your trip is deleted at the latest 3 months after it ends."). It matches the maximum retention in REQ-4.4. (21 Dec 2026) |
 
 ---
 
@@ -661,3 +663,5 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.10 | 18 Dec 2026 | REQ-2.4: a place with an adult-only type next to its main type counts as adult-only for children (café or restaurant with a side bar excepted); decision log #27 |
 | 1.11 | 18 Dec 2026 | REQ-2.3: Sick prefers pharmacy and hospital (as `clinic`), then café; medical places are offered for Sick only and Sick offers only pharmacy, clinic and café; the hint says "open 24 hours" for all-day places; decision log #28 |
 | 1.12 | 20 Dec 2026 | Decision log #29: derived share token and its behaviour when the secret is missing or changed; REQ-4.2 constraint |
+| 1.13 | 21 Dec 2026 | REQ-1.1: the one-line value statement is removed from the landing page; decision log #30 |
+| 1.14 | 21 Dec 2026 | REQ-1.1: privacy note under the "Start a trip" button; decision log #31 |
