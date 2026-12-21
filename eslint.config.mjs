@@ -10,6 +10,8 @@ const SOURCE_FILES = "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 const SERVER_PATH_REGEXES = [
   String.raw`/^@\x2fserver(\x2f|$)/`,
   String.raw`/^(\.\x2f)?(\.\.\x2f)+(.*\x2f)?server(\x2f|$)/`,
+  // An alias that steps back up first, e.g. "@/lib/../server/a".
+  String.raw`/^@\x2f(.*\x2f)?\.\.\x2f(.*\x2f)?server(\x2f|$)/`,
 ];
 
 const eslintConfig = defineConfig([
@@ -39,6 +41,10 @@ const eslintConfig = defineConfig([
                 "../**/server/**",
                 "./../**/server",
                 "./../**/server/**",
+                "@/**/../server",
+                "@/**/../server/**",
+                "@/**/../**/server",
+                "@/**/../**/server/**",
               ],
               message:
                 "Only src/app/api/ (Route Handlers) and src/server/ may import from src/server/. Screens and shared code reach the backend through src/lib/apiClient.ts (CLAUDE.md 2.2, 2.3, 2.10).",

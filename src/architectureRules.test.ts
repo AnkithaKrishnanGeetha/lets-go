@@ -101,11 +101,29 @@ describe("only API routes and src/server import from src/server", () => {
     ).toContain("no-restricted-syntax");
   });
 
+  it("rejects an alias that steps back up before reaching server", async () => {
+    for (const target of [
+      "@/lib/../server/trips/createTrip",
+      "@/lib/a/../../server/trips/createTrip",
+    ]) {
+      expect(
+        await rulesHit("src/lib/x.ts", `import { a } from "${target}";\n`),
+      ).toContain("no-restricted-imports");
+      expect(
+        await rulesHit(
+          "src/lib/x.ts",
+          `export const load = () => import("${target}");\n`,
+        ),
+      ).toContain("no-restricted-syntax");
+    }
+  });
+
   it.each([
     "../serverTime",
     "../../a/serverX",
     "@/serverless/a",
     "@/lib/serverClock",
+    "@/lib/../serverless/a",
     "./server/local",
   ])("does not block import(%s), which is not src/server", async (target) => {
     const code = `export const load = () => import("${target}");\nexport const r = () => require("${target}");\n`;
