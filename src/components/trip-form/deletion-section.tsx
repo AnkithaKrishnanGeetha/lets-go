@@ -6,7 +6,7 @@ import type { SectionProps } from "./trip-form-parts";
 export function DeletionSection({ state, dispatch, disabled }: SectionProps) {
   return (
     <FormCard>
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <Checkbox
           id="autoDelete"
           checked={state.autoDeleteAfterTrip}
@@ -14,9 +14,12 @@ export function DeletionSection({ state, dispatch, disabled }: SectionProps) {
           onCheckedChange={(checked) =>
             dispatch({ type: "setAutoDelete", value: checked === true })
           }
-          className="mt-0.5 size-6 border-neutral-500 bg-white/70"
+          className="size-6 border-neutral-500 bg-white/70 after:-inset-y-2.5"
         />
-        <label htmlFor="autoDelete" className="text-sm leading-6">
+        <label
+          htmlFor="autoDelete"
+          className="min-h-11 flex-1 cursor-pointer py-2.5 text-sm leading-6"
+        >
           Delete my trip data automatically 30 days after my trip ends
         </label>
       </div>
