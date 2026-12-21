@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      // The trip page has the private token in its address: never send it on as a referrer.
+      {
+        source: "/trips/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
   turbopack: {

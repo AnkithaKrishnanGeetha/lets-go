@@ -415,8 +415,24 @@ wipe --> after
 
 ---
 
+## Screen paths
+
+The browser paths of the screens (the API paths are in `CLAUDE.md` §4). These replace the shorter `/new`, `/t/[token]` and `/s/[token]` paths of the earlier technical handoff.
+
+| Screen | Path | Who |
+|---|---|---|
+| Landing | `/` | Public |
+| Create trip | `/trips/new` | Public |
+| Trip (owner link); "Trip saved" dialog opens with `?saved=1` | `/trips/[token]` | Owner |
+| Trip (share link) | `/shared/[token]` (task 14) | Companion |
+
+The link the owner copies or emails never contains `?saved=1`.
+
+---
+
 ## Change log
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 15 Dec 2026 | First version: overview and flows A–E, matching the Miro board |
+| 1.1 | 21 Dec 2026 | Screen paths listed (`/trips/...`, `/shared/...`) |
