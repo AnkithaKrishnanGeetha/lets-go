@@ -112,9 +112,9 @@ export async function getTrip(
   });
   if (!response.ok) {
     const error = await errorFrom(response);
-    // Only the trip route's own "not_found" answer means "no such trip"; any other 404
-    // (wrong path, a platform page) stays a visible error.
-    if (error.code === "not_found") return null;
+    // Only the trip route's own 404 with code "not_found" means "no such trip"; anything else
+    // (a wrong path, a platform page, a 500 that happens to carry the code) stays a visible error.
+    if (response.status === 404 && error.code === "not_found") return null;
     throw error;
   }
   return readJson(response, getTripResponseSchema);

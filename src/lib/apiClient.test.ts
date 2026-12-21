@@ -143,6 +143,15 @@ describe("getTrip", () => {
     });
   });
 
+  it("treats a 500 that carries the not_found code as an error, not a missing trip", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "not_found", message: "gone" } }, 500),
+    );
+    await expect(getTrip(tokens.ownerToken)).rejects.toMatchObject({
+      status: 500,
+    });
+  });
+
   it("returns the trip with its deletion date", async () => {
     fetchMock.mockResolvedValue(
       json({ trip, deleteAfter: "2030-09-16", shareToken: tokens.shareToken }),
