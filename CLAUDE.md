@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.5 · 18 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.6 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -44,6 +44,8 @@ Never add a new library, service or provider without asking first and explaining
 11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
 
 12. **Names come from `src/shared/`.** The Zod schemas there define every field and type name (`Trip`, `Group`, `Activity`, `Situation`, `Option`, `checks.open` / `reachable` / `groupFit` / `timeWindow`, and so on). Import and reuse them; never invent synonyms or rename. If a task needs a new field or a rename, stop and propose it first.
+
+**Enforced by ESLint:** rules 2.2 and 2.10 (only `src/app/api/` and `src/server/` import from `src/server/`), 2.3 and 2.5 and 9.1 (the global `fetch` only in `src/lib/apiClient.ts`, `src/server/providers/` and tests) and 2.10 (every `src/server/` file starts with `import "server-only"`) are checked by `npm run lint` (`eslint.config.mjs`) and proven by `src/architectureRules.test.ts`. Known gaps: import paths held in variables, string concatenation, casts such as `(window as Window).fetch`.
 ---
 
 ## 3. Folder structure
@@ -272,6 +274,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.3: run commands, task loop, definition of done and commit format (§16–17); doc paths point to `docs/` |
 | 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
 | 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
+| 21 Dec 2026 | v2.6: rules 2.2, 2.3, 2.5, 2.10 and 9.1 are enforced by ESLint (`eslint.config.mjs`), tested in `src/architectureRules.test.ts` |
 
 ## Agent skills
 
