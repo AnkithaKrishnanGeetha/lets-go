@@ -23,7 +23,8 @@ export default defineConfig({
         "**/*.try.ts",
         "**/*.d.ts",
         // Temporary (follow-up F16): screens and browser hooks need a real browser (Playwright, after
-        // task 11). Delete the lines below once those tests exist, so they count again.
+        // task 11). Then decide how browser coverage is measured (merge it into this number or
+        // keep screens out of it); deleting these lines alone would show the screens as untested.
         "src/components/*.tsx",
         "src/components/trip-form/**/*.tsx",
         "src/app/**/page.tsx",

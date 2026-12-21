@@ -165,7 +165,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
 7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead.
-8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. Screens and browser hooks are excluded until Playwright tests exist (follow-up F16); remove those exclusions in `vitest.config.mts` then.
+8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. Screens and browser hooks are excluded until Playwright tests exist; then decide how their coverage is measured (follow-up F16). Playwright tests do not feed into the Vitest numbers by themselves.
 
 ---
 
@@ -277,7 +277,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
 | 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
 | 21 Dec 2026 | v2.6: rules 2.2, 2.3, 2.5, 2.10 and 9.1 are enforced by ESLint (`eslint.config.mjs`), tested in `src/architectureRules.test.ts` |
-| 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright); `npm run check` runs `test:coverage` |
+| 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright, then decide how browser coverage is measured); `npm run check` runs `test:coverage` |
 
 ## Agent skills
 
