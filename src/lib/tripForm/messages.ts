@@ -7,5 +7,6 @@ export const formMessages = {
   date: "Choose a date",
   activityDay: "Choose a day",
   activityPlace: "Choose a place from the list, or clear the box",
+  googleNote: "What you type here is sent to Google to find places.",
   saveFailed: "We couldn't save your trip. Please try again.",
 } as const;
