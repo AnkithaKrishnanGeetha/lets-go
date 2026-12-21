@@ -62,6 +62,22 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gitleaks" git . --redact --no-banner
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      # The npm script reads .env.local, which CI does not have, so call drizzle-kit directly.
+      - name: Apply database migrations
+        run: node --conditions=react-server node_modules/drizzle-kit/bin.cjs migrate
+      # Tests with coverage; fails under 80 % (CLAUDE.md §10.8).
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
+      # Catches problems tests do not, such as a server-only import in browser code or a route clash.
+      - run: npm run build
       # Known high or critical vulnerabilities in the packages that ship to users fail the build.
       - run: npm audit --omit=dev --audit-level=high
       # Informational: the full list, including development tools. Never fails the build.
