@@ -263,4 +263,4 @@ Things found in code and pull request reviews that were left for later on purpos
 | 18 Dec 2026 | v1.9: new section 9 "Follow-ups" for things found in reviews and left for later |
 | 20 Dec 2026 | v1.10: task 7 done-when, tasks 11, 12, 14 and C3 notes, O1 and F5 moved to task 11, new follow-ups F12 to F14 |
 | 20 Dec 2026 | v1.11: follow-up F12 closed: the trip end date is capped at 30 Sep 9999 in `tripSchema` (PR #10 review) |
-| 21 Dec 2026 | v1.11: follow-ups F16 (re-check all browser scenarios with Playwright after task 11) and F17 (place search returns one city for a bare name) |
+| 21 Dec 2026 | v1.12: follow-ups F16 (re-check all browser scenarios with Playwright after task 11) and F17 (place search returns one city for a bare name) |
