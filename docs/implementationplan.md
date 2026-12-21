@@ -74,7 +74,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | # | Task | Requirement | Done when | Hours | ∥ | Status |
 |---|---|---|---|---|---|---|
 | 7 | Local database + saving a trip | REQ-4.1, database rules §6 | Supabase CLI running in Docker; Drizzle schema (trips and activities, incl. optional `accommodation` and `deleteAfter`) and migrations incl. row-level security and check constraints; `POST /api/v1/trips` creates an owner token and a share token derived from it (only hashes stored); `GET /api/v1/trips/{ownerToken}` returns the trip, `deleteAfter` and the share token; security headers on all `/api/v1` responses; tested with curl | 8 | ∥ 8 | ✅ |
-| 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ⬜ |
+| 8 | Landing page | REQ-1.1 | Texts, 3 steps, "Start a trip", footer with Privacy link; works at 390 px and laptop width | 3 | ∥ 7 | ✅ |
 | 9 | Create trip form + owner link | REQ-1.4, 4.1 | Form with validation and destination search (with the note "what you type is sent to Google", REQ-1.4); "Trip saved" dialog with Copy link and Email it to me; no text box yet | 10 | | ⬜ |
 | 10 | Trip overview, daily view, tab bar | REQ-1.5, 3.1, 1.7, 3.2 | Day cards, daily view with weather and "Rain likely", tab bar (owner: 4 tabs), Today greyed out outside trip dates | 8 | | ⬜ |
 | 11 | Plan B screens + accept + events | REQ-2.1, 2.3, 2.6 (basic) | "Something changed?" → reasons → location → option cards with check badges → Choose this → confirm → activity replaced or added, marked "Plan B", toast; request and accept events logged. Location sentence says the location is sent to Google and the weather provider; travel times are shown as walking times with a note that public transport is not included yet (REQ-2.1, 2.3, decisions 23, 24). One automated end-to-end test (Playwright) of the main flow create trip → rain Plan B → Choose this, against fake providers, so it costs nothing (Playwright is a new package: ask first). Also: create the `plan_b_requests`, `options` and `events` tables (with row-level security, no policies); decide O1 (anonymous trip ID) first; add rate limiting (F5) | 10 | | ⬜ |
@@ -241,6 +241,7 @@ Things found in code and pull request reviews that were left for later on purpos
 | F11 | `isOfferedFor` (`planb/restrictedCategories.ts`: clinic for Sick only, Sick allow-list) must also be applied by the accept route and by the AI picker, or a clinic could reach other reasons | Task 6 review | Task 11 and the AI picker (week 4+) |
 | F13 | The database tests run only against a local database, so they do not run in GitHub Actions. Option: a Postgres container in the workflow | Task 7 | Task 12 |
 | F14 | Activities with the same day and time are ordered by name only (no sequence column) | Task 7 | Task 9 or later |
+| F15 | Every page sits under the site header and above the site footer (both in the root layout, task 8). The tab bar (REQ-1.7) must fit with both. Three images (`castle-hill`, `snap-cafe-table`, `snap-castle-hill` in `public/images/`) are not used yet; use them in later screens or delete them | Task 8 | Task 10 |
 
 ---
 
