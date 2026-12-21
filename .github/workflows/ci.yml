@@ -1,12 +1,42 @@
 name: CI
 
+# Runs on pull requests and on pushes to main (a push to a branch with an open pull request
+# would otherwise run everything twice).
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Plain Postgres for the database tests. The tests only run against a local database
+      # (src/server/db/localDatabase.ts), and 127.0.0.1 counts as local.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # Not a real secret: only the throwaway test database above uses it.
+      SHARE_TOKEN_SECRET: ci-only-dummy-secret-not-a-real-secret-0123456789
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -17,7 +47,19 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npm test
+      # The npm script reads .env.local, which CI does not have, so call drizzle-kit directly.
+      - name: Apply database migrations
+        run: node --conditions=react-server node_modules/drizzle-kit/bin.cjs migrate
+      # Tests with coverage; fails under 80 % (CLAUDE.md §10.8).
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
+      # Catches problems tests do not, such as a server-only import in browser code or a route clash.
+      - run: npm run build
       # Informational only: reports known vulnerable packages without failing the build.
       - run: npm audit
         continue-on-error: true
