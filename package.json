@@ -9,7 +9,7 @@
     "lint": "eslint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm test && npm run lint && npm run typecheck && npm run format:check",
+    "check": "npm run test:coverage && npm run lint && npm run typecheck && npm run format:check",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

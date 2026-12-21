@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.6 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.7 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -165,6 +165,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
 7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead.
+8. **Test coverage stays at or above 80 %** (statements, branches, functions and lines), checked by `npm run test:coverage` and in CI. Screens and browser hooks are excluded until Playwright tests exist (follow-up F16); remove those exclusions in `vitest.config.mts` then.
 
 ---
 
@@ -221,14 +222,15 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | ----------------------------------------- | --------------------------------------------------------- |
 | `npm run dev`                             | Start the dev server (http://localhost:3000)              |
 | `npm test`                                | Run all Vitest tests once (`npm run test:watch` to watch) |
-| `npm run check`                           | Test + lint + typecheck + format check in one go          |
+| `npm run test:coverage`                   | Tests + coverage report (`coverage/index.html`); fails under 80 % |
+| `npm run check`                           | Test with coverage + lint + typecheck + format check in one go |
 | `npm run lint`                            | ESLint                                                    |
 | `npm run typecheck`                       | TypeScript check (`tsc --noEmit`)                         |
 | `npm run format` / `npm run format:check` | Prettier: fix / check                                     |
 | `npm run build`                           | Production build                                          |
 | `npm run try:planb` / `try:planb:google`  | Manual Plan B check with fake data / real Google (needs `GOOGLE_MAPS_API_KEY` in `.env.local`; costs money) |
 
-Before saying a task is done, run `npm run check` (test, lint, typecheck, format check).
+Before saying a task is done, run `npm run check` (test with coverage, lint, typecheck, format check).
 
 ---
 
@@ -275,6 +277,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 16 Dec 2026 | v2.4: rule 2.12, names come from `src/shared/` schemas; no synonyms |
 | 18 Dec 2026 | v2.5: `logging/` shared folder and rule 7.8 (structured logs, `traced`); rule 5.9 (outside data is disclosed); `npm run check`; task loop with review steps and pull requests (§17) |
 | 21 Dec 2026 | v2.6: rules 2.2, 2.3, 2.5, 2.10 and 9.1 are enforced by ESLint (`eslint.config.mjs`), tested in `src/architectureRules.test.ts` |
+| 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright); `npm run check` runs `test:coverage` |
 
 ## Agent skills
 
