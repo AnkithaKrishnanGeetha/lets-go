@@ -1,0 +1,11 @@
+// Texts the form shows for cases the shared schemas do not word (REQ-1.4 only words some of them).
+// Everything the schemas already say (end before start, 14 days, 10 people, ...) is used as it is.
+export const formMessages = {
+  adults: "Enter the number of adults (1–10)",
+  tooManyPeople: "A group can have up to 10 people",
+  childAge: "Enter an age from 0 to 17",
+  date: "Choose a date",
+  activityDay: "Choose a day",
+  activityPlace: "Choose a place from the list, or clear the box",
+  saveFailed: "We couldn't save your trip. Please try again.",
+} as const;
