@@ -159,13 +159,14 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Constraints**
 - Destination input uses autocomplete from the places provider. A short note under the field says that the text you type is sent to Google to find places (REQ-4.3).
 - Group: 1–10 people in total, at least 1 adult; children's ages 0–17.
-- Dates: end date on or after start date; maximum 14 days.
+- Dates: end date on or after start date; maximum 14 days. The start date may be in the past, but not more than 14 days before today (the trip may already be running); a start date in the past shows the non-blocking warning "These dates are in the past".
 - Transport options: "Walking and public transport" (default) or "Car".
 - The same form and validation are reused for editing (REQ-1.6), without the text box in the MVP.
 
 **Edge cases**
 - End date before start date → error "End date must be after start date".
 - Trip longer than 14 days → error "Trips can be up to 14 days".
+- Start date more than 14 days before today → error "The start date can't be more than 14 days in the past".
 - Destination not selected from the list → "Please choose a destination from the list".
 
 **Risks & assumptions**
@@ -643,6 +644,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 29 | Share token is derived: HMAC-SHA256 of the owner token with a server-only secret (`SHARE_TOKEN_SECRET`), only its hash is stored. REQ-4.1 ("only a hash is stored") and REQ-4.2 ("a separate token") still hold, and the owner can see the share link again. A missing or invalid secret makes saving and opening trips fail. If the secret is changed to another valid value, share links already sent keep working, but the owner's Share tab cannot show the link until the owner creates a new one ("Create a new share link", task 14). (20 Dec 2026) |
 | 30 | The landing page has no separate value statement; the umbrella line and the headline carry the message. Dropped on request while building task 8. (21 Dec 2026) |
 | 31 | The landing page shows a short privacy note under "Start a trip" ("No account needed. Your trip is deleted at the latest 3 months after it ends."). It matches the maximum retention in REQ-4.4. (21 Dec 2026) |
+| 32 | A trip's start date may be in the past (travellers use Let's Go? while already travelling), but not more than 14 days before today. A past start date shows the warning "These dates are in the past" and does not block saving; more than 14 days back is an error at the start date (REQ-1.4). The rule is checked in the form only; the server does not check it yet. (21 Dec 2026) |
 
 ---
 
@@ -665,3 +667,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.12 | 20 Dec 2026 | Decision log #29: derived share token and its behaviour when the secret is missing or changed; REQ-4.2 constraint |
 | 1.13 | 21 Dec 2026 | REQ-1.1: the one-line value statement is removed from the landing page; decision log #30 |
 | 1.14 | 21 Dec 2026 | REQ-1.1: privacy note under the "Start a trip" button; decision log #31 |
+| 1.15 | 21 Dec 2026 | REQ-1.4: start date may be in the past, up to 14 days back, with a warning; decision log #32 |

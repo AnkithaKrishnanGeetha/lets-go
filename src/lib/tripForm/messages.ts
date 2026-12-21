@@ -5,6 +5,7 @@ export const formMessages = {
   tooManyPeople: "A group can have up to 10 people",
   childAge: "Enter an age from 0 to 17",
   date: "Choose a date",
+  startTooFarBack: "The start date can't be more than 14 days in the past",
   activityDay: "Choose a day",
   activityPlace: "Choose a place from the list, or clear the box",
   googleNote: "What you type here is sent to Google to find places.",

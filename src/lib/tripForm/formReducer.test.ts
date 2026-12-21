@@ -55,6 +55,14 @@ describe("children", () => {
   });
 });
 
+describe("children added with an age", () => {
+  it("appends the age at the end and keeps the others", () => {
+    let state = formReducer(emptyForm(), { type: "addChildWithAge", age: "5" });
+    state = formReducer(state, { type: "addChildWithAge", age: "0" });
+    expect(state.childAges).toEqual(["5", "0"]);
+  });
+});
+
 describe("activities", () => {
   it("adds activities with their own ids, even after one is removed", () => {
     let state = formReducer(emptyForm(), { type: "addActivity" });

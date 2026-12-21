@@ -10,6 +10,7 @@ export type TripFormAction =
   | { type: "typeDestination"; text: string }
   | { type: "pickDestination"; place: PickedPlace }
   | { type: "addChild" }
+  | { type: "addChildWithAge"; age: string }
   | { type: "setChildAge"; index: number; value: string }
   | { type: "removeChild"; index: number }
   | { type: "addActivity" }
@@ -63,6 +64,8 @@ export function formReducer(
       };
     case "addChild":
       return { ...state, childAges: [...state.childAges, ""] };
+    case "addChildWithAge":
+      return { ...state, childAges: [...state.childAges, action.age] };
     case "setChildAge":
       return {
         ...state,
