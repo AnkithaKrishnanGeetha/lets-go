@@ -6,7 +6,7 @@ import { deriveShareToken } from "@/server/tokens/deriveShareToken";
 import { hashToken } from "@/server/tokens/hashToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import type { GetTripResponse } from "@/shared/tripApi";
-import { rowToTrip } from "./rowToTrip";
+import { rowToTrip } from "@/server/db/rowToTrip";
 
 /**
  * Finds a trip by the owner token from the link. Returns null when there is no such

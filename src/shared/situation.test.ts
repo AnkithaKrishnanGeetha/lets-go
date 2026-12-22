@@ -31,6 +31,14 @@ describe("situationSchema", () => {
     expect(situationSchema.safeParse(many).success).toBe(true);
   });
 
+  it("defaults excludedPlaceIds to an empty list and takes place IDs", () => {
+    expect(situationSchema.parse(validSituation).excludedPlaceIds).toEqual([]);
+    expect(
+      situationSchema.parse({ ...validSituation, excludedPlaceIds: ["p1"] })
+        .excludedPlaceIds,
+    ).toEqual(["p1"]);
+  });
+
   it("accepts no affected activity and an empty day (ideas for now)", () => {
     const rest: Record<string, unknown> = { ...validSituation };
     delete rest.affectedActivity;

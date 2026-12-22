@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiClientError,
+  createPlanB,
   createTrip,
   getTrip,
   getWeather,
@@ -228,6 +229,61 @@ describe("getWeather", () => {
     fetchMock.mockResolvedValue(json({ status: "available" }));
     await expect(
       getWeather(tokens.ownerToken, "2030-06-14"),
+    ).rejects.toBeInstanceOf(ApiClientError);
+  });
+});
+
+describe("createPlanB", () => {
+  const request = {
+    disruption: { type: "rain" as const },
+    location: { lat: 49.4, lng: 8.69 },
+    now: { day: "2030-06-14", time: "09:00" },
+  };
+  const answer = {
+    requestId: "3f1c2a52-8d0e-4f6b-9a5e-0d6d7c0b1a11",
+    options: [],
+    refreshCount: 0,
+  };
+
+  it("posts the request as JSON to the trip's plan-b path and returns the checked response", async () => {
+    fetchMock.mockResolvedValue(json(answer));
+
+    expect(await createPlanB(tokens.ownerToken, request)).toEqual(answer);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`/api/v1/trips/${tokens.ownerToken}/plan-b`);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(init.body)).toEqual(request);
+  });
+
+  it("keeps the server's error code and message for outside_trip_dates and refresh_limit_reached", async () => {
+    for (const code of ["outside_trip_dates", "refresh_limit_reached"]) {
+      fetchMock.mockResolvedValue(
+        json({ error: { code, message: `Message for ${code}` } }, 400),
+      );
+      await expect(
+        createPlanB(tokens.ownerToken, request),
+      ).rejects.toMatchObject({
+        code,
+        status: 400,
+        message: `Message for ${code}`,
+      });
+    }
+  });
+
+  it("says the user is offline when the request cannot be sent", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(createPlanB(tokens.ownerToken, request)).rejects.toMatchObject(
+      {
+        status: 0,
+      },
+    );
+  });
+
+  it("gives a generic message when the answer does not fit the schema", async () => {
+    fetchMock.mockResolvedValue(json({ requestId: "nope" }));
+    await expect(
+      createPlanB(tokens.ownerToken, request),
     ).rejects.toBeInstanceOf(ApiClientError);
   });
 });

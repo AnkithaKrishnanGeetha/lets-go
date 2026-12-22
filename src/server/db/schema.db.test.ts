@@ -12,6 +12,14 @@ const url = process.env.DATABASE_URL ?? "";
 // Unique per run, so cleanup can only ever remove this run's own trips.
 const CHECK_TEST_NAME = `check-test-${randomUUID()}`;
 
+const PLAN_B_AND_TRIP_TABLES = [
+  "trips",
+  "activities",
+  "plan_b_requests",
+  "options",
+  "events",
+];
+
 type PostgresError = { code?: string; constraint_name?: string };
 
 describe.skipIf(!isLocalDatabase(url))(
@@ -73,6 +81,7 @@ describe.skipIf(!isLocalDatabase(url))(
         start_date: false,
         end_date: false,
         adults: false,
+        anonymous_trip_id: false,
         children_ages: false,
         transport: false,
         accommodation_name: true,
@@ -101,20 +110,69 @@ describe.skipIf(!isLocalDatabase(url))(
       });
     });
 
-    it("has row-level security switched on for both tables", async () => {
+    it("plan_b_requests, options and events have exactly the agreed columns", async () => {
+      expect(await columnsOf("plan_b_requests")).toEqual({
+        id: false,
+        trip_id: false,
+        refresh_of_request_id: true,
+        refresh_count: false,
+        disruption_type: false,
+        affected_activity: true,
+        created_at: false,
+      });
+      expect(await columnsOf("options")).toEqual({
+        id: false,
+        request_id: false,
+        place_id: false,
+        category: false,
+        option: false,
+        created_at: false,
+      });
+      // No trip or request foreign key, and no content column: events outlive the trip (O1).
+      expect(await columnsOf("events")).toEqual({
+        id: false,
+        type: false,
+        anonymous_trip_id: false,
+        request_id: false,
+        option_id: true,
+        created_at: false,
+      });
+    });
+
+    it("events has no foreign key, so a trip's deletion cannot remove them", async () => {
+      const rows = await sql`
+      select 1 from information_schema.table_constraints
+      where table_schema = 'public' and table_name = 'events'
+        and constraint_type = 'FOREIGN KEY'`;
+      expect(rows).toHaveLength(0);
+    });
+
+    it("refuses a refresh count above 3 or below 0", async () => {
+      const tripId = await insertTrip();
+      for (const count of [-1, 4]) {
+        await expect(
+          sql`insert into plan_b_requests (trip_id, refresh_count, disruption_type)
+              values (${tripId}, ${count}, 'rain')`,
+        ).rejects.toMatchObject({
+          constraint_name: "plan_b_requests_refresh_count_range",
+        });
+      }
+    });
+
+    it("has row-level security switched on for every table", async () => {
       const rows = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select c.relname, c.relrowsecurity from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relname in ('trips', 'activities')
+      where n.nspname = 'public' and c.relname in ${sql(PLAN_B_AND_TRIP_TABLES)}
         and c.relkind = 'r'`;
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(PLAN_B_AND_TRIP_TABLES.length);
       expect(rows.every((r) => r.relrowsecurity)).toBe(true);
     });
 
     it("has no row-level security policies (nothing is allowed through Supabase's public API)", async () => {
       const rows = await sql`
       select 1 from pg_policies
-      where schemaname = 'public' and tablename in ('trips', 'activities')`;
+      where schemaname = 'public' and tablename in ${sql(PLAN_B_AND_TRIP_TABLES)}`;
       expect(rows).toHaveLength(0);
     });
 

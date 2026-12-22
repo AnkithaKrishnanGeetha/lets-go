@@ -22,6 +22,20 @@
       "when": 1797780835832,
       "tag": "0002_add_check_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797979749560,
+      "tag": "0003_elite_jackal",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797979750011,
+      "tag": "0004_enable_row_level_security_plan_b",
+      "breakpoints": true
     }
   ]
 }

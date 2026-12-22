@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.17 · 22 December 2026 (see change log at the end)
+Version 1.18 · 22 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -246,7 +246,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - Greyed-out Today → a short hint explains why, e.g. "Your trip starts on 13 June" or "Your trip has ended".
 
 **Risks & assumptions**
-- Plan B outside the trip dates stays possible from any daily view (REQ-2.1).
+- Plan B works on trip days only. Outside the trip dates the "Something changed?" button on the daily view is disabled, with a short message (REQ-2.1, REQ-3.1).
 - "Today" is the device's local date, not the destination's. A traveller planning from another time zone can see Today enabled or greyed out one day early or late. Accepted for the MVP (decision 33; follow-up for a destination time zone).
 
 ---
@@ -271,7 +271,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - From the daily view a Plan B takes two taps (open the sheet, tap a reason); from a "Rain likely" activity, one tap.
 
 **Edge cases**
-- Plan B used outside the trip dates → allowed, with the note "You're not on this trip right now; suggestions are for your current location and time."
+- Plan B used outside the trip dates → not available. The "Something changed?" button is disabled with a short message such as "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." The server refuses a Plan B request for a day that is not a trip day (error `outside_trip_dates`).
 - Plan B tapped twice quickly → only one request is sent.
 
 **Risks & assumptions**
@@ -421,7 +421,6 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
-- Plan B used outside the trip dates → the option is added to the nearest trip day (the first day if before the trip, the last day if after).
 
 **Risks & assumptions**
 - Later activities are not moved automatically in the MVP.
@@ -438,6 +437,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Acceptance criteria**
 - **Given** I open a day **when** the view loads **then** I see the date, activities in time order ("Anytime" activities last), the weather (REQ-3.2) and, on the owner link, the **"Something changed?"** button (REQ-2.1).
 - **Given** the day has no activities **when** the view loads **then** I see "No plans yet. Need ideas?" with the "Something changed?" button.
+- **Given** today (device date) is not one of the trip days **when** the view loads **then** the "Something changed?" button is disabled and a short message says that Plan B works on the trip days and that the dates can be changed by editing the trip (REQ-2.1).
 - **Given** today is within the trip dates **when** I tap the **Today** tab **then** today's daily view opens (REQ-1.7).
 - **Given** the day shown is today **when** the view loads **then** a "Now [HH:MM]" marker (device time, updated every minute) sits between the activities before and after the current time; on other days there is no marker.
 - **Given** an activity has the type `indoor` or `outdoor` **when** it's shown **then** I see an "Indoor" or "Outdoor" label; for `unknown` there is no label.
@@ -653,6 +653,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 34 | The daily view shows a "Now" marker from the device clock (same limitation as "Today", decision #33 and follow-up F20). Opening hours, walking time to the next activity and place photos need a Places or Routes call per activity and a new outside data flow (CLAUDE.md §5.9), so they are planned for a later release (plan follow-up F21); "Undo last change" comes with REQ-2.6 (F22). (22 Dec 2026) The "Free slot" display (REQ-3.1) needs activities moved by Plan B (REQ-2.6), so it is also a later release. |
 | 35 | The trip overview shows only the number of activities per day ("3 activities planned"), so the cards stay short; the activities are on the daily view (REQ-3.1). Replaces "up to 3 activities, plus +N more" (REQ-1.5). (22 Dec 2026) |
 | 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
+| 37 | Plan B works on trip days only. Outside the trip dates the "Something changed?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
 
 ---
 
@@ -678,3 +679,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.15 | 21 Dec 2026 | REQ-1.4: start date may be in the past, up to 14 days back, with a warning; decision log #32 |
 | 1.16 | 22 Dec 2026 | REQ-1.7: risk line "Today" is the device's local date; decision log #33 |
 | 1.17 | 22 Dec 2026 | REQ-1.5: day cards show the number of planned activities; REQ-3.1: "Now" marker, Indoor/Outdoor label, later-release constraint; decision log #34 and #35; REQ-3.1: the "Free slot" criterion is a later release; the neighbour links carry the date, not the words "Previous" and "Next" (decision log #36) |
+| 1.18 | 22 Dec 2026 | Task 11: Plan B works on trip days only (REQ-2.1, 2.6, 1.7, 3.1); decision log #37 |

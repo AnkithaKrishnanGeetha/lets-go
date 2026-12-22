@@ -32,8 +32,15 @@ export async function getPlanB(
       ))().catch(() => null),
   ]);
   // The same place must not appear twice, even if a provider lists it twice.
+  // Places the traveller has already seen in this session are dropped before the checks and
+  // the picker, so "Show other options" can still fill 2-3 new options (REQ-2.5).
+  const excluded = new Set(situation.excludedPlaceIds);
   const candidates = [
-    ...new Map(foundCandidates.map((c) => [c.placeId, c])).values(),
+    ...new Map(
+      foundCandidates
+        .filter((c) => !excluded.has(c.placeId))
+        .map((c) => [c.placeId, c]),
+    ).values(),
   ];
   if (candidates.length === 0) return [];
 

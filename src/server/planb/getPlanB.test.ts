@@ -306,4 +306,35 @@ describe("getPlanB", () => {
     );
     expect(options.map((o) => o.category)).toEqual(["pharmacy"]);
   });
+  it("drops places in excludedPlaceIds before picking, so a refresh still fills the list with new places (REQ-2.5)", async () => {
+    const places = [
+      candidate({ placeId: "a", category: "museum" }),
+      candidate({ placeId: "b", category: "museum" }),
+      candidate({ placeId: "c", category: "museum" }),
+      candidate({ placeId: "d", category: "cafe" }),
+      candidate({ placeId: "e", category: "cinema" }),
+    ];
+    const travel = { a: 5, b: 6, c: 7, d: 8, e: 9 };
+    const providers = providersFor(places, travel);
+    const first = await getPlanB(makeSituation(), providers);
+    const shown = first.map((o) => o.placeId);
+    expect(shown).toHaveLength(3);
+
+    const second = await getPlanB(
+      makeSituation({ excludedPlaceIds: shown }),
+      providers,
+    );
+    expect(second.length).toBeGreaterThanOrEqual(2);
+    for (const option of second) {
+      expect(shown).not.toContain(option.placeId);
+    }
+  });
+
+  it("returns nothing when every candidate is excluded", async () => {
+    const options = await getPlanB(
+      makeSituation({ excludedPlaceIds: ["only"] }),
+      providersFor([candidate({ placeId: "only" })], { only: 5 }),
+    );
+    expect(options).toEqual([]);
+  });
 });

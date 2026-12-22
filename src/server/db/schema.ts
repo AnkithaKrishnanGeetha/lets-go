@@ -7,13 +7,20 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { activityTypeSchema, transportSchema } from "../../shared/common";
+import {
+  activityTypeSchema,
+  disruptionTypeSchema,
+  transportSchema,
+} from "../../shared/common";
+import type { Activity } from "../../shared/activity";
+import type { Option } from "../../shared/option";
 
 // Allowed values come from the shared Zod schemas, so names are defined in one place.
 export const transportEnum = pgEnum("transport", transportSchema.enum);
@@ -21,6 +28,17 @@ export const activityTypeEnum = pgEnum(
   "activity_type",
   activityTypeSchema.enum,
 );
+
+export const disruptionTypeEnum = pgEnum(
+  "disruption_type",
+  disruptionTypeSchema.enum,
+);
+// Event types (C-G10). `plan_b_accepted` is written by the accept route (task 11c).
+export const eventTypeEnum = pgEnum("event_type", [
+  "plan_b_requested",
+  "plan_b_refreshed",
+  "plan_b_accepted",
+]);
 
 export const trips = pgTable(
   "trips",
@@ -48,6 +66,13 @@ export const trips = pgTable(
     accommodationPlaceId: text("accommodation_place_id"),
     accommodationLat: doublePrecision("accommodation_lat"),
     accommodationLng: doublePrecision("accommodation_lng"),
+
+    // A random ID for the anonymous events (O1): not a token, not derived from one, and it
+    // identifies nothing but "this trip" in the event counts.
+    anonymousTripId: uuid("anonymous_trip_id")
+      .notNull()
+      .defaultRandom()
+      .unique(),
 
     autoDeleteAfterTrip: boolean("auto_delete_after_trip")
       .notNull()
@@ -110,5 +135,75 @@ export const activities = pgTable(
         and (${table.placeName} is null) = (${table.placeLat} is null)
         and (${table.placeName} is null) = (${table.placeLng} is null)`,
     ),
+  ],
+);
+
+// One row per "Plan B" tap (and per "Show other options"). Deleted with the trip.
+export const planBRequests = pgTable(
+  "plan_b_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // The request this one refreshed ("Show other options"); null for a first request.
+    refreshOfRequestId: uuid("refresh_of_request_id"),
+    // 0 for a first request, 1-3 for refreshes (REQ-2.5).
+    refreshCount: integer("refresh_count").notNull().default(0),
+    disruptionType: disruptionTypeEnum("disruption_type").notNull(),
+    // The activity this Plan B replaces, if any: the accept route (task 11c) needs it. Nothing else of
+    // the situation is kept: not the caller's location and not the free text (data minimisation).
+    affectedActivity: jsonb("affected_activity").$type<Activity>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("plan_b_requests_trip_id_idx").on(table.tripId),
+    check(
+      "plan_b_requests_refresh_count_range",
+      sql`${table.refreshCount} between 0 and 3`,
+    ),
+  ],
+);
+
+// The options shown for a request. The accept route reads the chosen one from here, never from the caller.
+export const options = pgTable(
+  "options",
+  {
+    // The Option ID the engine made (a UUID), so the API and the database agree on it.
+    id: uuid("id").primaryKey(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => planBRequests.id, { onDelete: "cascade" }),
+    // Normal columns for what we filter on; the rest of the Option is stored as a record.
+    placeId: text("place_id").notNull(),
+    category: text("category").notNull(),
+    option: jsonb("option").$type<Option>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("options_request_id_idx").on(table.requestId)],
+);
+
+// Anonymous events for the success metric (C-G10). No trip content, and NO foreign key to the
+// trip or the request: the events must outlive the trip's deletion (decision O1).
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    type: eventTypeEnum("type").notNull(),
+    anonymousTripId: uuid("anonymous_trip_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    // Set for plan_b_accepted only.
+    optionId: uuid("option_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("events_anonymous_trip_id_idx").on(table.anonymousTripId),
+    index("events_type_idx").on(table.type),
   ],
 );

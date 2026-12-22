@@ -7,7 +7,14 @@ import { z } from "zod";
  */
 export const apiErrorSchema = z.strictObject({
   error: z.strictObject({
-    code: z.enum(["invalid_request", "not_found", "server_error"]),
+    code: z.enum([
+      "invalid_request",
+      "not_found",
+      "server_error",
+      // Plan B (REQ-2.1, 2.5): not a trip day today; no more refreshes.
+      "outside_trip_dates",
+      "refresh_limit_reached",
+    ]),
     message: z.string().min(1),
     issues: z
       .array(z.strictObject({ path: z.string(), message: z.string().min(1) }))

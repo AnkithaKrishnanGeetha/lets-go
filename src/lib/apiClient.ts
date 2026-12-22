@@ -4,6 +4,11 @@ import {
   searchPlacesResponseSchema,
   type SearchPlacesResponse,
 } from "@/shared/placesApi";
+import {
+  planBResponseSchema,
+  type PlanBRequest,
+  type PlanBResponse,
+} from "@/shared/planBApi";
 import type { Trip } from "@/shared/trip";
 import {
   createTripResponseSchema,
@@ -143,4 +148,26 @@ export async function getWeather(
     throw error;
   }
   return readJson(response, getWeatherResponseSchema);
+}
+
+/**
+ * One Plan B request: the checked options for the situation (REQ-2.1 to 2.5). The server refuses
+ * a day that is not a trip day (code "outside_trip_dates") and a 4th refresh ("refresh_limit_reached");
+ * both arrive as an ApiClientError with that `code` and a message that is safe to show.
+ */
+export async function createPlanB(
+  ownerToken: string,
+  request: PlanBRequest,
+  signal?: AbortSignal,
+): Promise<PlanBResponse> {
+  const response = await send(
+    `/trips/${encodeURIComponent(ownerToken)}/plan-b`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    },
+  );
+  return readJson(response, planBResponseSchema);
 }

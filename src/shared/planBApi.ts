@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { activitySchema } from "./activity";
+import { isoDateSchema, latLngSchema, localTimeSchema } from "./common";
+import { optionSchema } from "./option";
+import { disruptionSchema } from "./situation";
+
+/** "Show other options" can be used 3 times; the 4th is refused (REQ-2.5). */
+export const MAX_REFRESHES = 3;
+
+/**
+ * POST /api/v1/trips/{ownerToken}/plan-b (REQ-2.1, 2.2, 2.5).
+ * The group and the transport come from the saved trip, never from the caller.
+ */
+export const planBRequestSchema = z.strictObject({
+  disruption: disruptionSchema,
+  /** The device location, or the place the traveller picked, or the trip destination. */
+  location: latLngSchema,
+  /** The device's date and time (follow-up F20: not the destination's time zone). */
+  now: z.strictObject({ day: isoDateSchema, time: localTimeSchema }),
+  /**
+   * The activity to replace, as the daily view shows it (day, time, name). It must be an activity
+   * of the trip on today's date. Absent: the server takes the next upcoming activity today, if any.
+   */
+  affectedActivity: activitySchema
+    .pick({ day: true, time: true, name: true })
+    .optional(),
+  /** Set when this is "Show other options": the request whose options were shown last. */
+  refreshOfRequestId: z.uuid().optional(),
+});
+export type PlanBRequest = z.infer<typeof planBRequestSchema>;
+
+/** The day (and time) of a trip activity at the same place as an option (REQ-2.3 "Already planned"). */
+export const alreadyPlannedSchema = z.strictObject({
+  day: isoDateSchema,
+  time: localTimeSchema.optional(),
+});
+export type AlreadyPlanned = z.infer<typeof alreadyPlannedSchema>;
+
+export const planBOptionSchema = optionSchema.extend({
+  alreadyPlanned: alreadyPlannedSchema.optional(),
+});
+export type PlanBOption = z.infer<typeof planBOptionSchema>;
+
+/** The new request's ID (used to accept an option or to refresh) and 0-3 checked options. */
+export const planBResponseSchema = z.strictObject({
+  requestId: z.uuid(),
+  options: z.array(planBOptionSchema).max(3),
+  /** How many times "Show other options" was used in this session (0-3). */
+  refreshCount: z.number().int().min(0).max(MAX_REFRESHES),
+});
+export type PlanBResponse = z.infer<typeof planBResponseSchema>;
