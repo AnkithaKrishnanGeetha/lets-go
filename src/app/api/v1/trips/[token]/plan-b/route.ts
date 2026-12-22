@@ -1,4 +1,5 @@
 import { newRequestId, withRequestId } from "@/server/logging/requestContext";
+import { isPlanBEnabled } from "@/server/planb/planBEnabled";
 import { requestPlanB } from "@/server/planb/requestPlanB";
 import { planBRequestSchema, planBResponseSchema } from "@/shared/planBApi";
 import {
@@ -15,7 +16,7 @@ const MAX_BODY_BYTES = 10 * 1024;
  * POST /api/v1/trips/{ownerToken}/plan-b: a situation in, 0-3 checked options out (REQ-2.1 to 2.5).
  * The WHOLE run, engine included, is inside `withRequestId`, so every log line of the request
  * carries the same request ID (follow-up F8).
- * Unknown token: 404. A day that is not a trip day: 400 `outside_trip_dates`.
+ * Off unless PLAN_B_ENABLED is "true": then 404. Unknown token: 404. A day that is not a trip day: 400 `outside_trip_dates`.
  */
 export async function POST(
   request: Request,
@@ -23,6 +24,11 @@ export async function POST(
 ): Promise<Response> {
   return withRequestId(newRequestId(), async () => {
     try {
+      // Switched off by default (CLAUDE.md §15.1): no body is read and no provider is called.
+      if (!isPlanBEnabled()) {
+        return errorResponse(404, "not_found", "Plan B is not available yet.");
+      }
+
       const body = await readJsonBody(request, MAX_BODY_BYTES);
       if (!body.ok) return body.response;
 

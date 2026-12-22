@@ -125,6 +125,7 @@ describe.skipIf(!isLocalDatabase(url))(
         request_id: false,
         place_id: false,
         category: false,
+        position: false,
         option: false,
         created_at: false,
       });
@@ -134,6 +135,7 @@ describe.skipIf(!isLocalDatabase(url))(
         type: false,
         anonymous_trip_id: false,
         request_id: false,
+        option_ids: false,
         option_id: true,
         created_at: false,
       });

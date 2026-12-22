@@ -36,6 +36,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     beforeAll(async () => {
       vi.stubEnv("SHARE_TOKEN_SECRET", "test-secret-" + "x".repeat(32));
       vi.stubEnv("LOG_LEVEL", "debug");
+      vi.stubEnv("PLAN_B_ENABLED", "true");
       ownerToken = (
         await createTrip({
           ...sampleTrip,
@@ -85,6 +86,14 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(response.status).toBe(200);
       const body = planBResponseSchema.parse(await response.json());
       expect(body.options.length).toBeGreaterThanOrEqual(2);
+
+      // The engine's entry point logs its own entry, exit and duration (CLAUDE.md §7.8).
+      const engine = lines.filter((l) => l.file === "planb/getPlanB.ts");
+      expect(engine.map((l) => l.phase)).toEqual(["enter", "exit"]);
+      expect(engine[1]).toMatchObject({
+        ok: true,
+        durationMs: expect.any(Number),
+      });
 
       const picker = lines.filter((l) => l.file === "planb/pickOptions.ts");
       expect(picker.length).toBeGreaterThanOrEqual(2); // enter and exit

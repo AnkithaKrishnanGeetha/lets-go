@@ -187,6 +187,8 @@ export const options = pgTable(
     // Normal columns for what we filter on; the rest of the Option is stored as a record.
     placeId: text("place_id").notNull(),
     category: text("category").notNull(),
+    // The order the cards were shown in (0 = first), so a saved answer can be replayed unchanged.
+    position: integer("position").notNull().default(0),
     option: jsonb("option").$type<Option>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -204,7 +206,9 @@ export const events = pgTable(
     type: eventTypeEnum("type").notNull(),
     anonymousTripId: uuid("anonymous_trip_id").notNull(),
     requestId: uuid("request_id").notNull(),
-    // Set for plan_b_accepted only.
+    // The options shown, for request and refresh events (C-G10). Only IDs: no names, no places.
+    optionIds: uuid("option_ids").array().notNull().default([]),
+    // The option chosen, for plan_b_accepted only.
     optionId: uuid("option_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

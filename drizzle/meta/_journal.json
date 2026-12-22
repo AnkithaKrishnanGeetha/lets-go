@@ -43,6 +43,13 @@
       "when": 1797980205886,
       "tag": "0005_brown_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797982431844,
+      "tag": "0006_lyrical_red_ghost",
+      "breakpoints": true
     }
   ]
 }

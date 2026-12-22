@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { requestPlanB } = vi.hoisted(() => ({ requestPlanB: vi.fn() }));
 vi.mock("@/server/planb/requestPlanB", () => ({ requestPlanB }));
@@ -35,10 +35,33 @@ async function errorOf(response: Response) {
 }
 
 describe("POST /api/v1/trips/{token}/plan-b", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
+    vi.stubEnv("PLAN_B_ENABLED", "true");
     log.mockReset();
     requestPlanB.mockReset();
     requestPlanB.mockResolvedValue({ kind: "ok", response: okResponse });
+  });
+
+  it.each([undefined, "", "false", "1", "TRUE", "yes", " true"])(
+    'is off unless PLAN_B_ENABLED is exactly "true" (value: %s): 404, nothing read, no service call',
+    async (value) => {
+      if (value === undefined) vi.stubEnv("PLAN_B_ENABLED", undefined);
+      else vi.stubEnv("PLAN_B_ENABLED", value);
+      const response = await post(body);
+      expect(response.status).toBe(404);
+      expect((await errorOf(response)).code).toBe("not_found");
+      expect(requestPlanB).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is off even for a bad body: the flag is checked before anything is read", async () => {
+    vi.stubEnv("PLAN_B_ENABLED", "false");
+    expect((await post("{nope")).status).toBe(404);
+    expect((await post(body, { "Content-Type": "text/plain" })).status).toBe(
+      404,
+    );
   });
 
   it("returns 200 with the response and passes the token and the checked body to the service", async () => {

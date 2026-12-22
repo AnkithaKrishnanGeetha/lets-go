@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Activity } from "../../shared/activity";
 import type { DisruptionType } from "../../shared/common";
 import type { Option } from "../../shared/option";
@@ -40,8 +40,9 @@ export async function insertPlanBRequest(
       .returning({ id: planBRequests.id });
     if (request.options.length > 0) {
       await tx.insert(options).values(
-        request.options.map((option) => ({
+        request.options.map((option, position) => ({
           id: option.id,
+          position,
           requestId: saved.id,
           placeId: option.placeId,
           category: option.category,
@@ -56,6 +57,7 @@ export async function insertPlanBRequest(
           : "plan_b_refreshed",
       anonymousTripId: request.anonymousTripId,
       requestId: saved.id,
+      optionIds: request.options.map((option) => option.id),
     });
     return saved.id;
   });
@@ -66,21 +68,73 @@ export type RefreshSource = {
   refreshCount: number;
   /** The place IDs of every option shown in this Plan B session so far. */
   shownPlaceIds: string[];
-  /** True when this request was already refreshed: only the newest request of a session can be. */
-  alreadyRefreshed: boolean;
+  /** The refresh that already exists for this request, if any: only the newest request of a session can be refreshed. */
+  refreshedBy: StoredRefresh | null;
 };
 
-/** True when a database error is the unique-index refusal of a second refresh of one request. */
-export function isDuplicateRefresh(error: unknown): boolean {
-  // Drizzle wraps the driver's error; the Postgres error is in `cause`.
+/** A saved request that refreshed another one. */
+export type StoredRefresh = {
+  id: string;
+  refreshCount: number;
+  disruptionType: DisruptionType;
+};
+
+/** The refresh of a request, or null when it was not refreshed (or the request is not this trip's). */
+export async function findRefreshChild(
+  tripId: string,
+  parentRequestId: string,
+): Promise<StoredRefresh | null> {
+  const [child] = await getDb()
+    .select({
+      id: planBRequests.id,
+      refreshCount: planBRequests.refreshCount,
+      disruptionType: planBRequests.disruptionType,
+    })
+    .from(planBRequests)
+    .where(
+      and(
+        eq(planBRequests.refreshOfRequestId, parentRequestId),
+        eq(planBRequests.tripId, tripId),
+      ),
+    )
+    .limit(1);
+  return child ?? null;
+}
+
+/** The options saved for a request, in the order they were shown. */
+export async function findStoredOptions(requestId: string): Promise<Option[]> {
+  const rows = await getDb()
+    .select({ option: options.option })
+    .from(options)
+    .where(eq(options.requestId, requestId))
+    .orderBy(asc(options.position));
+  return rows.map((row) => row.option);
+}
+
+/** The Postgres error inside a Drizzle error (Drizzle wraps the driver's error in `cause`). */
+function postgresErrorOf(error: unknown): {
+  code?: string;
+  constraint_name?: string;
+} {
   const inner =
     typeof error === "object" && error !== null && "cause" in error
       ? (error as { cause: unknown }).cause
       : error;
-  const { code, constraint_name } = (inner ?? {}) as {
-    code?: string;
-    constraint_name?: string;
-  };
+  return (inner ?? {}) as { code?: string; constraint_name?: string };
+}
+
+/** True when saving failed because the trip was deleted while the request was running. */
+export function isTripGone(error: unknown): boolean {
+  const { code, constraint_name } = postgresErrorOf(error);
+  return (
+    code === "23503" &&
+    constraint_name === "plan_b_requests_trip_id_trips_id_fk"
+  );
+}
+
+/** True when a database error is the unique-index refusal of a second refresh of one request. */
+export function isDuplicateRefresh(error: unknown): boolean {
+  const { code, constraint_name } = postgresErrorOf(error);
   return (
     code === "23505" &&
     constraint_name === "plan_b_requests_refresh_of_request_id_unique"
@@ -128,14 +182,9 @@ export async function findRefreshSource(
         chain.map((row) => row.id),
       ),
     );
-  const [newer] = await getDb()
-    .select({ id: planBRequests.id })
-    .from(planBRequests)
-    .where(eq(planBRequests.refreshOfRequestId, requestId))
-    .limit(1);
   return {
     refreshCount: chain[0].refreshCount,
     shownPlaceIds: [...new Set(shown.map((row) => row.placeId))],
-    alreadyRefreshed: newer !== undefined,
+    refreshedBy: await findRefreshChild(tripId, requestId),
   };
 }

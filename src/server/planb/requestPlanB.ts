@@ -1,9 +1,13 @@
 import "server-only";
 import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import {
+  findRefreshChild,
   findRefreshSource,
+  findStoredOptions,
   insertPlanBRequest,
   isDuplicateRefresh,
+  isTripGone,
+  type StoredRefresh,
 } from "@/server/db/planBQueries";
 import { rowToTrip } from "@/server/db/rowToTrip";
 import { log } from "@/server/logging/log";
@@ -12,6 +16,8 @@ import { traced } from "@/server/logging/traced";
 import { hashToken } from "@/server/tokens/hashToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import { dayNumber } from "@/shared/common";
+import type { Option } from "@/shared/option";
+import type { Trip } from "@/shared/trip";
 import {
   MAX_REFRESHES,
   type PlanBRequest,
@@ -32,6 +38,9 @@ export type RequestPlanBResult =
   | { kind: "refresh_limit_reached" }
   | { kind: "invalid"; path: string; message: string };
 
+// A refresh of options that were already refreshed with a DIFFERENT reason is refused. With the
+// same reason it is a retry (the answer was lost, or two taps arrived together) and gets the saved
+// answer again, see `replaySavedRefresh`.
 const alreadyRefreshed: RequestPlanBResult = {
   kind: "invalid",
   path: "refreshOfRequestId",
@@ -78,9 +87,12 @@ export const requestPlanB = traced(
           message: "We couldn't find the earlier options. Please start again.",
         };
       }
-      // Only the newest options of a session can be refreshed. Reusing an older request ID would
-      // skip the limit and show places again (REQ-2.5).
-      if (source.alreadyRefreshed) return alreadyRefreshed;
+      // Only the newest options of a session can be refreshed: reusing an older request ID must not
+      // skip the limit or show places again (REQ-2.5). The same reason again is a retry: it gets
+      // the refresh that was already saved, without spending another refresh.
+      if (source.refreshedBy) {
+        return replaySavedRefresh(source.refreshedBy, trip, request);
+      }
       if (source.refreshCount >= MAX_REFRESHES) {
         return { kind: "refresh_limit_reached" };
       }
@@ -122,7 +134,17 @@ export const requestPlanB = traced(
       });
     } catch (error) {
       // Two refreshes of the same options at the same moment: the database let only one through.
-      if (isDuplicateRefresh(error)) return alreadyRefreshed;
+      if (isDuplicateRefresh(error)) {
+        const winner = await findRefreshChild(
+          stored.trip.id,
+          request.refreshOfRequestId as string,
+        );
+        return winner
+          ? replaySavedRefresh(winner, trip, request)
+          : alreadyRefreshed;
+      }
+      // The trip was deleted while the providers were running (REQ-2.6: "This trip no longer exists").
+      if (isTripGone(error)) return { kind: "not_found" };
       throw error;
     }
 
@@ -134,18 +156,49 @@ export const requestPlanB = traced(
 
     return {
       kind: "ok",
-      response: {
-        requestId,
-        refreshCount,
-        options: found.map((option) => {
-          const alreadyPlanned = findAlreadyPlanned(
-            trip.activities,
-            option.placeId,
-            request.now.day,
-          );
-          return { ...option, ...(alreadyPlanned && { alreadyPlanned }) };
-        }),
-      },
+      response: toResponse(requestId, refreshCount, found, trip, request),
     };
   },
 );
+
+/** The cards for the screen: the options plus the "Already planned" note for each. */
+function toResponse(
+  requestId: string,
+  refreshCount: number,
+  found: Option[],
+  trip: Trip,
+  request: PlanBRequest,
+): PlanBResponse {
+  return {
+    requestId,
+    refreshCount,
+    options: found.map((option) => {
+      const alreadyPlanned = findAlreadyPlanned(
+        trip.activities,
+        option.placeId,
+        request.now,
+      );
+      return { ...option, ...(alreadyPlanned && { alreadyPlanned }) };
+    }),
+  };
+}
+
+/**
+ * The refresh of these options was already saved. A retry with the SAME reason type (the answer
+ * was lost on the way, or a second tap arrived together with the first) gets that saved answer:
+ * no engine run, no new refresh used, nothing new stored. The reason TYPE is the only thing
+ * compared, because the location and the free text are deliberately not stored. A different
+ * reason is refused: only the newest options can be refreshed.
+ */
+async function replaySavedRefresh(
+  saved: StoredRefresh,
+  trip: Trip,
+  request: PlanBRequest,
+): Promise<RequestPlanBResult> {
+  if (saved.disruptionType !== request.disruption.type) return alreadyRefreshed;
+  const found = await findStoredOptions(saved.id);
+  return {
+    kind: "ok",
+    response: toResponse(saved.id, saved.refreshCount, found, trip, request),
+  };
+}

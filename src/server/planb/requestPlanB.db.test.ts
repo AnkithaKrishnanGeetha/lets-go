@@ -164,10 +164,14 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           "createdAt",
           "id",
           "optionId",
+          "optionIds",
           "requestId",
           "type",
         ].sort(),
       );
+      // C-G10: the option IDs that were shown, in the order of the cards (they cannot be read from
+      // the options table once the trip is deleted).
+      expect(rows[0].optionIds).toEqual(response.options.map((o) => o.id));
     });
 
     it("shows 'Already planned' for an option at the same place as a trip activity, and keeps the option", async () => {
@@ -205,7 +209,19 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     });
 
     it("refuses a day that is not a trip day, before any request is saved", async () => {
-      const before = await getDb().select().from(planBRequests);
+      // Only this trip's rows are counted: other database tests run in parallel.
+      const [mine] = await getDb()
+        .select({ id: trips.id })
+        .from(trips)
+        .where(eq(trips.ownerTokenHash, hashToken(ownerToken)));
+      const countMine = async () =>
+        (
+          await getDb()
+            .select()
+            .from(planBRequests)
+            .where(eq(planBRequests.tripId, mine.id))
+        ).length;
+      const before = await countMine();
       for (const day of ["2030-06-13", "2030-06-17"]) {
         const result = await requestPlanB(
           ownerToken,
@@ -214,9 +230,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         );
         expect(result).toEqual({ kind: "outside_trip_dates" });
       }
-      expect(await getDb().select().from(planBRequests)).toHaveLength(
-        before.length,
-      );
+      expect(await countMine()).toBe(before);
     });
 
     it("answers not_found for an unknown or malformed token", async () => {
@@ -263,28 +277,52 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       ).toEqual({ kind: "refresh_limit_reached" });
     });
 
-    it("refuses to refresh options that were already refreshed, so an old request ID cannot skip the limit or repeat places (REQ-2.5)", async () => {
+    it("an old request ID cannot skip the limit or repeat places: the same reason gets the SAVED refresh back (REQ-2.5)", async () => {
       const first = await ok();
       const second = await ok({ refreshOfRequestId: first.requestId });
       expect(second.refreshCount).toBe(1);
 
-      // Reusing the ORIGINAL request ID: refused, however often it is tried.
+      const tripRequests = async () =>
+        (
+          await getDb()
+            .select({ id: planBRequests.id })
+            .from(planBRequests)
+            .where(eq(planBRequests.refreshOfRequestId, first.requestId))
+        ).length;
+      const refreshEvents = async () =>
+        (
+          await getDb()
+            .select()
+            .from(events)
+            .where(eq(events.type, "plan_b_refreshed"))
+        ).filter((e) => e.requestId === second.requestId).length;
+
+      // Reusing the ORIGINAL request ID with the same reason again and again: always the same saved
+      // answer, in the same order, nothing new saved, no refresh spent.
       for (let attempt = 0; attempt < 5; attempt++) {
-        expect(
-          await requestPlanB(
-            ownerToken,
-            { ...request, refreshOfRequestId: first.requestId },
-            providers,
-          ),
-        ).toMatchObject({ kind: "invalid", path: "refreshOfRequestId" });
+        const replay = await ok({ refreshOfRequestId: first.requestId });
+        expect(replay.requestId).toBe(second.requestId);
+        expect(replay.refreshCount).toBe(1);
+        expect(replay.options.map((o) => o.id)).toEqual(
+          second.options.map((o) => o.id),
+        );
       }
-      // Nothing was saved by the refused attempts.
+      expect(await tripRequests()).toBe(1);
+      expect(await refreshEvents()).toBe(1);
+
+      // A different reason on options that were already refreshed is refused.
       expect(
-        await getDb()
-          .select()
-          .from(planBRequests)
-          .where(eq(planBRequests.refreshOfRequestId, first.requestId)),
-      ).toHaveLength(1);
+        await requestPlanB(
+          ownerToken,
+          {
+            ...request,
+            disruption: { type: "tired" },
+            refreshOfRequestId: first.requestId,
+          },
+          providers,
+        ),
+      ).toMatchObject({ kind: "invalid", path: "refreshOfRequestId" });
+      expect(await tripRequests()).toBe(1);
 
       // The newest options can still be refreshed, and the chain still stops after 3 refreshes.
       const third = await ok({ refreshOfRequestId: second.requestId });
@@ -297,10 +335,23 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           providers,
         ),
       ).toEqual({ kind: "refresh_limit_reached" });
+      // Replaying an old step still works at the limit (it spends nothing).
+      expect(
+        (await ok({ refreshOfRequestId: third.requestId })).requestId,
+      ).toBe(fourth.requestId);
     });
 
-    it("lets only one of two refreshes of the same options at the same moment through (database backstop)", async () => {
+    it("two refreshes of the same options at the same moment: one is saved, the other gets that same answer (database backstop)", async () => {
       const first = await ok();
+      const countRefreshEvents = async () =>
+        (
+          await getDb()
+            .select()
+            .from(events)
+            .where(eq(events.type, "plan_b_refreshed"))
+        ).length;
+      const refreshEventsBefore = await countRefreshEvents();
+
       const refresh = () =>
         requestPlanB(
           ownerToken,
@@ -308,25 +359,67 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           providers,
         );
       const results = await Promise.all([refresh(), refresh()]);
-      expect(results.filter((r) => r.kind === "ok")).toHaveLength(1);
-      expect(results.filter((r) => r.kind === "invalid")).toHaveLength(1);
+
+      const answers = results.map((r) => {
+        if (r.kind !== "ok") throw new Error(`expected ok, got ${r.kind}`);
+        return r.response;
+      });
+      // Both callers get the SAME saved answer.
+      expect(answers[0].requestId).toBe(answers[1].requestId);
+      expect(answers[0].options.map((o) => o.id)).toEqual(
+        answers[1].options.map((o) => o.id),
+      );
+
       expect(
         await getDb()
           .select()
           .from(planBRequests)
           .where(eq(planBRequests.refreshOfRequestId, first.requestId)),
       ).toHaveLength(1);
-      // The refused one wrote no event either: the whole transaction rolled back.
-      const refreshEvents = await getDb()
+      // Exactly one refresh event was written, and it belongs to that request: the other call
+      // wrote nothing.
+      expect(await countRefreshEvents()).toBe(refreshEventsBefore + 1);
+      const winnerEvents = await getDb()
         .select()
         .from(events)
-        .where(eq(events.type, "plan_b_refreshed"));
-      const savedIds = new Set(
-        (
-          await getDb().select({ id: planBRequests.id }).from(planBRequests)
-        ).map((row) => row.id),
+        .where(eq(events.requestId, answers[0].requestId));
+      expect(winnerEvents).toHaveLength(1);
+      expect(winnerEvents[0].type).toBe("plan_b_refreshed");
+    });
+
+    it("answers not_found, saves nothing and writes no event when the trip is deleted while the providers run", async () => {
+      const created = await createTrip({
+        ...sampleTrip,
+        destination: { ...sampleTrip.destination, name: `${marker}-gone` },
+      });
+      const [tripRow] = await getDb()
+        .select({ anonymousTripId: trips.anonymousTripId })
+        .from(trips)
+        .where(eq(trips.ownerTokenHash, hashToken(created.ownerToken)));
+      const deletingProviders: PlanBProviders = {
+        ...providers,
+        findCandidates: async (situation) => {
+          // Someone deletes the trip while Google is being asked.
+          await getDb()
+            .delete(trips)
+            .where(eq(trips.ownerTokenHash, hashToken(created.ownerToken)));
+          return providers.findCandidates(situation);
+        },
+      };
+
+      const result = await requestPlanB(
+        created.ownerToken,
+        request,
+        deletingProviders,
       );
-      expect(refreshEvents.every((e) => savedIds.has(e.requestId))).toBe(true);
+
+      expect(result).toEqual({ kind: "not_found" });
+      expect(
+        await getDb()
+          .select()
+          .from(events)
+          .where(eq(events.anonymousTripId, tripRow.anonymousTripId)),
+      ).toHaveLength(0);
     });
 
     it("a refresh that finds nothing new is a normal answer: no options, refreshCount up by one, the refresh still counted (REQ-2.5)", async () => {
