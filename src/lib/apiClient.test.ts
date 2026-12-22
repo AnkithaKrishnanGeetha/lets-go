@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, createTrip, getTrip, searchPlaces } from "./apiClient";
+import {
+  ApiClientError,
+  createTrip,
+  getTrip,
+  getWeather,
+  searchPlaces,
+} from "./apiClient";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -170,5 +176,58 @@ describe("getTrip", () => {
     await expect(getTrip(tokens.ownerToken)).rejects.toMatchObject({
       status: 500,
     });
+  });
+});
+
+describe("getWeather", () => {
+  const forecast = {
+    status: "available",
+    hourly: [
+      {
+        hour: "09:00",
+        temperatureC: 18,
+        precipitationProbability: 60,
+        condition: "rain",
+      },
+    ],
+    rainLikely: [{ name: "Zoo", time: "09:30" }],
+  };
+
+  it("returns the forecast and asks for the right path and date", async () => {
+    fetchMock.mockResolvedValue(json(forecast));
+    expect(await getWeather(tokens.ownerToken, "2030-06-14")).toEqual(forecast);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `/api/v1/trips/${tokens.ownerToken}/weather?date=2030-06-14`,
+    );
+  });
+
+  it("returns null for an unknown trip or a day outside the trip (404 not_found)", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "not_found", message: "gone" } }, 404),
+    );
+    expect(await getWeather(tokens.ownerToken, "2030-06-14")).toBeNull();
+  });
+
+  it("treats a 404 that is not our own answer as an error", async () => {
+    fetchMock.mockResolvedValue(new Response("<html></html>", { status: 404 }));
+    await expect(
+      getWeather(tokens.ownerToken, "2030-06-14"),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("throws a friendly error on a server error", async () => {
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "server_error", message: "Oops" } }, 500),
+    );
+    await expect(
+      getWeather(tokens.ownerToken, "2030-06-14"),
+    ).rejects.toBeInstanceOf(ApiClientError);
+  });
+
+  it("throws when the answer has the wrong shape", async () => {
+    fetchMock.mockResolvedValue(json({ status: "available" }));
+    await expect(
+      getWeather(tokens.ownerToken, "2030-06-14"),
+    ).rejects.toBeInstanceOf(ApiClientError);
   });
 });
