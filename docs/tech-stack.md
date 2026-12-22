@@ -21,7 +21,7 @@ Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explan
 | 11 | AI | Claude Haiku (Sonnet if quality requires) via Vercel AI SDK, with Zod schemas |
 | 12 | Data providers | Google Places API (New), Google Routes API, Open-Meteo |
 | 13 | Validation | Zod |
-| 14 | Testing | Vitest; Playwright later for end-to-end |
+| 14 | Testing | Vitest (unit); Playwright for browser tests (`e2e/`, `npm run e2e`) |
 | 15 | Linting & formatting | ESLint + Prettier |
 | 16 | Type check | TypeScript compiler (`tsc`), strict mode |
 | 17 | Automated checks | Git hooks (Husky + lint-staged) + GitHub Actions |

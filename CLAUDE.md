@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.9 · 21 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.10 · 22 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -229,6 +229,8 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | `npm run typecheck`                       | TypeScript check (`tsc --noEmit`)                         |
 | `npm run format` / `npm run format:check` | Prettier: fix / check                                     |
 | `npm run build`                           | Production build                                          |
+| `npm run e2e:install` | Once: download the Chromium browser for the browser tests (about 150 MB, outside the repo) |
+| `npm run e2e` | Browser tests with Playwright (folder `e2e/`, phone and laptop width; needs `supabase start`; own dev server on port 3200, so stop `npm run dev` first; refuses to run unless `DATABASE_URL` is a plain local URL (a tunnel to a remote database looks local and cannot be detected); deletes the test trips it created; not part of `npm run check`, not in CI yet) |
 | `npm run try:planb` / `try:planb:google`  | Manual Plan B check with fake data / real Google (needs `GOOGLE_MAPS_API_KEY` in `.env.local`; costs money) |
 
 Before saying a task is done, run `npm run check` (test with coverage, lint, typecheck, format check).
@@ -244,6 +246,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 1. Pick the next task. Plan it in plan mode, based on its requirement in `docs/requirements.md`.
 2. List the tests in plain language before any code; compare with the acceptance criteria. Wait for approval.
 3. Build it on a branch for the task (`task-4-places-routes`), run `npm run check`. Explain the changed files in plain language.
+   For a task with a screen, also add or update the Playwright specs in `e2e/` for its acceptance criteria and run `npm run e2e` (not part of `npm run check`; backend-only tasks skip it).
 4. If behaviour differs from `requirements.md`, propose the requirement change first (§14.7).
 5. Independent review: a subagent gets only the requirement, this file and the changed files (skill `review-brief`).
 6. Security review for tasks that touch security: tokens, database, routes, secrets, provider calls, data sent outside the app (skill `security-review`).
@@ -254,6 +257,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 
 - The acceptance criteria of the named requirement(s) are met
 - Tests added and passing; lint and type check pass
+- For a task with a screen: Playwright specs added or updated, and `npm run e2e` passes
 - No secrets in the code; `.env` files not committed
 - `requirements.md` updated if behaviour changed (with approval)
 - Independent review (and security review where it applies) done and its findings handled
@@ -281,6 +285,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 21 Dec 2026 | v2.7: rule 10.8 (coverage at least 80 %, screens and browser hooks excluded until Playwright, then decide how browser coverage is measured); `npm run check` runs `test:coverage` |
 | 21 Dec 2026 | v2.8: rule 5.10 (gitleaks secret scan of the full history and `npm audit` gate for shipped packages in CI, dependabot); optional gitleaks in the pre-commit hook |
 | 21 Dec 2026 | v2.9: rule 10.4 lists the CI triggers and gates; rule 10.8 says the 80 % is overall and the exclusions are listed by file name; CI fails when the database tests would be skipped (`REQUIRE_DB`) |
+| 22 Dec 2026 | v2.10: browser tests with Playwright (`npm run e2e`, folder `e2e/`), kept out of `npm run check`, the coverage number and CI for now (follow-up F16); task loop and definition of done ask for specs and `npm run e2e` on tasks with a screen |
 
 ## Agent skills
 
