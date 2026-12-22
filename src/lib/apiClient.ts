@@ -11,6 +11,10 @@ import {
   type CreateTripResponse,
   type GetTripResponse,
 } from "@/shared/tripApi";
+import {
+  getWeatherResponseSchema,
+  type GetWeatherResponse,
+} from "@/shared/weatherApi";
 
 // The only place the frontend calls the backend (CLAUDE.md §2.3). Same domain, so no env variable.
 const BASE_PATH = "/api/v1";
@@ -118,4 +122,25 @@ export async function getTrip(
     throw error;
   }
   return readJson(response, getTripResponseSchema);
+}
+
+/**
+ * The hourly forecast and "Rain likely" flags for one day of a trip, or null when the trip or
+ * the day doesn't exist. A weather failure is not an error here: it comes back as status "unavailable".
+ */
+export async function getWeather(
+  token: string,
+  date: string,
+  signal?: AbortSignal,
+): Promise<GetWeatherResponse | null> {
+  const response = await send(
+    `/trips/${encodeURIComponent(token)}/weather?date=${encodeURIComponent(date)}`,
+    { signal },
+  );
+  if (!response.ok) {
+    const error = await errorFrom(response);
+    if (response.status === 404 && error.code === "not_found") return null;
+    throw error;
+  }
+  return readJson(response, getWeatherResponseSchema);
 }
