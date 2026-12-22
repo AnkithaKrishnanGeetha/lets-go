@@ -9,8 +9,6 @@ import { formatDayMonth } from "@/lib/tripTabs";
 
 /** Shown in the time column of an activity that has no time. */
 export const NO_TIME_LABEL = "No set time";
-/** A day card shows at most this many activities; the rest become "+N more". */
-export const MAX_ACTIVITIES_ON_CARD = 3;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -89,26 +87,25 @@ export type DayCard = {
   /** 1 for the first day of the trip. */
   dayIndex: number;
   heading: string;
-  /** At most 3, already in display order. */
-  activities: Activity[];
-  /** How many more activities the day has beyond the ones shown. */
-  moreCount: number;
+  /** How many activities the day has (the card shows only the number, decision log #35). */
+  activityCount: number;
   isToday: boolean;
 };
 
-/** One card per day of the trip, with its first 3 activities in display order. */
+/** One card per day of the trip, with the number of activities planned for that day. */
 export function dayCards(trip: Trip, today: string): DayCard[] {
-  return daysOfTrip(trip.startDate, trip.endDate).map((date, index) => {
-    const ordered = orderActivities(
-      trip.activities.filter((activity) => activity.day === date),
-    );
-    return {
-      date,
-      dayIndex: index + 1,
-      heading: formatDayHeading(date, index + 1),
-      activities: ordered.slice(0, MAX_ACTIVITIES_ON_CARD),
-      moreCount: Math.max(0, ordered.length - MAX_ACTIVITIES_ON_CARD),
-      isToday: date === today,
-    };
-  });
+  return daysOfTrip(trip.startDate, trip.endDate).map((date, index) => ({
+    date,
+    dayIndex: index + 1,
+    heading: formatDayHeading(date, index + 1),
+    activityCount: trip.activities.filter((activity) => activity.day === date)
+      .length,
+    isToday: date === today,
+  }));
+}
+
+/** "3 activities planned", "1 activity planned", "No plans yet". */
+export function describeActivityCount(count: number): string {
+  if (count === 0) return "No plans yet";
+  return `${plural(count, "activity", "activities")} planned`;
 }

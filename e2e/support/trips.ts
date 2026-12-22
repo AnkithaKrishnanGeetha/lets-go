@@ -24,6 +24,9 @@ export type TestActivity = {
   name: string;
   time?: string;
   isPlanB?: boolean;
+  type?: "indoor" | "outdoor";
+  /** The name of the place; the helper adds an id and coordinates. */
+  placeName?: string;
 };
 
 /** Saves a trip through the API (not the form) and returns its owner token. */
@@ -43,7 +46,16 @@ export async function createTrip(
       startDate: dayFromToday(startOffset),
       endDate: dayFromToday(endOffset),
       group: { adults: 2, childrenAges: [6] },
-      activities,
+      activities: activities.map(({ placeName, ...activity }) => ({
+        ...activity,
+        ...(placeName && {
+          place: {
+            name: placeName,
+            placeId: E2E_PLACE_ID,
+            location: { lat: 49.4, lng: 8.69 },
+          },
+        }),
+      })),
     },
   });
   if (!response.ok()) {

@@ -4,6 +4,7 @@ import type { Trip } from "@/shared/trip";
 import {
   dayCards,
   daysOfTrip,
+  describeActivityCount,
   describeDeletion,
   describeGroup,
   formatDayHeading,
@@ -94,24 +95,19 @@ describe("dayCards (REQ-1.5)", () => {
       activity({ name: `A${i}`, time: `1${i}:00` }),
     );
 
-  it("gives an empty day no activities", () => {
-    const [card] = dayCards(tripOf("2026-06-13", "2026-06-13"), "2026-01-01");
-    expect(card.activities).toEqual([]);
-    expect(card.moreCount).toBe(0);
-  });
-  it("shows exactly 3 without 'more', and 5 as 3 + 2 more", () => {
-    const three = dayCards(
-      tripOf("2026-06-13", "2026-06-13", many(3)),
+  it("counts the activities of a day: 0, 1 and 5", () => {
+    const zero = dayCards(tripOf("2026-06-13", "2026-06-13"), "2026-01-01")[0];
+    expect(zero.activityCount).toBe(0);
+    const one = dayCards(
+      tripOf("2026-06-13", "2026-06-13", many(1)),
       "2026-01-01",
     )[0];
-    expect(three.activities).toHaveLength(3);
-    expect(three.moreCount).toBe(0);
+    expect(one.activityCount).toBe(1);
     const five = dayCards(
       tripOf("2026-06-13", "2026-06-13", many(5)),
       "2026-01-01",
     )[0];
-    expect(five.activities.map((a) => a.name)).toEqual(["A0", "A1", "A2"]);
-    expect(five.moreCount).toBe(2);
+    expect(five.activityCount).toBe(5);
   });
   it("highlights today only when it is inside the trip", () => {
     const trip = tripOf("2026-06-13", "2026-06-15");
@@ -130,8 +126,9 @@ describe("dayCards (REQ-1.5)", () => {
     ]);
     const cards = dayCards(trip, "2026-01-01");
     expect(cards).toHaveLength(14);
-    expect(cards[0].activities.map((a) => a.name)).toEqual(["Day one"]);
-    expect(cards[1].activities.map((a) => a.name)).toEqual(["Day two"]);
+    expect(cards[0].activityCount).toBe(1);
+    expect(cards[1].activityCount).toBe(1);
+    expect(cards[2].activityCount).toBe(0);
     expect(cards[1].dayIndex).toBe(2);
   });
 });
@@ -161,6 +158,11 @@ describe("formatters", () => {
     expect(describeGroup({ adults: 2, childrenAges: [2, 4, 7] })).toBe(
       "2 adults, 3 children (ages 2, 4 and 7)",
     );
+  });
+  it("describes the number of activities", () => {
+    expect(describeActivityCount(0)).toBe("No plans yet");
+    expect(describeActivityCount(1)).toBe("1 activity planned");
+    expect(describeActivityCount(3)).toBe("3 activities planned");
   });
   it("describes the deletion date and transport", () => {
     expect(describeDeletion("2027-03-12")).toBe(

@@ -30,11 +30,9 @@ test.describe("trip overview (REQ-1.5)", () => {
     await expect(page.locator("[data-today]")).toContainText("Today");
 
     const card = page.locator("[data-today]");
-    // Ordered by time, the activity without a time last; Plan B badge only on the Plan B one.
-    await expect(card.getByText("No set time")).toBeVisible();
-    await expect(card.getByText("Plan B", { exact: true })).toHaveCount(1);
-    await expect(card.locator("li").first()).toContainText("09:30");
-    await expect(card.locator("li").last()).toContainText("Ice cream");
+    // The card shows only how many activities are planned, not the activities themselves.
+    await expect(card).toContainText("3 activities planned");
+    await expect(card).not.toContainText("Castle");
 
     await page.getByRole("link", { name: "Open today" }).click();
     await expect(page).toHaveURL(new RegExp(`/day/${dayFromToday(0)}$`));
@@ -53,21 +51,23 @@ test.describe("trip overview (REQ-1.5)", () => {
     await expect(page.locator("[data-today]")).toHaveCount(0);
   });
 
-  test("an empty day says 'No plans yet', 4 activities show 3 and '+1 more'", async ({
+  test("each card says how many activities are planned: none, one, several", async ({
     page,
     request,
   }) => {
-    const token = await createTrip(request, 21, 22, [
+    const token = await createTrip(request, 21, 23, [
       { day: dayFromToday(22), name: "A", time: "09:00" },
-      { day: dayFromToday(22), name: "B", time: "10:00" },
-      { day: dayFromToday(22), name: "C", time: "11:00" },
-      { day: dayFromToday(22), name: "D", time: "12:00" },
+      { day: dayFromToday(23), name: "B", time: "10:00" },
+      { day: dayFromToday(23), name: "C" },
+      { day: dayFromToday(23), name: "D", time: "11:00" },
+      { day: dayFromToday(23), name: "E", time: "12:00" },
     ]);
     await page.goto(`/trips/${token}`);
     const cards = page.locator('a[href*="/day/"]').filter({ hasText: "Day" });
-    await expect(cards.first()).toContainText("No plans yet");
-    await expect(cards.last()).toContainText("+1 more");
-    await expect(cards.last()).not.toContainText("12:00");
+    await expect(cards.nth(0)).toContainText("No plans yet");
+    await expect(cards.nth(1)).toContainText("1 activity planned");
+    await expect(cards.nth(2)).toContainText("4 activities planned");
+    await expect(cards.nth(2)).not.toContainText("12:00");
   });
 
   test("tapping a card goes to that day", async ({ page, request }) => {
@@ -75,6 +75,9 @@ test.describe("trip overview (REQ-1.5)", () => {
     await page.goto(`/trips/${token}`);
     await page.getByRole("link", { name: /Day 2/ }).click();
     await expect(page).toHaveURL(new RegExp(`/day/${dayFromToday(22)}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Day 2",
+    );
   });
 
   test("a 14-day trip lists all 14 cards", async ({ page, request }) => {
