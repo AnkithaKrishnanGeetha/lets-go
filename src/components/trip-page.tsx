@@ -16,7 +16,7 @@ const noop = () => () => {};
  */
 export function TripPage({ saved }: { saved: boolean }) {
   const router = useRouter();
-  const { token, data } = useTripData();
+  const { token, role, data, today } = useTripData();
   // The origin only exists in the browser; on the server it is empty.
   const origin = useSyncExternalStore(
     noop,
@@ -28,7 +28,7 @@ export function TripPage({ saved }: { saved: boolean }) {
     <>
       <TripScenery src="/images/scenery-trip.jpg" />
       <main className="relative mx-auto w-full max-w-2xl px-5 py-8">
-        <TripView data={data} />
+        <TripView data={data} token={token} role={role} today={today} />
       </main>
       <TripSavedDialog
         open={saved}

@@ -8,6 +8,8 @@ type TripContextValue = {
   token: string;
   role: TripRole;
   data: GetTripResponse;
+  /** The device's local date (YYYY-MM-DD), read once per visit (limitation: follow-up F20). */
+  today: string;
 };
 
 const TripContext = createContext<TripContextValue | null>(null);

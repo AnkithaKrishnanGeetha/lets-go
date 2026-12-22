@@ -18,11 +18,20 @@ export function dayAndMonth(isoDate: string): string {
   });
 }
 
+/** An activity for a test trip; `day` is a full YYYY-MM-DD date; use `dayFromToday(n)`. */
+export type TestActivity = {
+  day: string;
+  name: string;
+  time?: string;
+  isPlanB?: boolean;
+};
+
 /** Saves a trip through the API (not the form) and returns its owner token. */
 export async function createTrip(
   request: APIRequestContext,
   startOffset: number,
   endOffset: number,
+  activities: TestActivity[] = [],
 ): Promise<string> {
   const response = await request.post("/api/v1/trips", {
     data: {
@@ -34,6 +43,7 @@ export async function createTrip(
       startDate: dayFromToday(startOffset),
       endDate: dayFromToday(endOffset),
       group: { adults: 2, childrenAges: [6] },
+      activities,
     },
   });
   if (!response.ok()) {

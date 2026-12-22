@@ -39,7 +39,9 @@ export function TripArea({
             today={today}
             pathname={pathname}
           />
-          <TripProvider value={{ token, role: "owner", data: trip.data }}>
+          <TripProvider
+            value={{ token, role: "owner", data: trip.data, today }}
+          >
             {children}
           </TripProvider>
         </>
