@@ -1,0 +1,5 @@
+# Browser tests are not part of the app that is deployed.
+e2e
+playwright.config.ts
+playwright-report
+test-results

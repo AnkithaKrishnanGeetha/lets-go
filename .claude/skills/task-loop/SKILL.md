@@ -30,6 +30,11 @@ The owner approves each gate, so stop and wait at every "STOP".
    pre-commit hook and CI; running it here catches problems before the review.)
    Every `src/server/` function that talks to a provider or runs the engine is
    wrapped in `traced` and logs only allow-listed fields (`CLAUDE.md` §7.8).
+   **Browser check, only for tasks with a screen:** add or update Playwright specs in `e2e/` for
+   the task's acceptance criteria (phone and laptop width; offline, error and loading states
+   where the task has them), then run `npm run e2e` (needs `supabase start`; stop `npm run dev`
+   first). It is not part of `npm run check`. Skip it for backend-only tasks. If a browser
+   check cannot be automated yet, say so in the report and keep it on the hand-check list.
 6. **Independent review:** use the `review-brief` skill to start the review subagent.
 7. **Security review, only when the task touches security:** tokens, database access,
    API routes and input validation, secrets, provider calls, deployment, or anything

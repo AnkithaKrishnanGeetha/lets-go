@@ -13,7 +13,7 @@ export default defineConfig({
   test: {
     environment: "node",
     env: DATABASE_URL ? { DATABASE_URL } : {},
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "e2e/**/*.test.ts"],
     coverage: {
       provider: "v8",
       // All source files count, also those no test imports, so the percentage is not flattering.
