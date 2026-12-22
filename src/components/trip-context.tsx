@@ -1,0 +1,30 @@
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
+import type { TripRole } from "@/lib/tripTabs";
+import type { GetTripResponse } from "@/shared/tripApi";
+
+type TripContextValue = {
+  token: string;
+  role: TripRole;
+  data: GetTripResponse;
+};
+
+const TripContext = createContext<TripContextValue | null>(null);
+
+/** Gives the pages under /trips/[token] the trip the layout already loaded. */
+export function TripProvider({
+  value,
+  children,
+}: {
+  value: TripContextValue;
+  children: ReactNode;
+}) {
+  return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
+}
+
+export function useTripData(): TripContextValue {
+  const value = useContext(TripContext);
+  if (!value) throw new Error("useTripData must be used inside TripProvider");
+  return value;
+}

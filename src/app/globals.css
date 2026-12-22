@@ -127,3 +127,16 @@
     @apply font-sans;
   }
 }
+
+/* On phones the trip tab bar is fixed at the bottom: leave room so it never covers the footer.
+   The strip under the footer has the footer's colour, so no white gap shows. The bar is taller
+   when it shows the "Today is greyed out" hint. */
+@media (max-width: 767px) {
+  body:has([data-trip-tab-bar]) {
+    padding-bottom: 4.5rem;
+    background-color: #07111f;
+  }
+  body:has([data-trip-tab-bar][data-has-hint]) {
+    padding-bottom: 6rem;
+  }
+}

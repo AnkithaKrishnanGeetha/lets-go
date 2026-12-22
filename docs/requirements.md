@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.11 · 18 December 2026 (see change log at the end)
+Version 1.16 · 22 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -247,6 +247,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Risks & assumptions**
 - Plan B outside the trip dates stays possible from any daily view (REQ-2.1).
+- "Today" is the device's local date, not the destination's. A traveller planning from another time zone can see Today enabled or greyed out one day early or late. Accepted for the MVP (decision 33; follow-up for a destination time zone).
 
 ---
 
@@ -645,6 +646,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 30 | The landing page has no separate value statement; the umbrella line and the headline carry the message. Dropped on request while building task 8. (21 Dec 2026) |
 | 31 | The landing page shows a short privacy note under "Start a trip" ("No account needed. Your trip is deleted at the latest 3 months after it ends."). It matches the maximum retention in REQ-4.4. (21 Dec 2026) |
 | 32 | A trip's start date may be in the past (travellers use Let's Go? while already travelling), but not more than 14 days before today. A past start date shows the warning "These dates are in the past" and does not block saving; more than 14 days back is an error at the start date (REQ-1.4). The rule is checked in the form only; the server does not check it yet. (21 Dec 2026) |
+| 33 | "Today" (REQ-1.7, 3.1) is the device's local date, not the destination's. Planning from another time zone can show the wrong day as Today; accepted for the MVP, a destination time zone is a later release (plan follow-up F20). (22 Dec 2026) |
 
 ---
 
@@ -668,3 +670,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.13 | 21 Dec 2026 | REQ-1.1: the one-line value statement is removed from the landing page; decision log #30 |
 | 1.14 | 21 Dec 2026 | REQ-1.1: privacy note under the "Start a trip" button; decision log #31 |
 | 1.15 | 21 Dec 2026 | REQ-1.4: start date may be in the past, up to 14 days back, with a warning; decision log #32 |
+| 1.16 | 22 Dec 2026 | REQ-1.7: risk line "Today" is the device's local date; decision log #33 |
