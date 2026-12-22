@@ -13,6 +13,7 @@ import {
 /**
  * GET /api/v1/trips/{token}/weather?date=: hourly forecast and "Rain likely" flags for one day.
  * Unknown token or a date outside the trip: 404. A bad date: 400.
+ * Owner token only for now: a share token gives 404 until the share task adds it (follow-up F19).
  */
 export async function GET(
   request: Request,

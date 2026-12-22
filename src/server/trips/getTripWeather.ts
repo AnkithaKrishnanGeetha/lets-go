@@ -34,6 +34,8 @@ const noForecast = (status: GetWeatherResponse["status"]) => ({
 
 /**
  * The hourly forecast and the "Rain likely" flags for one day of a trip (REQ-3.2).
+ * Owner token only for now: a share token finds no trip and gives null. The share link needs
+ * its own read-only lookup, built with the share task (follow-up F19).
  * Returns null when there is no such trip, or the date is not a day of the trip (the route
  * answers "not found"). A weather failure is not an error: it gives status "unavailable", so the
  * daily view still works.
