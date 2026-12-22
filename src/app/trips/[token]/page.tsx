@@ -10,10 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default async function Page({
-  params,
   searchParams,
 }: PageProps<"/trips/[token]">) {
-  const { token } = await params;
   const { saved } = await searchParams;
-  return <TripPage token={token} saved={isSavedFlag(saved)} />;
+  // The layout loads the trip from the token; the page only needs the ?saved flag.
+  return <TripPage saved={isSavedFlag(saved)} />;
 }
