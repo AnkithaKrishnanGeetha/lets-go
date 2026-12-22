@@ -10,6 +10,11 @@ updates:
       # Minor and patch updates come as one pull request; major updates stay separate.
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet (PR #24 failed lint with
+      # "typescript-eslint does not support TS 7.0"). Remove this rule once it does.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
