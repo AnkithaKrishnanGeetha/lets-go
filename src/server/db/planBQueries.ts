@@ -66,7 +66,26 @@ export type RefreshSource = {
   refreshCount: number;
   /** The place IDs of every option shown in this Plan B session so far. */
   shownPlaceIds: string[];
+  /** True when this request was already refreshed: only the newest request of a session can be. */
+  alreadyRefreshed: boolean;
 };
+
+/** True when a database error is the unique-index refusal of a second refresh of one request. */
+export function isDuplicateRefresh(error: unknown): boolean {
+  // Drizzle wraps the driver's error; the Postgres error is in `cause`.
+  const inner =
+    typeof error === "object" && error !== null && "cause" in error
+      ? (error as { cause: unknown }).cause
+      : error;
+  const { code, constraint_name } = (inner ?? {}) as {
+    code?: string;
+    constraint_name?: string;
+  };
+  return (
+    code === "23505" &&
+    constraint_name === "plan_b_requests_refresh_of_request_id_unique"
+  );
+}
 
 /**
  * What a "Show other options" request needs from the request it refreshes: its refresh count and
@@ -109,8 +128,14 @@ export async function findRefreshSource(
         chain.map((row) => row.id),
       ),
     );
+  const [newer] = await getDb()
+    .select({ id: planBRequests.id })
+    .from(planBRequests)
+    .where(eq(planBRequests.refreshOfRequestId, requestId))
+    .limit(1);
   return {
     refreshCount: chain[0].refreshCount,
     shownPlaceIds: [...new Set(shown.map((row) => row.placeId))],
+    alreadyRefreshed: newer !== undefined,
   };
 }

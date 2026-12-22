@@ -263,6 +263,72 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       ).toEqual({ kind: "refresh_limit_reached" });
     });
 
+    it("refuses to refresh options that were already refreshed, so an old request ID cannot skip the limit or repeat places (REQ-2.5)", async () => {
+      const first = await ok();
+      const second = await ok({ refreshOfRequestId: first.requestId });
+      expect(second.refreshCount).toBe(1);
+
+      // Reusing the ORIGINAL request ID: refused, however often it is tried.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        expect(
+          await requestPlanB(
+            ownerToken,
+            { ...request, refreshOfRequestId: first.requestId },
+            providers,
+          ),
+        ).toMatchObject({ kind: "invalid", path: "refreshOfRequestId" });
+      }
+      // Nothing was saved by the refused attempts.
+      expect(
+        await getDb()
+          .select()
+          .from(planBRequests)
+          .where(eq(planBRequests.refreshOfRequestId, first.requestId)),
+      ).toHaveLength(1);
+
+      // The newest options can still be refreshed, and the chain still stops after 3 refreshes.
+      const third = await ok({ refreshOfRequestId: second.requestId });
+      const fourth = await ok({ refreshOfRequestId: third.requestId });
+      expect(fourth.refreshCount).toBe(3);
+      expect(
+        await requestPlanB(
+          ownerToken,
+          { ...request, refreshOfRequestId: fourth.requestId },
+          providers,
+        ),
+      ).toEqual({ kind: "refresh_limit_reached" });
+    });
+
+    it("lets only one of two refreshes of the same options at the same moment through (database backstop)", async () => {
+      const first = await ok();
+      const refresh = () =>
+        requestPlanB(
+          ownerToken,
+          { ...request, refreshOfRequestId: first.requestId },
+          providers,
+        );
+      const results = await Promise.all([refresh(), refresh()]);
+      expect(results.filter((r) => r.kind === "ok")).toHaveLength(1);
+      expect(results.filter((r) => r.kind === "invalid")).toHaveLength(1);
+      expect(
+        await getDb()
+          .select()
+          .from(planBRequests)
+          .where(eq(planBRequests.refreshOfRequestId, first.requestId)),
+      ).toHaveLength(1);
+      // The refused one wrote no event either: the whole transaction rolled back.
+      const refreshEvents = await getDb()
+        .select()
+        .from(events)
+        .where(eq(events.type, "plan_b_refreshed"));
+      const savedIds = new Set(
+        (
+          await getDb().select({ id: planBRequests.id }).from(planBRequests)
+        ).map((row) => row.id),
+      );
+      expect(refreshEvents.every((e) => savedIds.has(e.requestId))).toBe(true);
+    });
+
     it("a refresh that finds nothing new is a normal answer: no options, refreshCount up by one, the refresh still counted (REQ-2.5)", async () => {
       const fewPlaces: PlanBProviders = {
         ...providers,

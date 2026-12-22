@@ -3,6 +3,7 @@ import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import {
   findRefreshSource,
   insertPlanBRequest,
+  isDuplicateRefresh,
 } from "@/server/db/planBQueries";
 import { rowToTrip } from "@/server/db/rowToTrip";
 import { log } from "@/server/logging/log";
@@ -30,6 +31,12 @@ export type RequestPlanBResult =
   | { kind: "outside_trip_dates" }
   | { kind: "refresh_limit_reached" }
   | { kind: "invalid"; path: string; message: string };
+
+const alreadyRefreshed: RequestPlanBResult = {
+  kind: "invalid",
+  path: "refreshOfRequestId",
+  message: "Those options were already refreshed. Please use the latest ones.",
+};
 
 /**
  * One Plan B request for the trip behind an owner token (REQ-2.1, 2.2, 2.3, 2.5):
@@ -71,6 +78,9 @@ export const requestPlanB = traced(
           message: "We couldn't find the earlier options. Please start again.",
         };
       }
+      // Only the newest options of a session can be refreshed. Reusing an older request ID would
+      // skip the limit and show places again (REQ-2.5).
+      if (source.alreadyRefreshed) return alreadyRefreshed;
       if (source.refreshCount >= MAX_REFRESHES) {
         return { kind: "refresh_limit_reached" };
       }
@@ -99,15 +109,22 @@ export const requestPlanB = traced(
     );
     const found = await getPlanB(situation, providers);
 
-    const requestId = await insertPlanBRequest({
-      tripId: stored.trip.id,
-      anonymousTripId: stored.trip.anonymousTripId,
-      refreshOfRequestId: request.refreshOfRequestId ?? null,
-      refreshCount,
-      disruptionType: request.disruption.type,
-      affectedActivity: affected.activity ?? null,
-      options: found,
-    });
+    let requestId: string;
+    try {
+      requestId = await insertPlanBRequest({
+        tripId: stored.trip.id,
+        anonymousTripId: stored.trip.anonymousTripId,
+        refreshOfRequestId: request.refreshOfRequestId ?? null,
+        refreshCount,
+        disruptionType: request.disruption.type,
+        affectedActivity: affected.activity ?? null,
+        options: found,
+      });
+    } catch (error) {
+      // Two refreshes of the same options at the same moment: the database let only one through.
+      if (isDuplicateRefresh(error)) return alreadyRefreshed;
+      throw error;
+    }
 
     log("info", "plan_b.request", {
       disruption: request.disruption.type,

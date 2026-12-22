@@ -12,6 +12,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import {
@@ -160,6 +161,13 @@ export const planBRequests = pgTable(
   },
   (table) => [
     index("plan_b_requests_trip_id_idx").on(table.tripId),
+    // A request can be refreshed ONCE, so a Plan B session is one straight chain (REQ-2.5). That
+    // makes the limit of 3 refreshes and the "places already shown" list hold for the whole
+    // session, even when a client reuses an old request ID or two taps arrive together. A first
+    // request has no parent (null), and Postgres allows many nulls in a unique index.
+    uniqueIndex("plan_b_requests_refresh_of_request_id_unique").on(
+      table.refreshOfRequestId,
+    ),
     check(
       "plan_b_requests_refresh_count_range",
       sql`${table.refreshCount} between 0 and 3`,

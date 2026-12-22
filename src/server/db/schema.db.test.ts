@@ -147,6 +147,25 @@ describe.skipIf(!isLocalDatabase(url))(
       expect(rows).toHaveLength(0);
     });
 
+    it("refuses a second refresh of the same request (a session is one chain), but allows many first requests", async () => {
+      const tripId = await insertTrip();
+      const [root] = await sql<{ id: string }[]>`
+        insert into plan_b_requests (trip_id, disruption_type)
+        values (${tripId}, 'rain') returning id`;
+      // Many requests with no parent are fine.
+      await sql`insert into plan_b_requests (trip_id, disruption_type)
+                values (${tripId}, 'tired'), (${tripId}, 'bored')`;
+      await sql`insert into plan_b_requests (trip_id, disruption_type, refresh_of_request_id, refresh_count)
+                values (${tripId}, 'rain', ${root.id}, 1)`;
+      await expect(
+        sql`insert into plan_b_requests (trip_id, disruption_type, refresh_of_request_id, refresh_count)
+            values (${tripId}, 'rain', ${root.id}, 1)`,
+      ).rejects.toMatchObject({
+        code: "23505",
+        constraint_name: "plan_b_requests_refresh_of_request_id_unique",
+      });
+    });
+
     it("refuses a refresh count above 3 or below 0", async () => {
       const tripId = await insertTrip();
       for (const count of [-1, 4]) {
