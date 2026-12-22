@@ -28,7 +28,7 @@ export function TripArea({
   const [today] = useState(() => todayIso());
 
   return (
-    <div className="relative flex flex-1 flex-col overflow-hidden bg-[#07111f] text-white">
+    <div className="relative flex flex-1 flex-col overflow-x-clip bg-[#07111f] text-white">
       {trip.status === "ready" ? (
         <>
           <TripTabBar
