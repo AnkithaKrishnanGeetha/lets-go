@@ -1,11 +1,6 @@
 import { FormCard } from "./form-card";
-import type { Transport } from "@/shared/common";
+import { TRANSPORT_OPTIONS } from "@/lib/transportLabels";
 import type { SectionProps } from "./trip-form-parts";
-
-const OPTIONS: { value: Transport; label: string }[] = [
-  { value: "walking_public_transport", label: "Walking and public transport" },
-  { value: "car", label: "Car" },
-];
 
 /** Two radio buttons shown as pills (a native radio group: arrow keys and screen readers work). */
 export function TransportSection({ state, dispatch, disabled }: SectionProps) {
@@ -16,7 +11,7 @@ export function TransportSection({ state, dispatch, disabled }: SectionProps) {
           How do you get around?
         </legend>
         <div className="flex flex-wrap gap-2">
-          {OPTIONS.map((option) => (
+          {TRANSPORT_OPTIONS.map((option) => (
             <label
               key={option.value}
               className="relative inline-flex min-h-11 cursor-pointer items-center rounded-full border border-white/60 bg-white/70 px-4 text-sm font-medium has-checked:border-neutral-900 has-checked:bg-neutral-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-teal-600 has-focus-visible:ring-offset-2 has-disabled:opacity-60"

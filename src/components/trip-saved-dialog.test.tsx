@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { Dialog } from "@/components/ui/dialog";
 import { TripSavedBody } from "./trip-saved-dialog";
 import { TripNotFound } from "./trip-not-found";
-import { TripView } from "./trip-view";
 
 const link = "https://x.app/trips/abc";
 
@@ -43,15 +42,5 @@ describe("Trip page pieces", () => {
     const html = renderToStaticMarkup(<TripNotFound />);
     expect(html).toContain("This trip doesn&#x27;t exist or was deleted");
     expect(html).toContain('href="/"');
-  });
-  it("trip view shows only the destination name", () => {
-    const data = {
-      trip: { destination: { name: "Heidelberg" } },
-      deleteAfter: "2027-01-01",
-      shareToken: null,
-    } as unknown as Parameters<typeof TripView>[0]["data"];
-    const html = renderToStaticMarkup(<TripView data={data} />);
-    expect(html).toContain("Heidelberg");
-    expect(html).not.toContain("2027-01-01");
   });
 });

@@ -1,10 +1,66 @@
+import Link from "next/link";
+import { DayCard } from "@/components/day-card";
+import { TripSummary } from "@/components/trip-summary";
+import { dayCards } from "@/lib/tripOverview";
+import { dayPath } from "@/lib/tripLinks";
+import { todayState, type TripRole } from "@/lib/tripTabs";
 import type { GetTripResponse } from "@/shared/tripApi";
 
-/** The trip body. Task 10 replaces this with the real overview; for now only the destination. */
-export function TripView({ data }: { data: GetTripResponse }) {
+type Props = {
+  data: GetTripResponse;
+  token: string;
+  role: TripRole;
+  /** The device's local date (YYYY-MM-DD). */
+  today: string;
+};
+
+/**
+ * The trip overview (REQ-1.5): summary, buttons (owner only) and one card per day.
+ * "Edit trip" is a development stub until REQ-1.6 is built (CLAUDE.md 15.4).
+ */
+export function TripView({ data, token, role, today }: Props) {
+  const { trip } = data;
+  const todayInfo = todayState(trip.startDate, trip.endDate, today);
+  const cards = dayCards(trip, today);
+
   return (
-    <section className="rounded-3xl border border-white/10 bg-white/10 p-6 backdrop-blur">
-      <h1 className="text-2xl font-bold">{data.trip.destination.name}</h1>
-    </section>
+    <div className="flex flex-col gap-6">
+      <TripSummary data={data} />
+
+      {role === "owner" && (
+        <div className="flex flex-wrap items-center gap-3">
+          {todayInfo.kind === "open" && (
+            <Link
+              href={dayPath(token, todayInfo.date)}
+              className="inline-flex min-h-11 items-center rounded-full bg-teal-700 px-6 font-medium text-white hover:bg-teal-600"
+            >
+              Open today
+            </Link>
+          )}
+          <button
+            type="button"
+            disabled
+            aria-describedby="edit-trip-hint"
+            className="min-h-11 rounded-full border border-white/30 px-6 font-medium text-white/60"
+          >
+            Edit trip
+          </button>
+          <span id="edit-trip-hint" className="text-sm text-white/70">
+            Coming soon
+          </span>
+        </div>
+      )}
+
+      <section aria-labelledby="days-heading">
+        <h2 id="days-heading" className="mb-3 text-lg font-semibold">
+          Your days
+        </h2>
+        <ul className="flex flex-col gap-3">
+          {cards.map((card) => (
+            <DayCard key={card.date} token={token} card={card} />
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }

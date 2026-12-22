@@ -29,3 +29,8 @@ export function mailtoLink(link: string): string {
   );
   return `mailto:?subject=${subject}&body=${body}`;
 }
+
+/** Path of one day of the trip (the daily view, REQ-3.1). */
+export function dayPath(ownerToken: string, isoDate: string): string {
+  return `${ownerTripPath(ownerToken)}/day/${isoDate}`;
+}
