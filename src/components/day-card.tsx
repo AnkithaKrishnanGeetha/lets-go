@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { PlanBBadge } from "@/components/plan-b-badge";
 import { dayPath } from "@/lib/tripLinks";
-import { NO_TIME_LABEL, type DayCard as DayCardData } from "@/lib/tripOverview";
+import {
+  describeActivityCount,
+  type DayCard as DayCardData,
+} from "@/lib/tripOverview";
 
 /** One day of the trip (REQ-1.5): the whole card is a link to that day's daily view. */
 export function DayCard({ token, card }: { token: string; card: DayCardData }) {
@@ -25,26 +27,9 @@ export function DayCard({ token, card }: { token: string; card: DayCardData }) {
             </span>
           )}
         </div>
-        {card.activities.length === 0 ? (
-          <p className="mt-2 text-white/80">No plans yet</p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-1">
-            {card.activities.map((activity, index) => (
-              <li key={index} className="flex gap-3">
-                <span className="w-24 shrink-0 text-white/70">
-                  {activity.time ?? NO_TIME_LABEL}
-                </span>
-                <span>
-                  {activity.name}
-                  {activity.isPlanB && <PlanBBadge />}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {card.moreCount > 0 && (
-          <p className="mt-2 text-sm text-white/80">+{card.moreCount} more</p>
-        )}
+        <p className="mt-2 text-white/80">
+          {describeActivityCount(card.activityCount)}
+        </p>
       </Link>
     </li>
   );

@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.16 · 22 December 2026 (see change log at the end)
+Version 1.17 · 22 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -179,7 +179,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller, I want to see my whole trip at a glance, so that I know what's planned each day.
 
 **Acceptance criteria**
-- **Given** I open my trip **when** the overview loads **then** I see destination, dates, group, transport, the deletion date (REQ-4.4) and one card per day with up to 3 activities, plus "+N more" if there are more.
+- **Given** I open my trip **when** the overview loads **then** I see destination, dates, group, transport, the deletion date (REQ-4.4) and one card per day with the number of planned activities (for example "3 activities planned").
 - **Given** a day has no activities **when** it's shown **then** the card says "No plans yet".
 - **Given** I tap a day card **when** it opens **then** I go to the daily view for that day (REQ-3.1).
 - **Given** today is within the trip dates **when** the overview loads **then** today's card is highlighted.
@@ -439,15 +439,18 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I open a day **when** the view loads **then** I see the date, activities in time order ("Anytime" activities last), the weather (REQ-3.2) and, on the owner link, the **"Something changed?"** button (REQ-2.1).
 - **Given** the day has no activities **when** the view loads **then** I see "No plans yet. Need ideas?" with the "Something changed?" button.
 - **Given** today is within the trip dates **when** I tap the **Today** tab **then** today's daily view opens (REQ-1.7).
-- **Given** I'm in a daily view **when** I tap "Previous" or "Next" **then** I go to the neighbouring day within the trip.
+- **Given** the day shown is today **when** the view loads **then** a "Now [HH:MM]" marker (device time, updated every minute) sits between the activities before and after the current time; on other days there is no marker.
+- **Given** an activity has the type `indoor` or `outdoor` **when** it's shown **then** I see an "Indoor" or "Outdoor" label; for `unknown` there is no label.
+- **Given** I'm in a daily view **when** I tap the link to the previous or next day (labelled with its date, for example "Mon 21 December") **then** I go to that neighbouring day within the trip.
 - **Given** a day has a free slot (an activity was moved by Plan B, REQ-2.6) **when** the view loads **then** I see "Free slot (moved to [day])" at that time with the hint "Add something by editing your trip, or use Plan B on the day." and, on the owner link, an **"Edit trip"** button. The share link shows the free slot without the button.
 
 **Constraints**
 - A separate view from the trip overview.
+- Opening hours, travel time to the next activity, place photos, "Undo last change" and the "Free slot" display (the criterion above) on the daily view are planned for later releases, with Plan B moving activities (REQ-2.6) (decision log #34).
 
 **Edge cases**
 - Activity with "Location unknown" → shown without travel information.
-- First or last day → "Previous" or "Next" is hidden.
+- First or last day → the link to the previous or next day is hidden.
 
 **Risks & assumptions**
 - None.
@@ -647,6 +650,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 31 | The landing page shows a short privacy note under "Start a trip" ("No account needed. Your trip is deleted at the latest 3 months after it ends."). It matches the maximum retention in REQ-4.4. (21 Dec 2026) |
 | 32 | A trip's start date may be in the past (travellers use Let's Go? while already travelling), but not more than 14 days before today. A past start date shows the warning "These dates are in the past" and does not block saving; more than 14 days back is an error at the start date (REQ-1.4). The rule is checked in the form only; the server does not check it yet. (21 Dec 2026) |
 | 33 | "Today" (REQ-1.7, 3.1) is the device's local date, not the destination's. Planning from another time zone can show the wrong day as Today; accepted for the MVP, a destination time zone is a later release (plan follow-up F20). (22 Dec 2026) |
+| 34 | The daily view shows a "Now" marker from the device clock (same limitation as "Today", decision #33 and follow-up F20). Opening hours, walking time to the next activity and place photos need a Places or Routes call per activity and a new outside data flow (CLAUDE.md §5.9), so they are planned for a later release (plan follow-up F21); "Undo last change" comes with REQ-2.6 (F22). (22 Dec 2026) The "Free slot" display (REQ-3.1) needs activities moved by Plan B (REQ-2.6), so it is also a later release. |
+| 35 | The trip overview shows only the number of activities per day ("3 activities planned"), so the cards stay short; the activities are on the daily view (REQ-3.1). Replaces "up to 3 activities, plus +N more" (REQ-1.5). (22 Dec 2026) |
+| 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
 
 ---
 
@@ -671,3 +677,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.14 | 21 Dec 2026 | REQ-1.1: privacy note under the "Start a trip" button; decision log #31 |
 | 1.15 | 21 Dec 2026 | REQ-1.4: start date may be in the past, up to 14 days back, with a warning; decision log #32 |
 | 1.16 | 22 Dec 2026 | REQ-1.7: risk line "Today" is the device's local date; decision log #33 |
+| 1.17 | 22 Dec 2026 | REQ-1.5: day cards show the number of planned activities; REQ-3.1: "Now" marker, Indoor/Outdoor label, later-release constraint; decision log #34 and #35; REQ-3.1: the "Free slot" criterion is a later release; the neighbour links carry the date, not the words "Previous" and "Next" (decision log #36) |

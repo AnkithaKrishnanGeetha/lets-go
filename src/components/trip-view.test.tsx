@@ -65,12 +65,12 @@ describe("trip overview (REQ-1.5)", () => {
     expect(html).toContain("Day 1 · Sat 13 June");
     expect(html).toContain("No plans yet");
   });
-  it("shows the time and name separately, 'No set time' last, Plan B only when set", () => {
+  it("shows only the number of activities on a card, not their names", () => {
     const html = render();
-    expect(html).toContain("No set time");
-    expect(html).toMatch(/<span[^>]*>09:30<\/span>/);
-    expect(html.indexOf("Museum")).toBeLessThan(html.indexOf("Ice cream"));
-    expect(html.match(/Plan B/g)).toHaveLength(1);
+    expect(html).toContain("3 activities planned");
+    expect(html).not.toContain("Castle");
+    expect(html).not.toContain("Ice cream");
+    expect(html).not.toContain("Plan B");
   });
   it("marks today's card, only when today is in the trip", () => {
     expect(render()).toContain("data-today");
