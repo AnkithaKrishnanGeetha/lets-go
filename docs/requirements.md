@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.18 · 22 December 2026 (see change log at the end)
+Version 1.19 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -311,7 +311,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** the trip's transport is "Walking and public transport" **when** option cards and the result screen show travel times **then** the times are walking times, the card reads e.g. "12 min walk" ("12 min drive" for Car), and a short note explains that public transport is not included yet.
 - **Given** an option is the same place (same place ID) as an activity already in the trip **when** it's shown **then** it is **not** removed, and the card shows "Already planned: [day] at [time]" (or "Already planned today at [time]" for a later activity today, or "You were here on [day]" for a past day).
 - **Given** the day is empty or no activity is affected **when** options are shown **then** the heading says "Ideas for now".
-- **Given** 90% of requests **when** measured **then** results appear within 60 seconds.
+- **Later release:** **Given** 90% of requests **when** measured **then** results appear within 60 seconds. Not an MVP criterion (decision log #38): in the MVP the screen shows the progress text while waiting, and only the time limits of the places, routes and weather providers apply.
 - **Given** fewer than 2 valid options remain after validation **when** results are shown **then** I see the valid ones, the message "Only a few options fit right now" and the refresh button.
 - **Given** the reason is Bored, Traffic or free text only **when** candidate places are searched **then** historical places, tourist attractions and parks are searched as well as indoor places, and each place gets the category it is known by (e.g. `historical`, `attraction`, `park`), so a traveller who is tired of indoor places can choose a walk, a sight or a park.
 - **Given** no valid option remains **when** results are shown **then** I see "No suitable places found nearby", with the buttons **"Change reason"** and **"Change location"**.
@@ -339,7 +339,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Edge cases**
 - Places API or AI fails → error "Something went wrong. Try again" with a "Try again" button.
 - No internet connection → "You're offline. Plan B needs an internet connection."
-- Request exceeds 60 seconds → it's cancelled, with an error and "Try again".
+- **Later release:** request exceeds 60 seconds → it's cancelled, with an error and "Try again" (decision log #38). In the MVP a request ends when a provider gives up; the error is then "Something went wrong. Try again" with a "Try again" button (first edge case above).
 
 **Risks & assumptions**
 - Suggestion quality depends on place data.
@@ -654,6 +654,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 35 | The trip overview shows only the number of activities per day ("3 activities planned"), so the cards stay short; the activities are on the daily view (REQ-3.1). Replaces "up to 3 activities, plus +N more" (REQ-1.5). (22 Dec 2026) |
 | 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
 | 37 | Plan B works on trip days only. Outside the trip dates the "Something changed?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
+| 38 | The 60-second limit of Plan B (the "90% within 60 seconds" measure and cancelling a request that runs longer, REQ-2.3) is a goal for a later release, not an MVP criterion. The MVP keeps the per-provider time limits and shows the progress text; an overall deadline with end-to-end cancellation (plan follow-up F28) comes later. (23 Dec 2026) |
 
 ---
 
@@ -680,3 +681,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.16 | 22 Dec 2026 | REQ-1.7: risk line "Today" is the device's local date; decision log #33 |
 | 1.17 | 22 Dec 2026 | REQ-1.5: day cards show the number of planned activities; REQ-3.1: "Now" marker, Indoor/Outdoor label, later-release constraint; decision log #34 and #35; REQ-3.1: the "Free slot" criterion is a later release; the neighbour links carry the date, not the words "Previous" and "Next" (decision log #36) |
 | 1.18 | 22 Dec 2026 | Task 11: Plan B works on trip days only (REQ-2.1, 2.6, 1.7, 3.1); decision log #37 |
+| 1.19 | 23 Dec 2026 | REQ-2.3: the 60-second measure and the 60-second cancel edge case are marked as later release; decision log #38 |
