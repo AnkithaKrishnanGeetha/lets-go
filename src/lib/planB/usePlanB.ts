@@ -13,7 +13,7 @@ import {
   isLocationGranted,
   locationIfAllowed,
 } from "./deviceLocation";
-import { createLatestOnly } from "./latestOnly";
+import { createLatestOnly } from "@/lib/latestOnly";
 import { notFoundError, planBErrorFrom } from "./errors";
 import { buildPlanBRequest } from "./requestBody";
 import {
@@ -267,6 +267,8 @@ export function usePlanB({ token, destination, tripDates }: Options) {
     refresh,
     retry,
     startRain,
+    /** A choice was saved: the plan now holds `activity` instead of the affected one. */
+    accepted: (activity: Activity) => dispatch({ type: "accepted", activity }),
     changeReason: () => {
       if (stateRef.current.busy) return; // the reducer ignores it too (B-20)
       locationSeq.current.bump();

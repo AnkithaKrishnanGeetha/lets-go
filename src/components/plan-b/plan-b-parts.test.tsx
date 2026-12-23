@@ -414,6 +414,7 @@ describe("confirm dialog (REQ-2.6)", () => {
         saving={false}
         onConfirm={noop}
         onCancel={noop}
+        onCloseFocus={noop}
       />,
     );
     expect(html).not.toContain("Please check any booked activities");

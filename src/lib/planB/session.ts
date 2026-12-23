@@ -80,6 +80,8 @@ export type PlanBAction =
       forgetLocation?: boolean;
     }
   | { type: "direct_failed" }
+  /** A choice was saved (REQ-2.6): the plan now holds this activity where the affected one was. */
+  | { type: "accepted"; activity: Activity }
   | { type: "location_chosen"; location: LatLng }
   | { type: "locating" }
   | { type: "location_failed" }
@@ -163,6 +165,10 @@ export function planBReducer(
         // With a known location the request starts straight away (the hook sends it).
         step: state.location ? "reason" : "location",
       };
+    case "accepted":
+      // The replaced activity is gone from the plan: a new session started with Change location
+      // must name the activity that took its place, or the server refuses it (review of PR #36).
+      return { ...state, affected: action.activity };
     case "direct_failed":
       // The device did not give its position: fall back to the location step with its message.
       return {
@@ -205,6 +211,9 @@ export function planBReducer(
         step: "waiting",
         busy: true,
         inFlight: "first",
+        // "Try again" after a direct start still skipped the location step: keep its sentence
+        // (decision 24). After the location step it is false already.
+        discloseInWaiting: state.discloseInWaiting,
         affected: state.affected, // chosen with the reason: what was shown as "Next up"
       };
     case "begin_refresh":

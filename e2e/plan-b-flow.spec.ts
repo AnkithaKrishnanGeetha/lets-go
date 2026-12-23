@@ -207,7 +207,7 @@ test.describe("Choose this, confirm and toast (REQ-2.6)", () => {
       affectedName: "Zoo",
       refreshOf: first.requestId,
     });
-    await mockPlanB(page, [first, second]);
+    const mock = await mockPlanB(page, [first, second]);
     await open(page, token);
     await startRainWithSkip(page);
     await chooseButtons(page).first().click();
@@ -219,6 +219,10 @@ test.describe("Choose this, confirm and toast (REQ-2.6)", () => {
     await expect(card(page, "Museum B")).toBeVisible();
     await page.getByRole("button", { name: "Show other options" }).click();
     await expect(card(page, "Cafe C")).toBeVisible();
+    // It is a refresh of the same session (not a new first request).
+    expect(mock.bodies()[1]).toMatchObject({
+      refreshOfRequestId: first.requestId,
+    });
     await chooseButtons(page).first().click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
@@ -311,7 +315,145 @@ test.describe("from the Create trip screen (plan row 11)", () => {
   });
 });
 
+test.describe("after a choice (PR #36 review)", () => {
+  test("Change location then Skip names the activity that replaced Zoo, and the new options show", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const first = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [first]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Museum A/ })).toBeVisible();
+    // The next request (a new session) is real-looking: it must name Museum A, not Zoo.
+    const second = await seedPlanBRequest(token, ["Cafe C"], {
+      affectedName: "Museum A",
+    });
+    await page.unroute(PLAN_B_API);
+    const next = await mockPlanB(page, [second]);
+    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await page.getByRole("button", { name: "Change location" }).click();
+    await page.getByRole("button", { name: /^Skip, use / }).click();
+    await expect(card(page, "Cafe C")).toBeVisible();
+    expect(mock.bodies()).toHaveLength(1);
+    expect(next.bodies()[0]).toMatchObject({
+      affectedActivity: { name: "Museum A", time: "10:00" },
+    });
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Cafe C/ })).toBeVisible();
+    expect((await activitiesOfTrip(token)).map((a) => a.name)).toEqual([
+      "Cafe C",
+    ]);
+  });
+
+  test("a slow reload of an earlier choice never puts it back on screen", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    // The first reload after a choice answers late; later ones answer at once.
+    let gets = 0;
+    await page.route(/\/api\/v1\/trips\/[^/]+$/, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      gets++;
+      if (gets === 1) {
+        const response = await route.fetch();
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return route.fulfill({ response });
+      }
+      return route.continue();
+    });
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await chooseButtons(page).nth(1).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Museum B/ })).toBeVisible();
+    await page.waitForTimeout(3000); // the slow first reload has answered by now
+    await expect(page.getByRole("heading", { name: /Museum B/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Museum A/ })).toHaveCount(
+      0,
+    );
+  });
+});
+
+test.describe("focus around the confirmation (PR #36 review)", () => {
+  test("Cancel, Escape and a failed save give the focus back to the tapped Choose this", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    const second = chooseButtons(page).nth(1);
+    await second.click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(second).toBeFocused();
+    await second.click();
+    // Wait until the confirmation is really open (its Escape handler is set up after it renders).
+    await expect(
+      page.getByRole("dialog", { name: "Choose this place?" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("dialog", { name: "Choose this place?" }),
+    ).toBeHidden();
+    await expect(second).toBeFocused();
+    await page.route(ACCEPT_API, (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: "server_error", message: "x" } },
+      }),
+    );
+    await second.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(
+      page.getByText("Something went wrong. Try again."),
+    ).toBeVisible();
+    await expect(second).toBeFocused();
+  });
+});
+
 test.describe("errors while choosing (REQ-2.6)", () => {
+  test("a 404 while the trip still exists says Plan B isn't available (switched off), not that the trip is gone", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await page.route(ACCEPT_API, (route) =>
+      route.fulfill({
+        status: 404,
+        json: { error: { code: "not_found", message: "Not found." } },
+      }),
+    );
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByText("Plan B isn't available yet.")).toBeVisible();
+    await expect(page.getByText("This trip no longer exists.")).toHaveCount(0);
+  });
+
   test("saved, but the day cannot be reloaded: the toast asks to reload the page", async ({
     page,
     request,

@@ -36,7 +36,8 @@ export function OptionCard({
   onChoose,
 }: {
   view: OptionCardView;
-  onChoose: () => void;
+  /** Gets the tapped button, so the focus can go back to it after the confirmation. */
+  onChoose: (trigger: HTMLElement) => void;
 }) {
   const TravelIcon = view.travelMode === "drive" ? Car : Footprints;
   const WeatherIcon = view.rainy ? CloudRain : CloudSun;
@@ -82,7 +83,7 @@ export function OptionCard({
       ) : null}
       <button
         type="button"
-        onClick={onChoose}
+        onClick={(event) => onChoose(event.currentTarget)}
         className="mt-auto min-h-11 rounded-full bg-teal-700 px-6 font-semibold text-white hover:bg-teal-600 focus-visible:ring-2 focus-visible:ring-teal-300"
       >
         {planBTexts.chooseThis}

@@ -381,3 +381,41 @@ describe("planBReducer: the rain fallback is not reused (REQ-2.1, decision 24)",
     expect(state).toMatchObject({ step: "location", location: null });
   });
 });
+
+describe("planBReducer: after a choice (REQ-2.6, PR #36 review)", () => {
+  const museum: Activity = {
+    day: "2026-06-14",
+    time: "10:00",
+    name: "Museum A",
+    type: "indoor",
+    isPlanB: true,
+  };
+  it("names the activity the plan now holds, also after Change location", () => {
+    const afterChoice = run([...started, answer("r1", 2)]);
+    const state = run(
+      [{ type: "accepted", activity: museum }, { type: "change_location" }],
+      afterChoice,
+    );
+    expect(state).toMatchObject({ step: "location", affected: museum });
+  });
+});
+
+describe("planBReducer: Try again keeps the location sentence (decision 24)", () => {
+  it("keeps it after a failed direct start", () => {
+    const failed = run([
+      { type: "reason_chosen", reason, affected: castle, direct: true },
+      { type: "location_chosen", location: place },
+      { type: "failed", error: { kind: "generic", message: "x" } },
+    ]);
+    expect(run([{ type: "begin_first" }], failed).discloseInWaiting).toBe(true);
+  });
+  it("stays off after the location step", () => {
+    const failed = run([
+      ...started,
+      { type: "failed", error: { kind: "generic", message: "x" } },
+    ]);
+    expect(run([{ type: "begin_first" }], failed).discloseInWaiting).toBe(
+      false,
+    );
+  });
+});

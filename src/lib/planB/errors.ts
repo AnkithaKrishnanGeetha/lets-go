@@ -99,9 +99,9 @@ export function acceptErrorToShow(
 }
 
 /**
- * What went wrong when "Confirm" was tapped (REQ-2.6). A 404 here means the trip is gone (Plan B
- * was on, or the options would not have been shown); `invalid_request` means the request or option
- * is not this trip's.
+ * What went wrong when "Confirm" was tapped (REQ-2.6). A 404 is ambiguous like for the request
+ * (Plan B switched off or the trip deleted): it comes back as "not_found" and the caller asks the
+ * trip route (notFoundError). `invalid_request` means the request or option is not this trip's.
  */
 export function acceptErrorFrom(
   error: unknown,
@@ -110,7 +110,7 @@ export function acceptErrorFrom(
   const shared = sharedError(error, outsideTripDatesMessage);
   if (!(shared instanceof ApiClientError)) return shared;
   if (shared.status === 404) {
-    return { kind: "trip_gone", message: planBErrorTexts.tripGone };
+    return { kind: "not_found", message: planBErrorTexts.unavailable };
   }
   if (shared.code === "invalid_request") {
     return { kind: "generic", message: planBErrorTexts.invalidChoice };

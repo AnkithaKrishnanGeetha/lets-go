@@ -53,17 +53,22 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
     destination: trip.destination.location,
     tripDates,
   });
-  const onAccepted = useCallback(() => {
-    // The opener may be a "Plan B for rain" button whose activity is about to be replaced: the
-    // focus then goes to "Change of plan?" instead (B-23).
-    triggerRef.current = null;
-    setIsOpen(false);
-    // The toast says what the screen shows: if the day could not be reloaded, the traveller is
-    // asked to reload (the choice itself is saved; REQ-2.6, CLAUDE.md 13.3).
-    void refreshTrip().then((reloaded) =>
-      showToast(reloaded ? dayTexts.planUpdated : dayTexts.planUpdatedReload),
-    );
-  }, [refreshTrip, showToast]);
+  const { accepted } = planB;
+  const onAccepted = useCallback(
+    (activity: Activity) => {
+      accepted(activity);
+      // The opener may be a "Plan B for rain" button whose activity is about to be replaced: the
+      // focus then goes to "Change of plan?" instead (B-23).
+      triggerRef.current = null;
+      setIsOpen(false);
+      // The toast says what the screen shows: if the day could not be reloaded, the traveller is
+      // asked to reload (the choice itself is saved; REQ-2.6, CLAUDE.md 13.3).
+      void refreshTrip().then((reloaded) =>
+        showToast(reloaded ? dayTexts.planUpdated : dayTexts.planUpdatedReload),
+      );
+    },
+    [accepted, refreshTrip, showToast],
+  );
   const accept = useAccept({ token, tripDates, onAccepted });
 
   const { startRain } = planB;

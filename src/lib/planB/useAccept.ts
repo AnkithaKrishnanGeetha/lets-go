@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { acceptPlanB } from "@/lib/apiClient";
+import { acceptPlanB, getTrip } from "@/lib/apiClient";
 import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
 import { tripDaysMessage, type TripDates } from "./availability";
-import { acceptErrorFrom, type AcceptFailure } from "./errors";
+import { acceptErrorFrom, notFoundError, type AcceptFailure } from "./errors";
+import type { Activity } from "@/shared/activity";
 
 export type PendingChoice = {
   requestId: string;
@@ -16,8 +17,8 @@ export type PendingChoice = {
 type Options = {
   token: string;
   tripDates: TripDates;
-  /** The plan was saved: close the pop-up, reload the day, show the toast. */
-  onAccepted: () => void;
+  /** The plan was saved with `activity`: close the pop-up, reload the day, show the toast. */
+  onAccepted: (activity: Activity) => void;
 };
 
 /**
@@ -52,7 +53,7 @@ export function useAccept({ token, tripDates, onAccepted }: Options) {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      await acceptPlanB(
+      const answer = await acceptPlanB(
         token,
         pending.requestId,
         {
@@ -63,14 +64,23 @@ export function useAccept({ token, tripDates, onAccepted }: Options) {
       );
       if (controller.signal.aborted) return;
       setPending(null);
-      onAccepted();
+      onAccepted(answer.activity);
     } catch (caught) {
       if (controller.signal.aborted) return;
+      let error = acceptErrorFrom(caught, tripDaysMessage(tripDates));
+      if (error.kind === "not_found") {
+        // Plan B switched off and a deleted trip both answer 404: ask the trip route which.
+        const trip = await getTrip(token, controller.signal).catch(
+          () => undefined,
+        );
+        if (controller.signal.aborted) return;
+        error =
+          trip === undefined
+            ? { kind: "generic", message: error.message }
+            : notFoundError(trip !== null);
+      }
       setPending(null);
-      setFailure({
-        requestId: pending.requestId,
-        error: acceptErrorFrom(caught, tripDaysMessage(tripDates)),
-      });
+      setFailure({ requestId: pending.requestId, error });
     } finally {
       savingRef.current = false;
       setSaving(false);

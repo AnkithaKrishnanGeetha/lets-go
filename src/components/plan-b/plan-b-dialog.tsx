@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useRef } from "react";
 import {
   Dialog,
   DialogClose,
@@ -48,6 +49,7 @@ export function PlanBDialog({
   activities,
 }: Props) {
   const { state } = planB;
+  const chooseTrigger = useRef<HTMLElement | null>(null);
   const wide =
     state.step === "options" ||
     state.step === "none" ||
@@ -65,6 +67,13 @@ export function PlanBDialog({
         }}
         // B-22: Escape in the place box only closes its suggestion list, not the whole pop-up.
         onEscapeKeyDown={(event) => {
+          // While the confirmation is open, Escape closes only the confirmation. The nested dialog
+          // does not always get the key first, so the pop-up cancels it here (PR #36 review).
+          if (accept.pending !== null) {
+            event.preventDefault();
+            accept.cancel();
+            return;
+          }
           const active = document.activeElement;
           if (
             active instanceof HTMLElement &&
@@ -148,7 +157,10 @@ export function PlanBDialog({
               accept.failure,
               state.sets[state.shown]?.requestId,
             )}
-            onChoose={(choice) => accept.ask(choice)}
+            onChoose={(choice, trigger) => {
+              chooseTrigger.current = trigger;
+              accept.ask(choice);
+            }}
           />
         ) : null}
         <ConfirmChoice
@@ -156,6 +168,15 @@ export function PlanBDialog({
           saving={accept.saving}
           onConfirm={() => void accept.confirm()}
           onCancel={accept.cancel}
+          onCloseFocus={() => {
+            // Back to the tapped "Choose this" (Cancel, Escape, a failed save). After a saved
+            // choice the pop-up closes too and the button is gone: nothing to do here.
+            // Deferred: the closing confirmation still holds the focus trap in this moment.
+            const trigger = chooseTrigger.current;
+            setTimeout(() => {
+              if (trigger?.isConnected) trigger.focus();
+            }, 0);
+          }}
         />
       </DialogContent>
     </Dialog>

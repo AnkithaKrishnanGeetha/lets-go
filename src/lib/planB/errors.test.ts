@@ -70,10 +70,10 @@ describe("acceptErrorFrom (REQ-2.6)", () => {
       kind: "offline",
     });
   });
-  it("says the trip is gone on a 404", () => {
+  it("keeps a 404 ambiguous until the trip is checked (Plan B off or trip gone)", () => {
     expect(
-      acceptErrorFrom(new ApiClientError("x", 404, [], "not_found")),
-    ).toEqual({ kind: "trip_gone", message: "This trip no longer exists." });
+      acceptErrorFrom(new ApiClientError("x", 404, [], "not_found")).kind,
+    ).toBe("not_found");
   });
   it("uses the trip-days sentence outside the trip dates", () => {
     expect(

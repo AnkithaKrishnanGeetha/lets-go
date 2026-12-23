@@ -22,7 +22,7 @@ type Props = {
   /** "Confirm" failed: shown above the cards, which stay usable. */
   acceptError?: PlanBError | null;
   /** "Choose this" on a card: carries that card's own request ID (REQ-2.6, decision 39). */
-  onChoose: (choice: PendingChoice) => void;
+  onChoose: (choice: PendingChoice, trigger: HTMLElement) => void;
 };
 
 const secondary =
@@ -82,12 +82,15 @@ export function OptionsStep({
               <OptionCard
                 key={option.id}
                 view={optionCardView(option, { transport, today, nowTime })}
-                onChoose={() =>
-                  onChoose({
-                    requestId: set.requestId,
-                    optionId: option.id,
-                    name: option.name,
-                  })
+                onChoose={(trigger) =>
+                  onChoose(
+                    {
+                      requestId: set.requestId,
+                      optionId: option.id,
+                      name: option.name,
+                    },
+                    trigger,
+                  )
                 }
               />
             ))}

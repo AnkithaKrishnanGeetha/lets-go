@@ -14,13 +14,21 @@ type Props = {
   saving: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Where the focus goes when the confirmation closes (Radix would guess; Safari loses it). */
+  onCloseFocus: () => void;
 };
 
 /**
  * "Please check any booked activities yourself" with Confirm and Cancel (REQ-2.6). Cancel changes
  * nothing. While saving, both buttons are disabled and Confirm says "Saving…".
  */
-export function ConfirmChoice({ pending, saving, onConfirm, onCancel }: Props) {
+export function ConfirmChoice({
+  pending,
+  saving,
+  onConfirm,
+  onCancel,
+  onCloseFocus,
+}: Props) {
   return (
     <Dialog
       open={pending !== null}
@@ -28,7 +36,13 @@ export function ConfirmChoice({ pending, saving, onConfirm, onCancel }: Props) {
         if (!open) onCancel();
       }}
     >
-      <DialogContent className="border border-white/20 bg-[#0a1a30] text-white">
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onCloseFocus();
+        }}
+        className="border border-white/20 bg-[#0a1a30] text-white"
+      >
         <DialogTitle>{planBTexts.confirmTitle}</DialogTitle>
         <DialogDescription className="text-white">
           {pending ? `${pending.name}. ` : ""}

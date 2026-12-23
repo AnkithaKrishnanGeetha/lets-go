@@ -41,6 +41,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-28 | PR #35 review (task 11d) | Daily view: "Change of plan?" is not at the screen bottom on a short day | fixed in 11e |
 | B-29 | Code review of task 11e | Plan B pop-up: where the location came from is kept outside the session state | open |
 | B-30 | Code review of task 11e | Trips made in the form have no outdoor activities, so "Plan B for rain" never shows | open |
+| B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -262,3 +263,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** decide with the owner (CLAUDE.md 14.7): either set the type from the matched place's category when the trip is saved (a rule-based mapping like `activityTypeForCategory`, needs the place category from the places search), or add an Indoor/Outdoor choice to each activity in the form, or wait for the AI reading. Update REQ-1.3/1.4 first.
 - **Where:** `src/lib/tripForm/toTripCandidate.ts`, `src/server/trips/`, `docs/requirements.md` REQ-1.3, REQ-1.4.
 - **Status:** open (decision). Target: before the 2 Jan demo if "Plan B for rain" should be shown.
+
+## B-31: The affected activity is matched by day, time and name only
+
+- **Problem:** the server finds the activity a Plan B replaces by day, time and name (`src/server/planb/resolveAffectedActivity.ts`, first match). If an indoor and an outdoor activity share the same name and time on the same day, "Plan B for rain" on the outdoor card can make Confirm replace the indoor one. REQ-2.6 says "All other activities stay unchanged."
+- **Likelihood and impact:** very low (two activities with the same name at the same time). The wrong activity is replaced; the traveller sees it on the daily view.
+- **Proposed fix:** send the activity's type (or its row ID) with `affectedActivity` and match on it on the server. That changes the shared schema `planBRequestSchema` in `src/shared/` (CLAUDE.md 2.12: propose first, owner approval), plus a server test with two same-named activities.
+- **Where:** `src/shared/planBApi.ts`, `src/server/planb/resolveAffectedActivity.ts`, `src/lib/planB/requestBody.ts`.
+- **Status:** open. Target: a later Plan B task (owner agreed not to fix it in 11e).
