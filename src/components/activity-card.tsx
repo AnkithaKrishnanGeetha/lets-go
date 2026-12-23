@@ -1,5 +1,6 @@
 import { House, MapPin, TreePine } from "lucide-react";
 import type { ReactNode } from "react";
+import { cardStyle } from "@/components/card-style";
 import { PlanBBadge } from "@/components/plan-b-badge";
 import { RainLikelyBadge } from "@/components/rain-likely-badge";
 import { showPlaceName } from "@/lib/dayView";
@@ -22,14 +23,14 @@ export function ActivityCard({
   details,
 }: Props) {
   return (
-    <div className="flex gap-3 rounded-2xl border border-white/10 bg-white/10 p-4 text-white backdrop-blur">
+    <div className={`flex gap-3 p-4 ${cardStyle}`}>
       {thumbnail}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h3 className="text-base font-bold text-white">
+        <h3 className="text-base font-bold text-neutral-900">
           {activity.name}
           {activity.isPlanB && <PlanBBadge />}
         </h3>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-white">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-neutral-800">
           {activity.type !== "unknown" && (
             <p className="flex items-center gap-1.5">
               {activity.type === "outdoor" ? (
@@ -50,7 +51,7 @@ export function ActivityCard({
         {details}
         {rainLikely && (
           <div>
-            <RainLikelyBadge />
+            <RainLikelyBadge activity={activity} />
           </div>
         )}
       </div>

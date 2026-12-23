@@ -30,8 +30,15 @@ function Fact({
   );
 }
 
-/** One option (REQ-2.3). "Choose this" is shown but disabled until 11e adds the confirm step. */
-export function OptionCard({ view }: { view: OptionCardView }) {
+/** One option (REQ-2.3). "Choose this" asks for the confirmation (REQ-2.6). */
+export function OptionCard({
+  view,
+  onChoose,
+}: {
+  view: OptionCardView;
+  /** Gets the tapped button, so the focus can go back to it after the confirmation. */
+  onChoose: (trigger: HTMLElement) => void;
+}) {
   const TravelIcon = view.travelMode === "drive" ? Car : Footprints;
   const WeatherIcon = view.rainy ? CloudRain : CloudSun;
   return (
@@ -40,7 +47,7 @@ export function OptionCard({ view }: { view: OptionCardView }) {
         <CategoryIcon category={view.category} />
         <div className="min-w-0">
           <h3 className="text-lg font-bold">{view.name}</h3>
-          <p className="text-sm font-medium text-white/90">{view.category}</p>
+          <p className="text-sm font-medium text-white">{view.category}</p>
         </div>
       </div>
       <div className="grid gap-1.5">
@@ -76,8 +83,8 @@ export function OptionCard({ view }: { view: OptionCardView }) {
       ) : null}
       <button
         type="button"
-        disabled
-        className="mt-auto min-h-11 rounded-full bg-teal-700 px-6 font-semibold text-white disabled:opacity-50"
+        onClick={(event) => onChoose(event.currentTarget)}
+        className="mt-auto min-h-11 rounded-full bg-teal-700 px-6 font-semibold text-white hover:bg-teal-600 focus-visible:ring-2 focus-visible:ring-teal-300"
       >
         {planBTexts.chooseThis}
       </button>

@@ -1,4 +1,4 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { E2E_PLACE_ID } from "./localDatabase";
 
 /** A date as YYYY-MM-DD, `offset` days from today, in this computer's time zone (the browser's too). */
@@ -73,3 +73,12 @@ export const tripInTheFuture = (request: APIRequestContext) =>
 /** A trip that ended last week. */
 export const tripInThePast = (request: APIRequestContext) =>
   createTrip(request, -10, -8);
+
+/**
+ * Fixes the browser's clock to today at `time` ("HH:mm", local), so tests that depend on the time
+ * of day ("Next up", "already planned" wording) give the same answer at any hour (B-24). Timers
+ * still run normally. Call it before `page.goto`.
+ */
+export async function freezeClock(page: Page, time = "10:00"): Promise<void> {
+  await page.clock.setFixedTime(new Date(`${dayFromToday(0)}T${time}:00`));
+}

@@ -1,33 +1,40 @@
 import { dayTexts } from "@/components/trip-texts";
-import { PlanBEntry } from "@/components/plan-b/plan-b-entry";
+import { PlanBButton } from "@/components/plan-b/plan-b-button";
 import type { TripRole } from "@/lib/tripTabs";
-import { planBAvailability } from "@/lib/planB/availability";
+import { planBButtonState } from "@/lib/planB/availability";
 import type { Trip } from "@/shared/trip";
 
-type Props = { role: TripRole; token: string; trip: Trip; today: string };
+type Props = {
+  role: TripRole;
+  trip: Trip;
+  today: string;
+  /** The day this page shows. */
+  date: string;
+};
 
 /**
- * The owner's "Change of plan?" button (REQ-2.1, 3.1): stays at the bottom of the screen (above
- * the phone tab bar). Enabled only on a trip day; otherwise disabled with the reason. The share
+ * The owner's "Change of plan?" button (REQ-2.1, 3.1): is fixed at the bottom of the screen (above
+ * the phone tab bar), also on a short or empty day (B-28). Enabled only on a trip day; otherwise disabled with the reason. The share
  * link never shows it.
  */
-export function DayActions({ role, token, trip, today }: Props) {
+export function DayActions({ role, trip, today, date }: Props) {
   if (role !== "owner") return null;
-  const availability = planBAvailability(trip, today);
+  const state = planBButtonState(trip, today, date);
+  if (state.kind === "hidden") return null;
   return (
     <div
       data-plan-b-actions
-      className="sticky bottom-20 z-10 flex flex-col items-center gap-2 md:bottom-4"
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-10 flex flex-col items-center gap-2 px-5 md:bottom-4 [&>*]:pointer-events-auto"
     >
-      {availability.enabled ? (
-        <PlanBEntry token={token} trip={trip} today={today} />
+      {state.kind === "enabled" ? (
+        <PlanBButton />
       ) : (
         <>
           <button
             type="button"
             disabled
             aria-describedby="something-changed-hint"
-            className="min-h-11 rounded-full border border-white/40 px-8 font-semibold text-white/70"
+            className="min-h-11 rounded-full border border-white/70 bg-white/20 px-8 font-semibold text-white/80"
           >
             {dayTexts.changeOfPlan}
           </button>
@@ -35,7 +42,7 @@ export function DayActions({ role, token, trip, today }: Props) {
             id="something-changed-hint"
             className="text-center text-sm font-medium text-white drop-shadow-md"
           >
-            {availability.message}
+            {state.message}
           </span>
         </>
       )}

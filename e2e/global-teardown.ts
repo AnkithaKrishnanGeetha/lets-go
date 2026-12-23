@@ -14,6 +14,13 @@ export default async function globalTeardown() {
   }
   const sql = postgres(url as string);
   try {
+    // The anonymous events have no link to the trip (they outlive it, decision O1), so they go
+    // first, found through the test trips' anonymous IDs.
+    const events = await sql`
+      delete from events where anonymous_trip_id in
+        (select anonymous_trip_id from trips where destination_place_id = ${E2E_PLACE_ID})
+      returning id`;
+    console.log(`e2e cleanup: deleted ${events.length} test event(s)`);
     const rows = await sql`
       delete from trips where destination_place_id = ${E2E_PLACE_ID} returning id`;
     console.log(`e2e cleanup: deleted ${rows.length} test trip(s)`);

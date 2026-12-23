@@ -52,7 +52,9 @@ export default defineConfig({
         "src/lib/tripForm/usePlaceSearch.ts",
         "src/lib/planB/usePlanB.ts",
         "src/components/plan-b/plan-b-dialog.tsx",
-        "src/components/plan-b/plan-b-entry.tsx",
+        "src/components/plan-b/plan-b-provider.tsx",
+        "src/lib/planB/useAccept.ts",
+        "src/lib/useToast.ts",
       ],
       reporter: ["text-summary", "text", "html"],
       // The rule (CLAUDE.md §10.8): `npm run test:coverage` fails when any overall measure is under 80 % (not per file).

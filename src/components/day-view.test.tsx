@@ -4,6 +4,8 @@ import type { Activity } from "@/shared/activity";
 import type { GetWeatherResponse } from "@/shared/weatherApi";
 import { ActivityCard } from "./activity-card";
 import { DayActions } from "./day-actions";
+import { DayCard } from "./day-card";
+import { cardStyle } from "./card-style";
 import { DayActivities } from "./day-activities";
 import { DayHeader } from "./day-header";
 import { DayNotFound } from "./day-not-found";
@@ -267,7 +269,7 @@ describe("empty day and owner button (REQ-3.1)", () => {
       autoDeleteAfterTrip: false,
       activities: [],
     };
-    const props = { token: "tok", trip, today: "2026-06-01" };
+    const props = { trip, today: "2026-06-01", date: "2026-06-15" };
     const owner = renderToStaticMarkup(<DayActions role="owner" {...props} />);
     expect(owner).toMatch(
       /<button[^>]*disabled[^>]*>Change of plan\?<\/button>/,
@@ -284,5 +286,109 @@ describe("empty day and owner button (REQ-3.1)", () => {
     expect(renderToStaticMarkup(<DayActions role="share" {...props} />)).toBe(
       "",
     );
+  });
+  it("is gone on a past day and disabled with 'works on the day itself' on a later day (REQ-3.1)", () => {
+    const trip = {
+      destination: {
+        name: "Heidelberg",
+        placeId: "p",
+        location: { lat: 49.4, lng: 8.69 },
+      },
+      startDate: "2026-06-14",
+      endDate: "2026-06-17",
+      group: { adults: 2, childrenAges: [] },
+      transport: "walking_public_transport" as const,
+      autoDeleteAfterTrip: false,
+      activities: [],
+    };
+    expect(
+      renderToStaticMarkup(
+        <DayActions
+          role="owner"
+          trip={trip}
+          today="2026-06-15"
+          date="2026-06-14"
+        />,
+      ),
+    ).toBe("");
+    const later = renderToStaticMarkup(
+      <DayActions
+        role="owner"
+        trip={trip}
+        today="2026-06-15"
+        date="2026-06-16"
+      />,
+    );
+    expect(later).toMatch(
+      /<button[^>]*disabled[^>]*>Change of plan\?<\/button>/,
+    );
+    expect(later).toContain(
+      "Plan B works on the day itself. To change this day&#x27;s plans, edit your trip.",
+    );
+  });
+});
+
+describe("Create trip look on the overview and the daily view (owner request c)", () => {
+  it("gives the day card the shared white card style with dark text", () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <DayCard
+          token="tok"
+          card={{
+            date: "2026-06-14",
+            dayIndex: 1,
+            heading: "Day 1",
+            activityCount: 2,
+            isToday: false,
+          }}
+        />
+      </ul>,
+    );
+    expect(html).toContain(cardStyle);
+    expect(cardStyle).toContain("bg-white/60");
+    expect(cardStyle).toContain("text-neutral-900");
+    expect(html).not.toContain("bg-white/10");
+  });
+  it("gives the activity card the same style", () => {
+    const html = renderToStaticMarkup(
+      <ActivityCard
+        activity={{
+          day: "2026-06-14",
+          name: "Castle",
+          type: "outdoor",
+          isPlanB: false,
+        }}
+        rainLikely={false}
+      />,
+    );
+    expect(html).toContain(cardStyle);
+    expect(html).not.toContain("bg-white/10");
+  });
+});
+
+describe("'Change of plan?' sits at the bottom of the screen (B-28)", () => {
+  it("is fixed to the bottom of the screen, above the phone tab bar, whatever the length of the day", () => {
+    const html = renderToStaticMarkup(
+      <DayActions
+        role="owner"
+        trip={{
+          destination: {
+            name: "Heidelberg",
+            placeId: "p",
+            location: { lat: 49.4, lng: 8.69 },
+          },
+          startDate: "2026-06-14",
+          endDate: "2026-06-17",
+          group: { adults: 2, childrenAges: [] },
+          transport: "walking_public_transport",
+          autoDeleteAfterTrip: false,
+          activities: [],
+        }}
+        today="2026-06-01"
+        date="2026-06-14"
+      />,
+    );
+    expect(html).toMatch(/data-plan-b-actions[^>]*class="[^"]*\bfixed\b/);
+    expect(html).toContain("bottom-20");
   });
 });

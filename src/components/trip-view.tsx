@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { photoText } from "@/components/card-style";
 import { DayCard } from "@/components/day-card";
 import { TripSummary } from "@/components/trip-summary";
 import { dayCards } from "@/lib/tripOverview";
@@ -41,18 +42,18 @@ export function TripView({ data, token, role, today }: Props) {
             type="button"
             disabled
             aria-describedby="edit-trip-hint"
-            className="min-h-11 rounded-full border border-white/30 px-6 font-medium text-white/60"
+            className="min-h-11 rounded-full border border-white/70 bg-white/20 px-6 font-semibold text-white/80"
           >
             Edit trip
           </button>
-          <span id="edit-trip-hint" className="text-sm text-white/70">
+          <span id="edit-trip-hint" className={`text-sm ${photoText}`}>
             Coming soon
           </span>
         </div>
       )}
 
       <section aria-labelledby="days-heading">
-        <h2 id="days-heading" className="mb-3 text-lg font-semibold">
+        <h2 id="days-heading" className={`mb-3 text-lg font-bold ${photoText}`}>
           Your days
         </h2>
         <ul className="flex flex-col gap-3">

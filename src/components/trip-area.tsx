@@ -3,11 +3,13 @@
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/toast";
 import { TripNotFound } from "@/components/trip-not-found";
 import { TripProvider } from "@/components/trip-context";
 import { TripTabBar } from "@/components/trip-tab-bar";
 import { tripTexts } from "@/components/trip-texts";
 import { todayIso } from "@/lib/tripForm/pastDates";
+import { useToast } from "@/lib/useToast";
 import { useTrip } from "@/lib/useTrip";
 
 /**
@@ -24,6 +26,7 @@ export function TripArea({
 }) {
   const trip = useTrip(token);
   const pathname = usePathname();
+  const { message, show } = useToast();
   // Device-local date, read once per visit (limitation: follow-up F20).
   const [today] = useState(() => todayIso());
 
@@ -40,10 +43,18 @@ export function TripArea({
             pathname={pathname}
           />
           <TripProvider
-            value={{ token, role: "owner", data: trip.data, today }}
+            value={{
+              token,
+              role: "owner",
+              data: trip.data,
+              today,
+              refreshTrip: trip.reload,
+              showToast: show,
+            }}
           >
             {children}
           </TripProvider>
+          <Toast message={message} />
         </>
       ) : (
         <main className="mx-auto w-full max-w-2xl px-5 py-8">

@@ -39,7 +39,7 @@ export function LocationStep({
       <h3 className="text-lg font-bold text-white">
         {planBTexts.locationTitle}
       </h3>
-      <p className="text-sm text-white/90">{planBTexts.locationDisclosure}</p>
+      <p className="text-sm text-white">{planBTexts.locationDisclosure}</p>
       {failed ? (
         <p role="alert" className="text-sm font-semibold text-red-300">
           {planBTexts.locationFailed}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createLatestOnly } from "@/lib/latestOnly";
 import { getTrip } from "@/lib/apiClient";
 import type { GetTripResponse } from "@/shared/tripApi";
 
@@ -14,9 +15,11 @@ type Answer = { key: string; load: Exclude<TripLoad, { status: "loading" }> };
 
 /**
  * Loads the trip for an owner token. Glue only: the API call and its errors are in apiClient.
- * `retry` asks again after an error. An answer only counts while it belongs to the current token.
+ * `retry` asks again after an error; `reload` refreshes quietly. An answer only counts while it belongs to the current token.
  */
-export function useTrip(ownerToken: string): TripLoad & { retry: () => void } {
+export function useTrip(
+  ownerToken: string,
+): TripLoad & { retry: () => void; reload: () => Promise<boolean> } {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${ownerToken}#${attempt}`;
@@ -47,7 +50,28 @@ export function useTrip(ownerToken: string): TripLoad & { retry: () => void } {
     return () => controller.abort();
   }, [ownerToken, key]);
 
+  /**
+   * Asks for the trip again without going back to "Loading…" (the pages stay as they are until the
+   * new data arrives). Used after a Plan B was accepted. Resolves to false when it failed: what
+   * is on screen stays, and the caller says so (the accept itself already succeeded).
+   */
+  // Two choices in quick succession start two reloads: only the newest answer may be shown, or an
+  // older plan could come back on screen (review of PR #36).
+  const reloads = useRef(createLatestOnly());
+  const reload = useCallback(async (): Promise<boolean> => {
+    const seq = reloads.current.next();
+    try {
+      const data = await getTrip(ownerToken);
+      if (!reloads.current.isCurrent(seq)) return true; // a newer reload takes over
+      if (!data) return false;
+      setAnswer({ key, load: { status: "ready", data } });
+      return true;
+    } catch {
+      return !reloads.current.isCurrent(seq); // only the newest reload's failure counts
+    }
+  }, [ownerToken, key]);
+
   const load: TripLoad =
     answer?.key === key ? answer.load : { status: "loading" };
-  return { ...load, retry: () => setAttempt((n) => n + 1) };
+  return { ...load, retry: () => setAttempt((n) => n + 1), reload };
 }

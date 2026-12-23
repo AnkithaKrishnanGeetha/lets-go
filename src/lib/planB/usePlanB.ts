@@ -4,11 +4,16 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { createPlanB, getTrip } from "@/lib/apiClient";
 import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
-import { tripDaysMessage } from "./availability";
+import { tripDaysMessage, type TripDates } from "./availability";
 import type { Activity } from "@/shared/activity";
 import type { DisruptionType, LatLng } from "@/shared/common";
 import { MAX_REFRESHES } from "@/shared/planBApi";
-import { getDeviceLocation } from "./deviceLocation";
+import {
+  getDeviceLocation,
+  isLocationGranted,
+  locationIfAllowed,
+} from "./deviceLocation";
+import { createLatestOnly } from "@/lib/latestOnly";
 import { notFoundError, planBErrorFrom } from "./errors";
 import { buildPlanBRequest } from "./requestBody";
 import {
@@ -23,7 +28,7 @@ type Options = {
   /** The trip's destination: used when the traveller skips the location step. */
   destination: LatLng;
   /** The trip's dates, for the message when the server refuses a day that is not a trip day. */
-  tripDates: { startDate: string; endDate: string };
+  tripDates: TripDates;
 };
 
 function isAbort(error: unknown): boolean {
@@ -40,6 +45,12 @@ export function usePlanB({ token, destination, tripDates }: Options) {
   const stateRef = useRef<PlanBState>(state);
   const busyRef = useRef(false);
   const controllerRef = useRef<AbortController | null>(null);
+  // B-25: every device-location request gets a number; only the newest answer counts, and
+  // "Change location", "Skip" or a chosen place make older ones stale.
+  const locationSeq = useRef(createLatestOnly());
+  // The location in the state came from the trip-destination fallback of "Plan B for rain" (not
+  // chosen by the traveller): a later reason tap must not reuse it silently (REQ-2.1, decision 24).
+  const fromFallbackRef = useRef(false);
 
   useEffect(() => {
     stateRef.current = state;
@@ -119,22 +130,85 @@ export function usePlanB({ token, destination, tripDates }: Options) {
     [send],
   );
 
+  /**
+   * Starts without the location step: waits at once, takes the device position if the browser
+   * already allows it and sends. `fallback` is the trip destination for "Plan B for rain"; with
+   * no fallback (a reason tap) a position that does not come sends the traveller to the step.
+   */
+  const startDirect = useCallback(
+    async (
+      reason: { type: DisruptionType; text: string },
+      affected: Activity | null,
+      fallback: LatLng | null,
+    ) => {
+      busyRef.current = true;
+      dispatch({ type: "reason_chosen", reason, affected, direct: true });
+      const seq = locationSeq.current.next();
+      const device = await locationIfAllowed();
+      if (!locationSeq.current.isCurrent(seq)) return; // the pop-up moved on meanwhile
+      const location = device ?? fallback;
+      fromFallbackRef.current = device === null && location !== null;
+      if (!location) {
+        busyRef.current = false;
+        dispatch({ type: "direct_failed" });
+        return;
+      }
+      dispatch({ type: "location_chosen", location });
+      void send("first", reason, location, affected);
+    },
+    [send],
+  );
+
   const chooseReason = useCallback(
-    (
+    async (
       reason: { type: DisruptionType; text: string },
       shownNextUp: Activity | null,
     ) => {
-      const { location } = stateRef.current;
-      // The request names the activity the pop-up showed as "Next up", not a second reading of the clock.
-      dispatch({ type: "reason_chosen", reason, affected: shownNextUp });
-      if (location) startFirst(reason, location, shownNextUp);
+      if (busyRef.current) return;
+      const location = fromFallbackRef.current
+        ? null
+        : stateRef.current.location;
+      if (location) {
+        // The request names the activity the pop-up showed as "Next up", not a second reading of the clock.
+        dispatch({ type: "reason_chosen", reason, affected: shownNextUp });
+        startFirst(reason, location, shownNextUp);
+        return;
+      }
+      // B-27: location already allowed in this browser: no location step. Asking the Permissions
+      // API never prompts; the guard keeps a second tap out while it answers.
+      busyRef.current = true;
+      const granted = await isLocationGranted();
+      if (granted) {
+        void startDirect(reason, shownNextUp, null);
+        return;
+      }
+      busyRef.current = false;
+      const forgetLocation = fromFallbackRef.current;
+      fromFallbackRef.current = false;
+      dispatch({
+        type: "reason_chosen",
+        reason,
+        affected: shownNextUp,
+        forgetLocation,
+      });
     },
-    [startFirst],
+    [startFirst, startDirect],
+  );
+
+  /** F23: "Plan B for rain" on an activity: no reason step, no location step. */
+  const startRain = useCallback(
+    (activity: Activity) => {
+      if (busyRef.current) return;
+      void startDirect({ type: "rain", text: "" }, activity, destination);
+    },
+    [startDirect, destination],
   );
 
   const chooseLocation = useCallback(
     (location: LatLng) => {
       const { reason, affected } = stateRef.current;
+      locationSeq.current.bump(); // a device answer still on its way is now stale
+      fromFallbackRef.current = false;
       dispatch({ type: "location_chosen", location });
       if (reason) startFirst(reason, location, affected);
     },
@@ -143,10 +217,12 @@ export function usePlanB({ token, destination, tripDates }: Options) {
 
   const requestDeviceLocation = useCallback(async () => {
     if (stateRef.current.locating) return;
+    const seq = locationSeq.current.next();
     dispatch({ type: "locating" });
     const result = await getDeviceLocation();
-    // A late answer (the browser prompt was left open and the traveller skipped meanwhile) must
-    // not start a second session: only the location step may take a device position.
+    // A late answer (the browser prompt was left open and the traveller skipped, changed the
+    // location or the reason meanwhile) must not start a second session (B-25).
+    if (!locationSeq.current.isCurrent(seq)) return;
     if (stateRef.current.step !== "location") return;
     if (result.ok) chooseLocation(result.location);
     else dispatch({ type: "location_failed" });
@@ -190,8 +266,20 @@ export function usePlanB({ token, destination, tripDates }: Options) {
     skipToDestination,
     refresh,
     retry,
-    changeReason: () => dispatch({ type: "change_reason" }),
-    changeLocation: () => dispatch({ type: "change_location" }),
+    startRain,
+    /** A choice was saved: the plan now holds `activity` instead of the affected one. */
+    accepted: (activity: Activity) => dispatch({ type: "accepted", activity }),
+    changeReason: () => {
+      if (stateRef.current.busy) return; // the reducer ignores it too (B-20)
+      locationSeq.current.bump();
+      dispatch({ type: "change_reason" });
+    },
+    changeLocation: () => {
+      if (stateRef.current.busy) return;
+      locationSeq.current.bump();
+      fromFallbackRef.current = false;
+      dispatch({ type: "change_location" });
+    },
     earlier: () => dispatch({ type: "earlier" }),
     newer: () => dispatch({ type: "newer" }),
     showOptions: () => dispatch({ type: "show_options" }),
