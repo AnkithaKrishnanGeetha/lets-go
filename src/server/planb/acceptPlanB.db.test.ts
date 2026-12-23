@@ -473,7 +473,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(rows[0]).toMatchObject({ name: a.name, time: "09:20" });
     });
 
-    it("the first choice may come from a refreshed set: it replaces that request's affected activity", async () => {
+    it("the first choice may come from a refreshed set: it still replaces the activity the session was about", async () => {
       const trip = await newTrip();
       const castle = (await rowsOf(trip.tripId)).find(
         (row) => row.name === "Castle",
@@ -892,7 +892,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       });
     });
 
-    it("a refresh copies the session's activity: its row ID is the first request's", async () => {
+    it("a refresh before any choice finds the same activity as the first request did (Castle at 09:00)", async () => {
       const trip = await newTrip();
       const castle = (await rowsOf(trip.tripId)).find(
         (row) => row.name === "Castle",
@@ -905,6 +905,83 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .select()
         .from(planBRequests)
         .where(eq(planBRequests.id, second.requestId));
+      expect(saved.affectedActivityId).toBe(castle.id);
+    });
+
+    it("before any choice a refresh works like a first request: an unknown activity is refused, the next upcoming one is taken when none is named", async () => {
+      const trip = await newTrip([lunch]);
+      const rows = await rowsOf(trip.tripId);
+      const lunchRow = rows.find((row) => row.name === "Lunch")!;
+      const first = await plan(trip.ownerToken);
+      const at1030 = { day: now.day, time: "10:30" };
+
+      // A named activity that is not on today's plan: 400, exactly as for a first request.
+      const zoo = await requestPlanB(
+        trip.ownerToken,
+        {
+          ...request,
+          now: at1030,
+          affectedActivity: { day: now.day, time: "11:00", name: "Zoo" },
+          refreshOfRequestId: first.requestId,
+        },
+        providers,
+      );
+      expect(zoo).toMatchObject({ kind: "invalid", path: "affectedActivity" });
+
+      // None named at 10:30: Castle (10:00) is past, so the next upcoming activity is Lunch.
+      const omitted = await requestPlanB(
+        trip.ownerToken,
+        { ...request, now: at1030, refreshOfRequestId: first.requestId },
+        providers,
+      );
+      expect(omitted.kind).toBe("ok");
+      if (omitted.kind !== "ok") return;
+      const [saved] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, omitted.response.requestId));
+      expect(saved.affectedActivityId).toBe(lunchRow.id);
+      expect(saved.affectedActivity?.name).toBe("Lunch");
+    });
+
+    it("before any choice a refresh may name the activity, as the first request did", async () => {
+      const trip = await newTrip([lunch]);
+      const first = await plan(trip.ownerToken);
+      const named = await requestPlanB(
+        trip.ownerToken,
+        {
+          ...request,
+          affectedActivity: { day: now.day, time: "10:00", name: "Castle" },
+          refreshOfRequestId: first.requestId,
+        },
+        providers,
+      );
+      expect(named.kind).toBe("ok");
+    });
+
+    it("after a choice a refresh ignores the caller's copy of the activity, even an unknown one", async () => {
+      const trip = await newTrip();
+      const castle = (await rowsOf(trip.tripId)).find(
+        (row) => row.name === "Castle",
+      )!;
+      const first = await plan(trip.ownerToken);
+      await accept(trip.ownerToken, first.requestId, first.options[0].id);
+      const refresh = await requestPlanB(
+        trip.ownerToken,
+        {
+          ...request,
+          now: { day: now.day, time: "09:12" },
+          affectedActivity: { day: now.day, time: "11:00", name: "Zoo" },
+          refreshOfRequestId: first.requestId,
+        },
+        providers,
+      );
+      expect(refresh.kind).toBe("ok");
+      if (refresh.kind !== "ok") return;
+      const [saved] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, refresh.response.requestId));
       expect(saved.affectedActivityId).toBe(castle.id);
     });
 

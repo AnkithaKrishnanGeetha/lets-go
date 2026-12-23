@@ -79,8 +79,8 @@ export const requestPlanB = traced(
 
     let refreshCount = 0;
     let excludedPlaceIds: string[] = [];
-    // Set for a refresh: the session's own activity, read by ID (see below).
-    let sessionActivityId: string | null | undefined;
+    // Set for a refresh after a choice: the row that choice made, read by ID (see below).
+    let chosenActivityId: string | null = null;
     if (request.refreshOfRequestId) {
       const source = await findRefreshSource(
         stored.trip.id,
@@ -104,21 +104,21 @@ export const requestPlanB = traced(
       }
       refreshCount = source.refreshCount + 1;
       excludedPlaceIds = source.shownPlaceIds;
-      sessionActivityId = source.sessionActivityId;
+      chosenActivityId = source.chosenActivityId;
     }
 
-    // A refresh is about the SAME activity as its session, read by ID: after a choice that row has
-    // another name and time, so the caller's copy (or "the next upcoming activity") would no longer
-    // match or could point at a different activity (REQ-2.5, 2.6; decision #39). A first request
-    // looks the activity up from the caller's copy as before.
-    const affected =
-      sessionActivityId === undefined
-        ? resolveAffectedActivity(
-            trip.activities,
-            request.now,
-            request.affectedActivity,
-          )
-        : sessionActivityOf(stored, trip, sessionActivityId);
+    // Before any choice, a refresh finds the activity exactly like a first request (REQ-2.1: the one
+    // the caller names, which must be on today's plan, else the next upcoming one). After a choice
+    // that row has another name and time, so the caller's copy would no longer match and "the next
+    // upcoming activity" could be a different one: the refresh then keeps the SAME row, by ID
+    // (REQ-2.5, 2.6; decision #39), and ignores the caller's copy.
+    const affected = chosenActivityId
+      ? chosenActivityOf(stored, trip, chosenActivityId)
+      : resolveAffectedActivity(
+          trip.activities,
+          request.now,
+          request.affectedActivity,
+        );
     if (!affected.ok) {
       return {
         kind: "invalid",
@@ -186,11 +186,11 @@ export const requestPlanB = traced(
   },
 );
 
-/** The activity of a Plan B session, by its row ID; none when the session had none or it was deleted. */
-function sessionActivityOf(
+/** The activity a Plan B choice made, by its row ID; none when it was deleted in the meantime. */
+function chosenActivityOf(
   stored: { activities: { id: string }[] },
   trip: Trip,
-  id: string | null,
+  id: string,
 ): { ok: true; activity: Activity | undefined } {
   const index = stored.activities.findIndex((row) => row.id === id);
   return {

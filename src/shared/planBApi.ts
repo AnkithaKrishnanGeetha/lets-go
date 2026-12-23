@@ -20,8 +20,9 @@ export const planBRequestSchema = z.strictObject({
   /**
    * The activity to replace, as the daily view shows it (day, time, name). It must be an activity
    * of the trip on today's date. Absent: the server takes the next upcoming activity today, if any.
-   * Ignored on a refresh ("Show other options"): that is about the same activity as its session,
-   * which the server keeps by ID, so a choice made in between cannot make it stale.
+   * On a refresh ("Show other options") it works the same way until the traveller has chosen an
+   * option; after a choice it is ignored, because the server then keeps that activity by ID (the
+   * choice renamed it, so the caller's copy would no longer match).
    */
   affectedActivity: activitySchema
     .pick({ day: true, time: true, name: true })

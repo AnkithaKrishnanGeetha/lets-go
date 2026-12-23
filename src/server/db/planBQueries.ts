@@ -72,10 +72,11 @@ export type RefreshSource = {
   /** The place IDs of every option shown in this Plan B session so far. */
   shownPlaceIds: string[];
   /**
-   * The row of the activity this Plan B session is about: the one the last choice created or
-   * replaced, else the one the first request affected. Null when there is none (any more).
+   * The row the session's last choice created or replaced (REQ-2.6), or null when nothing was
+   * chosen yet (or that row was deleted). After a choice that row has another name and time, so a
+   * refresh must read it by ID; before a choice a refresh works as a first request does.
    */
-  sessionActivityId: string | null;
+  chosenActivityId: string | null;
   /** The refresh that already exists for this request, if any: only the newest request of a session can be refreshed. */
   refreshedBy: StoredRefresh | null;
 };
@@ -161,7 +162,6 @@ export async function findRefreshSource(
   const chain: {
     id: string;
     refreshCount: number;
-    affectedActivityId: string | null;
     acceptedActivityId: string | null;
   }[] = [];
   let nextId: string | null = requestId;
@@ -170,7 +170,6 @@ export async function findRefreshSource(
       .select({
         id: planBRequests.id,
         refreshCount: planBRequests.refreshCount,
-        affectedActivityId: planBRequests.affectedActivityId,
         acceptedActivityId: planBRequests.acceptedActivityId,
         refreshOfRequestId: planBRequests.refreshOfRequestId,
       })
@@ -200,9 +199,7 @@ export async function findRefreshSource(
   return {
     refreshCount: chain[0].refreshCount,
     // The session's state sits on the first request of the chain (the last one found walking back).
-    sessionActivityId:
-      chain[chain.length - 1].acceptedActivityId ??
-      chain[chain.length - 1].affectedActivityId,
+    chosenActivityId: chain[chain.length - 1].acceptedActivityId,
     shownPlaceIds: [...new Set(shown.map((row) => row.placeId))],
     refreshedBy: await findRefreshChild(tripId, requestId),
   };
