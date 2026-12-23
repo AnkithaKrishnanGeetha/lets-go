@@ -10,7 +10,8 @@ type Props = {
   retry: () => void;
 };
 
-const box = "rounded-3xl border border-white/10 bg-white/10 p-4 backdrop-blur";
+const box =
+  "rounded-3xl border border-white/10 bg-white/10 p-4 text-white backdrop-blur";
 
 /**
  * The hourly weather (REQ-3.2): past day = nothing; more than 7 days ahead = a note; otherwise the
@@ -64,13 +65,13 @@ export function WeatherStrip({ window, weather, retry }: Props) {
                 key={hour.hour}
                 className="flex w-16 shrink-0 flex-col items-center gap-1 text-sm md:w-[calc(100%/12)]"
               >
-                <span className="text-white/80">{hour.hour}</span>
+                <span className="font-medium text-white">{hour.hour}</span>
                 <Icon aria-hidden className="size-6 text-teal-300" />
                 <span className="sr-only">{label}</span>
                 <span className="font-semibold">
                   {Math.round(hour.temperatureC)}°
                 </span>
-                <span className="text-white/80">
+                <span className="font-medium text-white">
                   {Math.round(hour.precipitationProbability)} %
                 </span>
               </li>

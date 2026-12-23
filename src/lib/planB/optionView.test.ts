@@ -29,6 +29,7 @@ const option: PlanBOption = {
 const context = {
   transport: "walking_public_transport" as const,
   today: "2026-06-14",
+  nowTime: "12:00",
 };
 
 describe("travel wording (decision 23)", () => {
@@ -49,9 +50,11 @@ describe("optionCardView (REQ-2.3)", () => {
       name: "Kurpfälzisches Museum",
       category: "museum",
       travel: "12 min walk",
+      travelMode: "walk",
       hours: "Open 10:00–18:00",
       hoursUnknown: false,
       weather: "18°C, 62% chance of rain",
+      rainy: true,
       hint: "Indoor · 12 min away · open until 18:00",
       badges: ["Open", "Reachable", "Fits your group", "Before 14:00"],
       alreadyPlanned: null,
@@ -85,6 +88,22 @@ describe("optionCardView (REQ-2.3)", () => {
     );
     expect(view.badges).toEqual(["Open"]);
   });
+  it("marks 50 % rain or more as rainy and uses the drive mode for a car", () => {
+    const at = (probability: number) =>
+      optionCardView(
+        {
+          ...option,
+          weather: { temperatureC: 10, precipitationProbability: probability },
+        },
+        { ...context, transport: "car" },
+      );
+    expect(at(49).rainy).toBe(false);
+    expect(at(50).rainy).toBe(true);
+    expect(at(50).travelMode).toBe("drive");
+    expect(optionCardView({ ...option, weather: null }, context).rainy).toBe(
+      false,
+    );
+  });
   it("says 'Weather unavailable' without weather", () => {
     expect(optionCardView({ ...option, weather: null }, context).weather).toBe(
       "Weather unavailable",
@@ -99,6 +118,13 @@ describe("optionCardView (REQ-2.3)", () => {
     );
     expect(view({ day: "2026-06-14", time: "16:00" })).toBe(
       "Already planned today at 16:00",
+    );
+    // An activity today that is already over is a visit (decision 40).
+    expect(view({ day: "2026-06-14", time: "09:00" })).toBe(
+      "You were here today at 09:00",
+    );
+    expect(view({ day: "2026-06-14", time: "12:00" })).toBe(
+      "Already planned today at 12:00",
     );
     expect(view({ day: "2026-06-13", time: "11:00" })).toBe(
       "You were here on 13 June",

@@ -4,6 +4,7 @@ import { initialPlanBState, type PlanBState } from "@/lib/planB/session";
 import { optionCardView } from "@/lib/planB/optionView";
 import type { Transport } from "@/shared/common";
 import type { PlanBOption } from "@/shared/planBApi";
+import { categoryIconFor, FALLBACK_CATEGORY_ICON } from "./category-icon";
 import { LocationStep } from "./location-step";
 import { OptionCard } from "./option-card";
 import { OptionsStep } from "./options-step";
@@ -31,6 +32,7 @@ const option = (id: string): PlanBOption => ({
 const context = {
   transport: "walking_public_transport" as const,
   today: "2026-06-14",
+  nowTime: "12:00",
 };
 const noop = () => undefined;
 
@@ -51,6 +53,7 @@ const render = (state: PlanBState, transport: Transport = context.transport) =>
       state={state}
       transport={transport}
       today={context.today}
+      nowTime={context.nowTime}
       onRefresh={noop}
       onChangeReason={noop}
       onChangeLocation={noop}
@@ -81,8 +84,46 @@ describe("option card (REQ-2.3)", () => {
     ]) {
       expect(html).toContain(text);
     }
+    // The badges are their own list, so this cannot pass on the "Open 10:00–18:00" hours line.
+    const badges =
+      html.match(/aria-label="Checks passed"[^>]*>(.*?)<\/ul>/)?.[1] ?? "";
+    expect(
+      [...badges.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((match) =>
+        match[1].replace(/<[^>]*>/g, ""),
+      ),
+    ).toEqual(["Open", "Reachable", "Fits your group", "Before 14:00"]);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Choose this<\/button>/);
     expect(html).toContain("min-h-11");
+  });
+  it("has a category icon tile and a small icon before travel, hours and weather", () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <OptionCard view={optionCardView(option("a"), context)} />
+      </ul>,
+    );
+    expect(html).toContain('data-category-icon="museum"');
+    // tile + walking figure + clock + sun/cloud + one check mark per passed badge
+    expect(html.match(/<svg/g)!.length).toBeGreaterThanOrEqual(1 + 3 + 4);
+    expect(html).toContain("lucide-footprints");
+    expect(html).toContain("lucide-clock");
+    expect(html).toContain("lucide-cloud-sun");
+  });
+  it("shows a car for driving and a rain cloud for a rainy hour", () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <OptionCard
+          view={optionCardView(
+            {
+              ...option("a"),
+              weather: { temperatureC: 9, precipitationProbability: 80 },
+            },
+            { ...context, transport: "car" },
+          )}
+        />
+      </ul>,
+    );
+    expect(html).toContain("lucide-car");
+    expect(html).toContain("lucide-cloud-rain");
   });
 });
 
@@ -106,9 +147,7 @@ describe("options step (REQ-2.3, 2.5)", () => {
   it("lays out three cards stacked on a phone and in a row from laptop width", () => {
     const html = render(optionsState());
     expect(html).toContain("lg:grid-cols-3");
-    expect(
-      html.match(/<h3 class="text-lg font-semibold">Museum/g),
-    ).toHaveLength(3);
+    expect(html.match(/<h3 class="text-lg font-bold">Museum/g)).toHaveLength(3);
   });
   it("shows the walking-times note and the 'Choosing comes next.' note", () => {
     expect(render(optionsState())).toContain(
@@ -179,6 +218,22 @@ describe("options step (REQ-2.3, 2.5)", () => {
       expect(html).not.toContain("Back to newer options");
     }
   });
+  it("offers Try again next to a failed refresh, but not for a rate limit", () => {
+    const failed = render(
+      optionsState({
+        error: { kind: "generic", message: "Something went wrong." },
+      }),
+    );
+    expect(failed).toContain("Something went wrong.");
+    expect(failed).toContain("Try again");
+    const limited = render(
+      optionsState({
+        error: { kind: "rate_limited", message: "Please wait." },
+      }),
+    );
+    expect(limited).toContain("Please wait.");
+    expect(limited).not.toContain("Try again");
+  });
   it("shows an error message above the cards and keeps Show other options", () => {
     const html = render(
       optionsState({
@@ -204,20 +259,19 @@ describe("reason step (REQ-2.1, 2.2)", () => {
         onChoose={noop}
       />,
     );
-    for (const label of [
-      "Rain",
-      "Tired",
-      "Bored",
-      "Sick",
-      "Traffic",
-      "Find Plan B",
-    ]) {
+    for (const label of ["Rain", "Tired", "Bored", "Sick", "Traffic"]) {
       expect(html).toContain(label);
     }
+    // The send button has no visible word, so it carries its name for screen readers.
+    expect(html).toContain('aria-label="Find Plan B"');
     expect(html).toContain('maxLength="300"');
     expect(html).toContain("0/300");
     expect(html).toContain("Next up: Castle, 11:00");
-    expect(html.match(/min-h-11/g)!.length).toBeGreaterThanOrEqual(6);
+    // Five reason tiles in two rows (three, then two), each at least 44 px high, plus a 44 px send button.
+    expect(html.match(/col-span-2/g)).toHaveLength(3);
+    expect(html.match(/col-span-3/g)).toHaveLength(2);
+    expect(html.match(/min-h-20/g)).toHaveLength(5);
+    expect(html).toContain("size-11");
   });
   it("says nothing is planned when there is no next activity", () => {
     expect(
@@ -227,11 +281,12 @@ describe("reason step (REQ-2.1, 2.2)", () => {
 });
 
 describe("location step (REQ-2.1, decision 24)", () => {
-  const render = (failed: boolean) =>
+  const render = (failed: boolean, locating = false) =>
     renderToStaticMarkup(
       <LocationStep
         destinationName="Heidelberg"
         failed={failed}
+        locating={locating}
         onUseMyLocation={noop}
         onChoose={noop}
         onSkip={noop}
@@ -251,6 +306,17 @@ describe("location step (REQ-2.1, decision 24)", () => {
     expect(html).toContain("Enter a place instead");
     expect(html).toContain("Skip, use Heidelberg");
   });
+  it("is headed 'Where are you?'", () => {
+    expect(render(false)).toContain("Where are you?");
+  });
+  it("shows a loading state while the device is asked: disabled button, 'Finding your location…'", () => {
+    const html = render(false, true);
+    expect(html).toContain("Finding your location…");
+    expect(html).toMatch(
+      /<button[^>]*disabled[^>]*>Finding your location…<\/button>/,
+    );
+    expect(render(false)).not.toContain("Finding your location…");
+  });
   it("shows the failure message and the place box after the device refuses", () => {
     const html = render(true);
     expect(html).toContain(
@@ -268,5 +334,34 @@ describe("plan b message", () => {
     expect(renderToStaticMarkup(<PlanBMessage text="x" />)).toContain(
       'role="status"',
     );
+  });
+});
+
+describe("category icons", () => {
+  const categories = [
+    "museum",
+    "cinema",
+    "cafe",
+    "aquarium",
+    "shopping_centre",
+    "indoor_play",
+    "spa",
+    "park",
+    "historical",
+    "pharmacy",
+    "bar",
+    "nightclub",
+    "casino",
+    "attraction",
+    "restaurant",
+    "clinic",
+  ];
+  it("gives every known category its own icon", () => {
+    const icons = categories.map(categoryIconFor);
+    expect(icons.every((icon) => icon !== FALLBACK_CATEGORY_ICON)).toBe(true);
+    expect(new Set(icons).size).toBe(categories.length);
+  });
+  it("falls back to a map pin for an unknown category", () => {
+    expect(categoryIconFor("something-new")).toBe(FALLBACK_CATEGORY_ICON);
   });
 });

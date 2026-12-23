@@ -9,7 +9,7 @@ export function PlanBMessage({
   return (
     <p
       role={tone === "error" ? "alert" : "status"}
-      className={`text-sm font-medium ${tone === "error" ? "text-red-700" : "text-neutral-800"}`}
+      className={`text-sm font-medium ${tone === "error" ? "text-red-300" : "text-white"}`}
     >
       {text}
     </p>

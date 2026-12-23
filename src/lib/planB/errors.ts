@@ -29,7 +29,11 @@ export const planBErrorTexts = {
  * switched off and a deleted trip both answer not_found), so it comes back as "not_found" and
  * the caller asks the trip route which of the two it is (see notFoundError).
  */
-export function planBErrorFrom(error: unknown): PlanBError {
+export function planBErrorFrom(
+  error: unknown,
+  /** The trip-days sentence of REQ-2.1, with the dates; used for outside_trip_dates. */
+  outsideTripDatesMessage: string = planBErrorTexts.outsideTripDates,
+): PlanBError {
   if (!(error instanceof ApiClientError)) {
     return { kind: "generic", message: planBErrorTexts.generic };
   }
@@ -45,7 +49,7 @@ export function planBErrorFrom(error: unknown): PlanBError {
   if (error.code === "outside_trip_dates") {
     return {
       kind: "outside_trip_dates",
-      message: planBErrorTexts.outsideTripDates,
+      message: outsideTripDatesMessage,
     };
   }
   if (error.code === "refresh_limit_reached") {

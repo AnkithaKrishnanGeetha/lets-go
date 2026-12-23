@@ -10,6 +10,8 @@ type Props = {
   destinationName: string;
   /** The device refused or timed out. */
   failed: boolean;
+  /** Waiting for the device to answer. */
+  locating: boolean;
   onUseMyLocation: () => void;
   onChoose: (location: LatLng) => void;
   onSkip: () => void;
@@ -22,6 +24,7 @@ type Props = {
 export function LocationStep({
   destinationName,
   failed,
+  locating,
   onUseMyLocation,
   onChoose,
   onSkip,
@@ -33,20 +36,23 @@ export function LocationStep({
 
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-neutral-700">
-        {planBTexts.locationDisclosure}
-      </p>
+      <h3 className="text-lg font-bold text-white">
+        {planBTexts.locationTitle}
+      </h3>
+      <p className="text-sm text-white/90">{planBTexts.locationDisclosure}</p>
       {failed ? (
-        <p role="alert" className="text-sm font-medium text-red-700">
+        <p role="alert" className="text-sm font-semibold text-red-300">
           {planBTexts.locationFailed}
         </p>
       ) : null}
       <button
         type="button"
         onClick={onUseMyLocation}
-        className="min-h-11 rounded-full bg-teal-700 px-6 font-medium text-white hover:bg-teal-800"
+        disabled={locating}
+        aria-busy={locating}
+        className="min-h-11 rounded-full bg-teal-700 px-6 font-semibold text-white hover:bg-teal-600 disabled:opacity-60"
       >
-        {planBTexts.useMyLocation}
+        {locating ? planBTexts.locating : planBTexts.useMyLocation}
       </button>
       {showPlaceBox ? (
         <PlaceSearchBox
@@ -68,7 +74,7 @@ export function LocationStep({
         <button
           type="button"
           onClick={() => setWantsPlace(true)}
-          className="min-h-11 rounded-full border border-teal-700 px-6 font-medium text-teal-900 hover:bg-teal-50"
+          className="min-h-11 rounded-full border border-white/40 px-6 font-semibold text-white hover:bg-white/10"
         >
           {planBTexts.enterPlace}
         </button>
@@ -76,7 +82,7 @@ export function LocationStep({
       <button
         type="button"
         onClick={onSkip}
-        className="min-h-11 rounded-full px-6 font-medium text-teal-900 underline"
+        className="min-h-11 rounded-full px-6 font-medium text-white underline"
       >
         {planBTexts.skip(destinationName)}
       </button>

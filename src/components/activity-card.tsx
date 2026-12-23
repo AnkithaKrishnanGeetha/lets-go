@@ -22,14 +22,14 @@ export function ActivityCard({
   details,
 }: Props) {
   return (
-    <div className="flex gap-3 rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
+    <div className="flex gap-3 rounded-2xl border border-white/10 bg-white/10 p-4 text-white backdrop-blur">
       {thumbnail}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h3 className="font-semibold">
+        <h3 className="text-base font-bold text-white">
           {activity.name}
           {activity.isPlanB && <PlanBBadge />}
         </h3>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/80">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-white">
           {activity.type !== "unknown" && (
             <p className="flex items-center gap-1.5">
               {activity.type === "outdoor" ? (

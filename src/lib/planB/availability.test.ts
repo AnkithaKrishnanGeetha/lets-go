@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planBAvailability } from "./availability";
+import { planBAvailability, tripDaysMessage } from "./availability";
 
 const trip = { startDate: "2026-06-14", endDate: "2026-06-17" };
 
@@ -38,5 +38,13 @@ describe("planBAvailability (REQ-2.1)", () => {
       message:
         "Plan B works on your trip day (14 June). To change your date, edit your trip.",
     });
+  });
+});
+
+describe("tripDaysMessage (REQ-2.1)", () => {
+  it("is the sentence the disabled button and the server refusal both show", () => {
+    expect(tripDaysMessage(trip)).toBe(
+      "Plan B works on your trip days (14–17 June). To change your dates, edit your trip.",
+    );
   });
 });

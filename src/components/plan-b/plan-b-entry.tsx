@@ -9,7 +9,7 @@ import type { Trip } from "@/shared/trip";
 type Props = { token: string; trip: Trip; today: string };
 
 /**
- * The enabled "Something changed?" button and its pop-up. The Plan B session lives here, so
+ * The enabled "Change of plan?" button and its pop-up. The Plan B session lives here, so
  * closing the pop-up with X and opening it again continues where the traveller was.
  */
 export function PlanBEntry({ token, trip, today }: Props) {
@@ -17,16 +17,16 @@ export function PlanBEntry({ token, trip, today }: Props) {
   const planB = usePlanB({
     token,
     destination: trip.destination.location,
-    activities: trip.activities,
+    tripDates: { startDate: trip.startDate, endDate: trip.endDate },
   });
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="min-h-11 rounded-full bg-white px-6 font-semibold text-teal-900 shadow-lg hover:bg-teal-50"
+        className="min-h-11 rounded-full bg-teal-700 px-8 font-semibold text-white shadow-lg hover:bg-teal-600 focus-visible:ring-2 focus-visible:ring-teal-300"
       >
-        {dayTexts.somethingChanged}
+        {dayTexts.changeOfPlan}
       </button>
       <PlanBDialog
         open={open}

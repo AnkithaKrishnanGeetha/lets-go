@@ -48,15 +48,19 @@ export function PlanBDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={wide ? "lg:max-w-4xl" : undefined}>
+      <DialogContent
+        className={`border border-white/20 bg-[#0a1a30] text-white ${wide ? "lg:max-w-4xl" : ""}`}
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <DialogTitle>{planBTexts.title}</DialogTitle>
-            <DialogDescription>{planBTexts.intro}</DialogDescription>
+            <DialogDescription className="text-white/90">
+              {planBTexts.intro}
+            </DialogDescription>
           </div>
           <DialogClose
             aria-label={planBTexts.close}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-neutral-100"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10"
           >
             <X aria-hidden className="size-5" />
           </DialogClose>
@@ -74,6 +78,7 @@ export function PlanBDialog({
           <LocationStep
             destinationName={destinationName}
             failed={state.locationFailed}
+            locating={state.locating}
             onUseMyLocation={planB.requestDeviceLocation}
             onChoose={planB.chooseLocation}
             onSkip={planB.skipToDestination}
@@ -89,14 +94,14 @@ export function PlanBDialog({
               <button
                 type="button"
                 onClick={planB.retry}
-                className="min-h-11 rounded-full bg-teal-700 px-6 font-medium text-white hover:bg-teal-800"
+                className="min-h-11 rounded-full bg-teal-700 px-6 font-semibold text-white hover:bg-teal-600"
               >
                 {planBTexts.tryAgain}
               </button>
               <button
                 type="button"
                 onClick={planB.changeReason}
-                className="min-h-11 rounded-full border border-teal-700 px-5 font-medium text-teal-900 hover:bg-teal-50"
+                className="min-h-11 rounded-full border border-white/40 px-5 font-semibold text-white hover:bg-white/10"
               >
                 {planBTexts.changeReason}
               </button>
@@ -108,6 +113,7 @@ export function PlanBDialog({
             state={state}
             transport={transport}
             today={today}
+            nowTime={timeNow()}
             onRefresh={planB.refresh}
             onChangeReason={planB.changeReason}
             onChangeLocation={planB.changeLocation}

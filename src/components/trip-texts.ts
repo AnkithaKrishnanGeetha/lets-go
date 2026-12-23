@@ -11,7 +11,7 @@ export const dayTexts = {
   notFound: "This day isn't part of your trip",
   backToTrip: "Back to your trip",
   noPlans: "No plans yet. Need ideas?",
-  somethingChanged: "Something changed?",
+  changeOfPlan: "Change of plan?",
   weatherUnavailable: "Weather unavailable",
   weatherLoading: "Loading weather…",
   tooFar: "Forecast available closer to the date",
@@ -20,8 +20,8 @@ export const dayTexts = {
 
 // Texts of the Plan B pop-up (REQ-2.1, 2.2, 2.3, 2.5).
 export const planBTexts = {
-  title: "Something changed?",
-  intro: "Tell us what happened and we'll look for a Plan B nearby.",
+  title: "Change of plan?",
+  intro: "Tap a reason and we'll find your Plan B.",
   close: "Close",
   reasons: [
     { type: "rain", label: "Rain" },
@@ -30,14 +30,15 @@ export const planBTexts = {
     { type: "sick", label: "Sick" },
     { type: "traffic", label: "Traffic" },
   ],
-  freeTextLabel: "Or describe what happened",
-  freeTextPlaceholder: "For example: the museum is closed",
+  freeTextLabel: "Or tell us what happened",
+  freeTextPlaceholder: "e.g. The museum is closed",
   find: "Find Plan B",
   nextUp: (name: string, time: string | undefined) =>
     time ? `Next up: ${name}, ${time}` : `Next up: ${name}`,
   nothingNext: "Nothing planned next today.",
   locationTitle: "Where are you?",
   useMyLocation: "Use my location",
+  locating: "Finding your location…",
   enterPlace: "Enter a place instead",
   placeLabel: "Place",
   locationFailed: "We couldn't get your location. Enter a place instead.",

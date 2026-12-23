@@ -29,6 +29,16 @@ describe("planBErrorFrom", () => {
       planBErrorFrom(new ApiClientError("x", 400, [], "refresh_limit_reached")),
     ).toMatchObject({ kind: "refresh_limit_reached" });
   });
+  it("uses the trip-days sentence with the dates for outside_trip_dates", () => {
+    const sentence =
+      "Plan B works on your trip days (14–17 June). To change your dates, edit your trip.";
+    expect(
+      planBErrorFrom(
+        new ApiClientError("x", 400, [], "outside_trip_dates"),
+        sentence,
+      ),
+    ).toEqual({ kind: "outside_trip_dates", message: sentence });
+  });
   it("keeps a 404 ambiguous until the trip is checked", () => {
     expect(
       planBErrorFrom(new ApiClientError("x", 404, [], "not_found")).kind,

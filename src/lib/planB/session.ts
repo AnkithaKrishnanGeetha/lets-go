@@ -26,6 +26,8 @@ export type PlanBState = {
   location: LatLng | null;
   /** The device refused or timed out: the location step then shows the place box and a message. */
   locationFailed: boolean;
+  /** Waiting for the device to answer after "Use my location" (up to 10 s). */
+  locating: boolean;
   /** What the pop-up showed as "Next up" when the session started. */
   affected: Activity | null;
   sets: OptionSet[];
@@ -46,6 +48,7 @@ export const initialPlanBState: PlanBState = {
   reason: null,
   location: null,
   locationFailed: false,
+  locating: false,
   affected: null,
   sets: [],
   shown: 0,
@@ -57,12 +60,18 @@ export const initialPlanBState: PlanBState = {
 };
 
 export type PlanBAction =
-  | { type: "reason_chosen"; reason: { type: DisruptionType; text: string } }
+  | {
+      type: "reason_chosen";
+      reason: { type: DisruptionType; text: string };
+      /** The "Next up" activity the pop-up showed when the reason was tapped. */
+      affected: Activity | null;
+    }
   | { type: "location_chosen"; location: LatLng }
+  | { type: "locating" }
   | { type: "location_failed" }
   | { type: "change_reason" }
   | { type: "change_location" }
-  | { type: "begin_first"; affected: Activity | null }
+  | { type: "begin_first" }
   | { type: "begin_refresh" }
   | {
       type: "answered";
@@ -113,20 +122,30 @@ export function planBReducer(
       return {
         ...newSession(state),
         reason: action.reason,
+        affected: action.affected,
         // With a known location the request starts straight away (the hook sends it).
         step: state.location ? "reason" : "location",
       };
     case "location_chosen":
-      return { ...state, location: action.location, locationFailed: false };
+      return {
+        ...state,
+        location: action.location,
+        locationFailed: false,
+        locating: false,
+      };
+    case "locating":
+      return { ...state, locating: true, locationFailed: false };
     case "location_failed":
-      return { ...state, locationFailed: true };
+      return { ...state, locationFailed: true, locating: false };
     case "change_reason":
       return { ...newSession(state), reason: null, step: "reason" };
     case "change_location":
       return {
         ...newSession(state),
+        affected: state.affected, // the same "Next up" activity; only the place changes
         location: null,
         locationFailed: false,
+        locating: false,
         step: "location",
       };
     case "begin_first":
@@ -136,7 +155,7 @@ export function planBReducer(
         step: "waiting",
         busy: true,
         inFlight: "first",
-        affected: action.affected,
+        affected: state.affected, // chosen with the reason: what was shown as "Next up"
       };
     case "begin_refresh":
       if (state.busy) return state;

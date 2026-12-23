@@ -10,6 +10,8 @@ type Props = {
   state: PlanBState;
   transport: Transport;
   today: string;
+  /** The device time now ("HH:mm"): tells a visit earlier today from a later plan. */
+  nowTime: string;
   onRefresh: () => void;
   onChangeReason: () => void;
   onChangeLocation: () => void;
@@ -19,13 +21,14 @@ type Props = {
 };
 
 const secondary =
-  "min-h-11 rounded-full border border-teal-700 px-5 font-medium text-teal-900 hover:bg-teal-50";
+  "min-h-11 rounded-full border border-white/40 px-5 font-semibold text-white hover:bg-white/10";
 
 /** The option cards and what is under them (REQ-2.3, 2.5), or the "nothing found" messages. */
 export function OptionsStep({
   state,
   transport,
   today,
+  nowTime,
   onRefresh,
   onChangeReason,
   onChangeLocation,
@@ -45,13 +48,21 @@ export function OptionsStep({
     <div className="grid gap-4">
       {showingCards ? (
         <>
-          <h3 className="text-lg font-semibold">
+          <h3 className="text-lg font-bold text-white">
             {state.affected
               ? planBTexts.insteadOf(state.affected.name)
               : planBTexts.ideas}
           </h3>
           {state.error ? (
-            <PlanBMessage tone="error" text={state.error.message} />
+            <div className="flex flex-wrap items-center gap-3">
+              <PlanBMessage tone="error" text={state.error.message} />
+              {/* A rate limit is a message only (decision of 11b); other failures can be repeated. */}
+              {state.error.kind !== "rate_limited" ? (
+                <button type="button" onClick={onRefresh} className={secondary}>
+                  {planBTexts.tryAgain}
+                </button>
+              ) : null}
+            </div>
           ) : null}
           {hasFewOptions(state) ? (
             <PlanBMessage text={planBTexts.fewOptions} />
@@ -60,12 +71,12 @@ export function OptionsStep({
             {set.options.map((option) => (
               <OptionCard
                 key={option.id}
-                view={optionCardView(option, { transport, today })}
+                view={optionCardView(option, { transport, today, nowTime })}
               />
             ))}
           </ul>
-          {note ? <p className="text-xs text-neutral-600">{note}</p> : null}
-          <p className="text-xs text-neutral-600">{planBTexts.choosingNext}</p>
+          {note ? <p className="text-xs text-white/80">{note}</p> : null}
+          <p className="text-xs text-white/80">{planBTexts.choosingNext}</p>
         </>
       ) : (
         <PlanBMessage
@@ -91,7 +102,7 @@ export function OptionsStep({
         <button
           type="button"
           onClick={onShowOptions}
-          className="min-h-11 justify-self-start underline"
+          className="min-h-11 justify-self-start font-medium text-white underline"
         >
           {planBTexts.backToOptions}
         </button>
@@ -102,7 +113,7 @@ export function OptionsStep({
             <button
               type="button"
               onClick={onEarlier}
-              className="min-h-11 underline"
+              className="min-h-11 font-medium text-white underline"
             >
               {planBTexts.earlier}
             </button>
@@ -111,7 +122,7 @@ export function OptionsStep({
             <button
               type="button"
               onClick={onNewer}
-              className="min-h-11 underline"
+              className="min-h-11 font-medium text-white underline"
             >
               {planBTexts.newer}
             </button>

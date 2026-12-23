@@ -18,17 +18,22 @@ function tripDays(startDate: string, endDate: string): string {
  * Can Plan B be started? Only on a trip day (REQ-2.1, decision 37). `today` is the device's date
  * (limitation: follow-up F20). Dates are YYYY-MM-DD, so comparing them as text is correct.
  */
+/** "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." (REQ-2.1) */
+export function tripDaysMessage(
+  trip: Pick<Trip, "startDate" | "endDate">,
+): string {
+  const single = trip.startDate === trip.endDate;
+  const days = tripDays(trip.startDate, trip.endDate);
+  return single
+    ? `Plan B works on your trip day (${days}). To change your date, edit your trip.`
+    : `Plan B works on your trip days (${days}). To change your dates, edit your trip.`;
+}
+
 export function planBAvailability(
   trip: Pick<Trip, "startDate" | "endDate">,
   today: string,
 ): PlanBAvailability {
   if (today >= trip.startDate && today <= trip.endDate)
     return { enabled: true };
-  const single = trip.startDate === trip.endDate;
-  return {
-    enabled: false,
-    message: single
-      ? `Plan B works on your trip day (${tripDays(trip.startDate, trip.endDate)}). To change your date, edit your trip.`
-      : `Plan B works on your trip days (${tripDays(trip.startDate, trip.endDate)}). To change your dates, edit your trip.`,
-  };
+  return { enabled: false, message: tripDaysMessage(trip) };
 }

@@ -96,7 +96,7 @@ const error = (code: string, message: string) => ({
 
 async function openSheet(page: Page, token: string) {
   await page.goto(dayUrl(token));
-  await page.getByRole("button", { name: "Something changed?" }).click();
+  await page.getByRole("button", { name: "Change of plan?" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
@@ -119,7 +119,7 @@ test.describe("Plan B button (REQ-2.1)", () => {
       const dayLink = page.locator("a[href*='/day/']").first();
       await dayLink.click();
       await expect(
-        page.getByRole("button", { name: "Something changed?" }),
+        page.getByRole("button", { name: "Change of plan?" }),
       ).toBeDisabled();
       await expect(
         page.getByText(/Plan B works on your trip days/),
@@ -132,7 +132,7 @@ test.describe("Plan B button (REQ-2.1)", () => {
     const token = await createTrip(request, -1, 2);
     await page.goto(dayUrl(token));
     await expect(
-      page.getByRole("button", { name: "Something changed?" }),
+      page.getByRole("button", { name: "Change of plan?" }),
     ).toBeEnabled();
   });
 });
@@ -155,12 +155,12 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
     await expect(page.getByText("Next up: Late dinner, 23:30")).toBeVisible();
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("button", { name: "Something changed?" }).click();
+    await page.getByRole("button", { name: "Change of plan?" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
   });
 
-  test("a reason sends one request with the right body, even when tapped twice", async ({
+  test("a reason sends one request with the right body; tapping Skip twice still sends one", async ({
     page,
     request,
   }) => {
@@ -185,6 +185,50 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
     });
   });
 
+  test("a reason tapped twice sends one request when the location is already known", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    const mock = await mockPlanB(page, [
+      answer(["A", "B"]),
+      answer(["C", "D"]),
+    ]);
+    const token = await createTrip(request, -1, 2);
+    await openSheet(page, token);
+    await startPlanB(page);
+    await expect(page.getByText("Ideas for now")).toBeVisible();
+    await page.getByRole("button", { name: "Change reason" }).click();
+    // The place is remembered for the session, so a reason now starts Plan B at once.
+    await page
+      .getByRole("button", { name: "Tired", exact: true })
+      .evaluate((button: HTMLElement) => {
+        button.click();
+        button.click();
+      });
+    await expect(page.getByText("C", { exact: false }).first()).toBeVisible();
+    expect(mock.bodies()).toHaveLength(2);
+    expect(mock.bodies()[1]).toMatchObject({ disruption: { type: "tired" } });
+  });
+
+  test("the request names the activity shown as Next up", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    const mock = await mockPlanB(page, [answer(["A", "B"])]);
+    const token = await createTrip(request, -1, 2, [
+      { day: today(), name: "Late dinner", time: "23:30" },
+    ]);
+    await openSheet(page, token);
+    await expect(page.getByText("Next up: Late dinner, 23:30")).toBeVisible();
+    await startPlanB(page);
+    await expect(page.getByText("Instead of: Late dinner")).toBeVisible();
+    expect(mock.bodies()[0]).toMatchObject({
+      affectedActivity: { name: "Late dinner", time: "23:30" },
+    });
+  });
+
   test("typed text plus a reason sends both; empty free text sends nothing", async ({
     page,
     request,
@@ -198,7 +242,7 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
       page.getByText("Choose a reason or describe what happened"),
     ).toBeVisible();
     expect(mock.bodies()).toHaveLength(0);
-    await page.getByLabel("Or describe what happened").fill("kids are cold");
+    await page.getByLabel("Or tell us what happened").fill("kids are cold");
     await page.getByRole("button", { name: "Tired", exact: true }).click();
     await page.getByRole("button", { name: /^Skip, use / }).click();
     await expect(page.getByText("Ideas for now")).toBeVisible();
@@ -214,7 +258,7 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
     await mockOthers(page);
     const token = await createTrip(request, -1, 2);
     await openSheet(page, token);
-    await page.getByLabel("Or describe what happened").fill("x".repeat(320));
+    await page.getByLabel("Or tell us what happened").fill("x".repeat(320));
     await expect(page.getByText("300/300")).toBeVisible();
   });
 });
@@ -229,6 +273,7 @@ test.describe("location step (REQ-2.1, decision 24)", () => {
     const token = await createTrip(request, -1, 2);
     await openSheet(page, token);
     await page.getByRole("button", { name: "Bored", exact: true }).click();
+    await expect(page.getByText("Where are you?")).toBeVisible();
     await expect(page.getByText(/sent to Google/)).toBeVisible();
     await expect(page.getByText(/weather provider/)).toBeVisible();
     await page.getByRole("button", { name: "Skip, use Heidelberg" }).click();
@@ -444,6 +489,10 @@ test.describe("after 'that's all' and a late location answer", () => {
     await openSheet(page, token);
     await page.getByRole("button", { name: "Rain", exact: true }).click();
     await page.getByRole("button", { name: "Use my location" }).click();
+    // While the phone has not answered, the button shows that it is working and cannot be tapped again.
+    await expect(
+      page.getByRole("button", { name: "Finding your location…" }),
+    ).toBeDisabled();
     await page.getByRole("button", { name: "Skip, use Heidelberg" }).click();
     await expect(page.getByText("Ideas for now")).toBeVisible();
     await page.evaluate(() =>
@@ -453,6 +502,78 @@ test.describe("after 'that's all' and a late location answer", () => {
     expect(mock.bodies()).toHaveLength(1);
     expect(mock.bodies()[0].location).toEqual({ lat: 49.4, lng: 8.69 });
     await expect(page.getByText("Ideas for now")).toBeVisible();
+  });
+});
+
+test.describe("more states", () => {
+  test("a visit earlier today reads 'You were here today at [time]'", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    await mockPlanB(page, [
+      {
+        requestId: uuid(),
+        options: [
+          option("Visited", {
+            alreadyPlanned: { day: today(), time: "00:00" },
+          }),
+          option("Later plan", {
+            alreadyPlanned: { day: today(), time: "23:59" },
+          }),
+        ],
+        refreshCount: 0,
+      },
+    ]);
+    const token = await createTrip(request, -1, 2);
+    await openSheet(page, token);
+    await startPlanB(page);
+    await expect(page.getByText("You were here today at 00:00")).toBeVisible();
+    await expect(
+      page.getByText("Already planned today at 23:59"),
+    ).toBeVisible();
+  });
+
+  test("a failed refresh keeps the cards and offers Try again", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    const mock = await mockPlanB(page, [
+      answer(["First A", "First B"]),
+      { status: 500, body: error("server_error", "Something went wrong.") },
+      answer(["Second A", "Second B"], 1),
+    ]);
+    const token = await createTrip(request, -1, 2);
+    await openSheet(page, token);
+    await startPlanB(page);
+    await page.getByRole("button", { name: "Show other options" }).click();
+    await expect(page.getByText("Something went wrong.")).toBeVisible();
+    await expect(page.getByText("First A")).toBeVisible();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("Second A")).toBeVisible();
+    expect(mock.bodies()).toHaveLength(3);
+  });
+
+  test("the server refusing a day outside the trip shows the trip dates", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    await mockPlanB(page, [
+      {
+        status: 400,
+        body: error("outside_trip_dates", "Plan B works on trip days only."),
+      },
+    ]);
+    const token = await createTrip(request, -1, 2);
+    await openSheet(page, token);
+    await startPlanB(page);
+    await expect(
+      page.getByText(
+        /Plan B works on your trip days \(.+\)\. To change your dates/,
+      ),
+    ).toBeVisible();
   });
 });
 

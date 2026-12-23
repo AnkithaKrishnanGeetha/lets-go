@@ -253,7 +253,7 @@ describe("empty day and owner button (REQ-3.1)", () => {
     expect(html).toContain("No plans yet. Need ideas?");
     expect(html).not.toContain("Now ");
   });
-  it("shows 'Something changed?' for the owner only; disabled with the dates message outside the trip", () => {
+  it("shows 'Change of plan?' for the owner only; disabled with the dates message outside the trip", () => {
     const trip = {
       destination: {
         name: "Heidelberg",
@@ -270,7 +270,7 @@ describe("empty day and owner button (REQ-3.1)", () => {
     const props = { token: "tok", trip, today: "2026-06-01" };
     const owner = renderToStaticMarkup(<DayActions role="owner" {...props} />);
     expect(owner).toMatch(
-      /<button[^>]*disabled[^>]*>Something changed\?<\/button>/,
+      /<button[^>]*disabled[^>]*>Change of plan\?<\/button>/,
     );
     expect(owner).toContain(
       "Plan B works on your trip days (14–17 June). To change your dates, edit your trip.",
@@ -278,7 +278,7 @@ describe("empty day and owner button (REQ-3.1)", () => {
     const onTripDay = renderToStaticMarkup(
       <DayActions role="owner" {...props} today="2026-06-15" />,
     );
-    expect(onTripDay).toContain("Something changed?");
+    expect(onTripDay).toContain("Change of plan?");
     expect(onTripDay).not.toContain("disabled");
     expect(onTripDay).toContain("min-h-11");
     expect(renderToStaticMarkup(<DayActions role="share" {...props} />)).toBe(

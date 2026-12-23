@@ -52,17 +52,17 @@ const answer = (
   refreshCount,
 });
 const started: PlanBAction[] = [
-  { type: "reason_chosen", reason },
+  { type: "reason_chosen", reason, affected: castle },
   { type: "location_chosen", location: place },
-  { type: "begin_first", affected: castle },
+  { type: "begin_first" },
 ];
 
 describe("planBReducer: first request", () => {
   it("goes reason -> location -> waiting -> options and shows the first set", () => {
-    let state = run([{ type: "reason_chosen", reason }]);
+    let state = run([{ type: "reason_chosen", reason, affected: castle }]);
     expect(state.step).toBe("location");
     state = run([{ type: "location_chosen", location: place }], state);
-    state = run([{ type: "begin_first", affected: castle }], state);
+    state = run([{ type: "begin_first" }], state);
     expect(state).toMatchObject({ step: "waiting", busy: true });
     state = run([answer("r1", 3)], state);
     expect(state).toMatchObject({
@@ -76,16 +76,18 @@ describe("planBReducer: first request", () => {
   });
   it("ignores a second start while a request is on its way (one request)", () => {
     const waiting = run(started);
-    expect(planBReducer(waiting, { type: "begin_first", affected: null })).toBe(
-      waiting,
-    );
+    expect(planBReducer(waiting, { type: "begin_first" })).toBe(waiting);
   });
   it("skips the location step when the location is already known", () => {
     const state = run([...started, answer("r1", 2), { type: "change_reason" }]);
     expect(state.location).toEqual(place);
-    expect(planBReducer(state, { type: "reason_chosen", reason }).step).toBe(
-      "reason",
-    ); // the hook sends straight away
+    expect(
+      planBReducer(state, {
+        type: "reason_chosen",
+        reason,
+        affected: castle,
+      }).step,
+    ).toBe("reason"); // the hook sends straight away
   });
   it("shows 'none' when the first request has no options", () => {
     expect(run([...started, answer("r1", 0)]).step).toBe("none");
@@ -226,6 +228,34 @@ describe("planBReducer: way back after 'that's all' and stale errors", () => {
   });
 });
 
+describe("planBReducer: Next up and the location loading state", () => {
+  it("keeps the activity that was shown as Next up, also through Change location", () => {
+    const afterFirst = run([...started, answer("r1", 3)]);
+    expect(afterFirst.affected).toEqual(castle);
+    expect(
+      planBReducer(afterFirst, { type: "change_location" }).affected,
+    ).toEqual(castle);
+    expect(planBReducer(afterFirst, { type: "change_reason" }).affected).toBe(
+      null,
+    );
+  });
+  it("shows 'locating' until the device answers, fails or another place is chosen", () => {
+    const asking = run([
+      { type: "reason_chosen", reason, affected: null },
+      { type: "locating" },
+    ]);
+    expect(asking.locating).toBe(true);
+    expect(planBReducer(asking, { type: "location_failed" })).toMatchObject({
+      locating: false,
+      locationFailed: true,
+    });
+    expect(
+      planBReducer(asking, { type: "location_chosen", location: place })
+        .locating,
+    ).toBe(false);
+  });
+});
+
 describe("planBReducer: change reason / location and errors", () => {
   const afterFirst = run([...started, answer("r1", 3)]);
 
@@ -256,7 +286,6 @@ describe("planBReducer: change reason / location and errors", () => {
     expect(failed).toMatchObject({ step: "error", busy: false });
     const again = planBReducer(failed, {
       type: "begin_first",
-      affected: castle,
     });
     expect(again).toMatchObject({ step: "waiting", busy: true, error: null });
   });

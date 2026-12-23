@@ -30,7 +30,7 @@ export function DayPage({ date }: { date: string }) {
 
   return (
     <>
-      <TripScenery src="/images/scenery-day.jpg" />
+      <TripScenery src="/images/scenery-settings.jpg" />
       <main className="relative mx-auto w-full max-w-2xl px-5 py-8">
         {day === null ? (
           <DayNotFound token={token} />
