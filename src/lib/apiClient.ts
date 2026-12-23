@@ -5,7 +5,10 @@ import {
   type SearchPlacesResponse,
 } from "@/shared/placesApi";
 import {
+  acceptPlanBResponseSchema,
   planBResponseSchema,
+  type AcceptPlanBRequest,
+  type AcceptPlanBResponse,
   type PlanBRequest,
   type PlanBResponse,
 } from "@/shared/planBApi";
@@ -171,4 +174,32 @@ export async function createPlanB(
     },
   );
   return readJson(response, planBResponseSchema);
+}
+
+/**
+ * Accepts one option of a Plan B request (REQ-2.6): the plan is updated on the server. The owner
+ * token goes in the Authorization header so it never appears in a URL or a server log. Problems
+ * arrive as an ApiClientError with a `code`: "outside_trip_dates", "invalid_request" (the
+ * request or option is not this trip's) or "not_found" (the trip no longer exists). Choosing again
+ * in the same Plan B session changes the earlier choice; the same option again changes nothing.
+ */
+export async function acceptPlanB(
+  ownerToken: string,
+  requestId: string,
+  request: AcceptPlanBRequest,
+  signal?: AbortSignal,
+): Promise<AcceptPlanBResponse> {
+  const response = await send(
+    `/plan-b/${encodeURIComponent(requestId)}/accept`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify(request),
+      signal,
+    },
+  );
+  return readJson(response, acceptPlanBResponseSchema);
 }

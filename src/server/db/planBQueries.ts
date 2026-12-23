@@ -17,6 +17,8 @@ export type NewPlanBRequest = {
   disruptionType: DisruptionType;
   /** The activity being replaced, or null. The caller's location and text are never stored. */
   affectedActivity: Activity | null;
+  /** The row of that activity, so accept can update exactly that row. */
+  affectedActivityId: string | null;
   options: Option[];
 };
 
@@ -36,6 +38,7 @@ export async function insertPlanBRequest(
         refreshCount: request.refreshCount,
         disruptionType: request.disruptionType,
         affectedActivity: request.affectedActivity,
+        affectedActivityId: request.affectedActivityId,
       })
       .returning({ id: planBRequests.id });
     if (request.options.length > 0) {
@@ -68,6 +71,12 @@ export type RefreshSource = {
   refreshCount: number;
   /** The place IDs of every option shown in this Plan B session so far. */
   shownPlaceIds: string[];
+  /**
+   * The row the session's last choice created or replaced (REQ-2.6), or null when nothing was
+   * chosen yet (or that row was deleted). After a choice that row has another name and time, so a
+   * refresh must read it by ID; before a choice a refresh works as a first request does.
+   */
+  chosenActivityId: string | null;
   /** The refresh that already exists for this request, if any: only the newest request of a session can be refreshed. */
   refreshedBy: StoredRefresh | null;
 };
@@ -150,13 +159,18 @@ export async function findRefreshSource(
   tripId: string,
   requestId: string,
 ): Promise<RefreshSource | null> {
-  const chain: { id: string; refreshCount: number }[] = [];
+  const chain: {
+    id: string;
+    refreshCount: number;
+    acceptedActivityId: string | null;
+  }[] = [];
   let nextId: string | null = requestId;
   while (nextId !== null && chain.length < MAX_CHAIN) {
     const [row] = await getDb()
       .select({
         id: planBRequests.id,
         refreshCount: planBRequests.refreshCount,
+        acceptedActivityId: planBRequests.acceptedActivityId,
         refreshOfRequestId: planBRequests.refreshOfRequestId,
       })
       .from(planBRequests)
@@ -184,6 +198,8 @@ export async function findRefreshSource(
     );
   return {
     refreshCount: chain[0].refreshCount,
+    // The session's state sits on the first request of the chain (the last one found walking back).
+    chosenActivityId: chain[chain.length - 1].acceptedActivityId,
     shownPlaceIds: [...new Set(shown.map((row) => row.placeId))],
     refreshedBy: await findRefreshChild(tripId, requestId),
   };

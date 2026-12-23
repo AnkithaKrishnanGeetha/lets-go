@@ -20,6 +20,9 @@ export const planBRequestSchema = z.strictObject({
   /**
    * The activity to replace, as the daily view shows it (day, time, name). It must be an activity
    * of the trip on today's date. Absent: the server takes the next upcoming activity today, if any.
+   * On a refresh ("Show other options") it works the same way until the traveller has chosen an
+   * option; after a choice it is ignored, because the server then keeps that activity by ID (the
+   * choice renamed it, so the caller's copy would no longer match).
    */
   affectedActivity: activitySchema
     .pick({ day: true, time: true, name: true })
@@ -49,3 +52,21 @@ export const planBResponseSchema = z.strictObject({
   refreshCount: z.number().int().min(0).max(MAX_REFRESHES),
 });
 export type PlanBResponse = z.infer<typeof planBResponseSchema>;
+
+/**
+ * POST /api/v1/plan-b/{requestId}/accept (REQ-2.6). The owner token goes in the
+ * `Authorization: Bearer` header, never in the URL. The option itself is read from what the server
+ * saved for that request, never from the caller. `now` is the device's date and time (F20): the
+ * new activity gets this day and time.
+ */
+export const acceptPlanBRequestSchema = z.strictObject({
+  optionId: z.uuid(),
+  now: z.strictObject({ day: isoDateSchema, time: localTimeSchema }),
+});
+export type AcceptPlanBRequest = z.infer<typeof acceptPlanBRequestSchema>;
+
+/** The activity the plan now holds for the accepted option (marked Plan B). */
+export const acceptPlanBResponseSchema = z.strictObject({
+  activity: activitySchema,
+});
+export type AcceptPlanBResponse = z.infer<typeof acceptPlanBResponseSchema>;

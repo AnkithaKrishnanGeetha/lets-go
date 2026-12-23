@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiClientError,
+  acceptPlanB,
   createPlanB,
   createTrip,
   getTrip,
@@ -284,6 +285,57 @@ describe("createPlanB", () => {
     fetchMock.mockResolvedValue(json({ requestId: "nope" }));
     await expect(
       createPlanB(tokens.ownerToken, request),
+    ).rejects.toBeInstanceOf(ApiClientError);
+  });
+});
+
+describe("acceptPlanB", () => {
+  const requestId = "7f3e0a52-1c1d-4f55-8b0a-7c8f4a1d2e33";
+  const body = {
+    optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
+    now: { day: "2030-06-14", time: "10:30" },
+  };
+  const activity = {
+    day: "2030-06-14",
+    time: "10:30",
+    name: "Technik Museum",
+    type: "indoor",
+    isPlanB: true,
+  };
+
+  it("posts to the accept path with the token in the Authorization header only", async () => {
+    fetchMock.mockResolvedValue(json({ activity }));
+    const result = await acceptPlanB(tokens.ownerToken, requestId, body);
+    expect(result.activity.isPlanB).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`/api/v1/plan-b/${requestId}/accept`);
+    expect(String(url)).not.toContain(tokens.ownerToken);
+    expect(init.method).toBe("POST");
+    expect(init.headers.Authorization).toBe(`Bearer ${tokens.ownerToken}`);
+    expect(JSON.parse(init.body)).toEqual(body);
+    expect(String(init.body)).not.toContain(tokens.ownerToken);
+  });
+
+  it.each([
+    [404, "not_found"],
+    [400, "outside_trip_dates"],
+    [400, "invalid_request"],
+  ] as const)(
+    "throws an ApiClientError with code for %s %s",
+    async (status, code) => {
+      fetchMock.mockResolvedValue(
+        json({ error: { code, message: "Nope" } }, status),
+      );
+      await expect(
+        acceptPlanB(tokens.ownerToken, requestId, body),
+      ).rejects.toMatchObject({ status, code, message: "Nope" });
+    },
+  );
+
+  it("gives a clear message when the connection fails", async () => {
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await expect(
+      acceptPlanB(tokens.ownerToken, requestId, body),
     ).rejects.toBeInstanceOf(ApiClientError);
   });
 });

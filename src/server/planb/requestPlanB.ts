@@ -18,6 +18,7 @@ import { planBRule } from "@/server/ratelimit/rateLimitRules";
 import { hashToken } from "@/server/tokens/hashToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import { dayNumber } from "@/shared/common";
+import type { Activity } from "@/shared/activity";
 import type { Option } from "@/shared/option";
 import type { Trip } from "@/shared/trip";
 import {
@@ -78,6 +79,8 @@ export const requestPlanB = traced(
 
     let refreshCount = 0;
     let excludedPlaceIds: string[] = [];
+    // Set for a refresh after a choice: the row that choice made, read by ID (see below).
+    let chosenActivityId: string | null = null;
     if (request.refreshOfRequestId) {
       const source = await findRefreshSource(
         stored.trip.id,
@@ -101,13 +104,21 @@ export const requestPlanB = traced(
       }
       refreshCount = source.refreshCount + 1;
       excludedPlaceIds = source.shownPlaceIds;
+      chosenActivityId = source.chosenActivityId;
     }
 
-    const affected = resolveAffectedActivity(
-      trip.activities,
-      request.now,
-      request.affectedActivity,
-    );
+    // Before any choice, a refresh finds the activity exactly like a first request (REQ-2.1: the one
+    // the caller names, which must be on today's plan, else the next upcoming one). After a choice
+    // that row has another name and time, so the caller's copy would no longer match and "the next
+    // upcoming activity" could be a different one: the refresh then keeps the SAME row, by ID
+    // (REQ-2.5, 2.6; decision #39), and ignores the caller's copy.
+    const affected = chosenActivityId
+      ? chosenActivityOf(stored, trip, chosenActivityId)
+      : resolveAffectedActivity(
+          trip.activities,
+          request.now,
+          request.affectedActivity,
+        );
     if (!affected.ok) {
       return {
         kind: "invalid",
@@ -143,6 +154,7 @@ export const requestPlanB = traced(
         refreshCount,
         disruptionType: request.disruption.type,
         affectedActivity: affected.activity ?? null,
+        affectedActivityId: affectedActivityId(stored, trip, affected.activity),
         options: found,
       });
     } catch (error) {
@@ -173,6 +185,30 @@ export const requestPlanB = traced(
     };
   },
 );
+
+/** The activity a Plan B choice made, by its row ID; none when it was deleted in the meantime. */
+function chosenActivityOf(
+  stored: { activities: { id: string }[] },
+  trip: Trip,
+  id: string,
+): { ok: true; activity: Activity | undefined } {
+  const index = stored.activities.findIndex((row) => row.id === id);
+  return {
+    ok: true,
+    activity: index >= 0 ? trip.activities[index] : undefined,
+  };
+}
+
+/** The database row of the affected activity (`trip.activities` is in the same order as the rows). */
+function affectedActivityId(
+  stored: { activities: { id: string }[] },
+  trip: Trip,
+  affected: Activity | undefined,
+): string | null {
+  if (!affected) return null;
+  const index = trip.activities.indexOf(affected);
+  return index >= 0 ? stored.activities[index].id : null;
+}
 
 /** The cards for the screen: the options plus the "Already planned" note for each. */
 function toResponse(

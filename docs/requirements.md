@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.19 · 23 December 2026 (see change log at the end)
+Version 1.21 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -414,6 +414,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I tap "Move it to today" / "Move it earlier" **when** the update is saved **then** the option replaces today's affected activity (or is added), marked "Plan B", the original activity is removed from its day, and that time becomes a **free slot** (REQ-3.1). I see a toast "Moved from [day]. [Day] now has a free slot at [time]." with a link to that day.
 - **Given** I tap "Keep both" **when** the update is saved **then** the option is added today as usual and the other day stays unchanged.
 - **Given** the place was visited on an earlier day **when** I choose it **then** the normal confirmation is shown (no move).
+- **Given** I already chose an option in this Plan B session **when** I choose another option shown in this session (an earlier set of options, or the ones from "Show other options") **then** the activity from my previous choice is **changed** to the new option at the current time, still marked "Plan B". It is not added a second time. The activity that was replaced at my first choice is not restored (undo comes in Later). I see the same toast.
 
 **Constraints**
 - The accepted option ID is logged (success metric).
@@ -421,6 +422,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
+- Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
+- A Plan B session is the first options and every "Show other options" that followed from them. A new "Something changed?" starts a new session; if it affects the activity of the earlier choice, that activity is replaced as usual.
+- Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
 
 **Risks & assumptions**
 - Later activities are not moved automatically in the MVP.
@@ -655,6 +659,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
 | 37 | Plan B works on trip days only. Outside the trip dates the "Something changed?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
 | 38 | The 60-second limit of Plan B (the "90% within 60 seconds" measure and cancelling a request that runs longer, REQ-2.3) is a goal for a later release, not an MVP criterion. The MVP keeps the per-provider time limits and shows the progress text; an overall deadline with end-to-end cancellation (plan follow-up F28) comes later. (23 Dec 2026) |
+| 39 | Within a Plan B session the traveller can change their choice: choosing another option of the same session (any set shown) changes the activity of the earlier choice, no second activity is added, the original activity is not restored (undo is Later). "Show other options" keeps working after a choice. Each choice is logged as an anonymous accepted event with its option ID. (23 Dec 2026) |
 
 ---
 
@@ -682,3 +687,5 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.17 | 22 Dec 2026 | REQ-1.5: day cards show the number of planned activities; REQ-3.1: "Now" marker, Indoor/Outdoor label, later-release constraint; decision log #34 and #35; REQ-3.1: the "Free slot" criterion is a later release; the neighbour links carry the date, not the words "Previous" and "Next" (decision log #36) |
 | 1.18 | 22 Dec 2026 | Task 11: Plan B works on trip days only (REQ-2.1, 2.6, 1.7, 3.1); decision log #37 |
 | 1.19 | 23 Dec 2026 | REQ-2.3: the 60-second measure and the 60-second cancel edge case are marked as later release; decision log #38 |
+| 1.20 | 23 Dec 2026 | REQ-2.6: the traveller can change the choice within a Plan B session (new criterion and edge cases); decision log #39 |
+| 1.21 | 23 Dec 2026 | REQ-2.6 edge case: choosing the already-chosen option again adds it again when its activity was deleted |

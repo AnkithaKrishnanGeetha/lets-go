@@ -119,6 +119,9 @@ describe.skipIf(!isLocalDatabase(url))(
         refresh_count: false,
         disruption_type: false,
         affected_activity: true,
+        affected_activity_id: true,
+        accepted_option_id: true,
+        accepted_activity_id: true,
         created_at: false,
       });
       expect(await columnsOf("options")).toEqual({

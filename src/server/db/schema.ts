@@ -156,6 +156,22 @@ export const planBRequests = pgTable(
     // The activity this Plan B replaces, if any: the accept route (task 11c) needs it. Nothing else of
     // the situation is kept: not the caller's location and not the free text (data minimisation).
     affectedActivity: jsonb("affected_activity").$type<Activity>(),
+    // The row of that activity, so accept updates exactly that row by ID (task 11c). Set to null
+    // when the activity row is deleted; accept then adds the option instead.
+    affectedActivityId: uuid("affected_activity_id").references(
+      () => activities.id,
+      { onDelete: "set null" },
+    ),
+    // Session state of a Plan B session (task 11c). It is kept on the FIRST request of the refresh
+    // chain only: the option chosen last and the activity row that choice created or replaced.
+    // Choosing again in the session changes that row by ID; the first request's row is locked
+    // while this happens, so two taps at the same moment run one after the other.
+    acceptedOptionId: uuid("accepted_option_id"),
+    // Set to null when the activity row is deleted; the next choice then adds one.
+    acceptedActivityId: uuid("accepted_activity_id").references(
+      () => activities.id,
+      { onDelete: "set null" },
+    ),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

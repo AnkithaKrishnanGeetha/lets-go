@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
 import { isLocalDatabase } from "@/server/db/localDatabase";
@@ -351,12 +351,22 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
 
     it("two refreshes of the same options at the same moment: one is saved, the other gets that same answer (database backstop)", async () => {
       const first = await ok();
+      // Only this trip's events are counted: other test files write events at the same time.
+      const [mine] = await getDb()
+        .select({ anonymousTripId: trips.anonymousTripId })
+        .from(trips)
+        .where(eq(trips.ownerTokenHash, hashToken(ownerToken)));
       const countRefreshEvents = async () =>
         (
           await getDb()
             .select()
             .from(events)
-            .where(eq(events.type, "plan_b_refreshed"))
+            .where(
+              and(
+                eq(events.type, "plan_b_refreshed"),
+                eq(events.anonymousTripId, mine.anonymousTripId),
+              ),
+            )
         ).length;
       const refreshEventsBefore = await countRefreshEvents();
 

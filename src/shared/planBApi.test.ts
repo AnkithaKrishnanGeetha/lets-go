@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_REFRESHES,
+  acceptPlanBRequestSchema,
+  acceptPlanBResponseSchema,
   planBRequestSchema,
   planBResponseSchema,
 } from "./planBApi";
@@ -133,5 +135,59 @@ describe("planBResponseSchema", () => {
     expect(
       planBResponseSchema.safeParse({ ...response, extra: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe("acceptPlanBRequestSchema", () => {
+  const accept = {
+    optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
+    now: { day: "2030-06-14", time: "10:30" },
+  };
+
+  it("accepts an option ID and the device's day and time", () => {
+    expect(acceptPlanBRequestSchema.safeParse(accept).success).toBe(true);
+  });
+
+  it("rejects an option ID that is not a UUID", () => {
+    expect(
+      acceptPlanBRequestSchema.safeParse({ ...accept, optionId: "opt-1" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rejects a missing or wrong now", () => {
+    expect(
+      acceptPlanBRequestSchema.safeParse({ optionId: accept.optionId }).success,
+    ).toBe(false);
+    expect(
+      acceptPlanBRequestSchema.safeParse({
+        ...accept,
+        now: { day: "2030-06-14", time: "25:00" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects extra fields, so a caller cannot send the option itself", () => {
+    expect(
+      acceptPlanBRequestSchema.safeParse({ ...accept, option: { name: "x" } })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("acceptPlanBResponseSchema", () => {
+  it("holds the saved activity", () => {
+    expect(
+      acceptPlanBResponseSchema.safeParse({
+        activity: {
+          day: "2030-06-14",
+          time: "10:30",
+          name: "Technik Museum",
+          type: "indoor",
+          isPlanB: true,
+        },
+      }).success,
+    ).toBe(true);
+    expect(acceptPlanBResponseSchema.safeParse({}).success).toBe(false);
   });
 });

@@ -280,6 +280,7 @@ d7 --> done
 - Opening hours unknown → still shown, with a warning instead of the Open badge.
 - Already planned → card note "Already planned: Sun at 15:00". Later today → "Move it earlier". Visited on an earlier day → note only, normal D1.
 - Plan B tapped twice quickly → one request only.
+- Choose this again after a choice in the same session (another card, also from an earlier set) → the activity of the earlier choice is changed to the new one, no second activity; the same card again changes nothing while its activity is still in the plan, and adds it again if that activity was deleted (REQ-2.6).
 - Offline → "You're offline. Plan B needs an internet connection."
 - Outside the trip dates → Plan B is not available: the button is disabled with a short message; the dates are changed in Edit trip.
 - Trip deleted meanwhile → "This trip no longer exists."
