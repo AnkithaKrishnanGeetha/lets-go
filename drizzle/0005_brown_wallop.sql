@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "plan_b_requests_refresh_of_request_id_unique" ON "plan_b_requests" USING btree ("refresh_of_request_id");

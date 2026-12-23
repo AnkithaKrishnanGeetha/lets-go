@@ -246,7 +246,7 @@ s7 --> s8a
 s8a --> res
 res -->|1 to 3| s8b
 res -->|none| none
-res -->|error, offline or over 60 s| err
+res -->|error or offline; over 60 s is a later release| err
 err -->|Try again| s8a
 s8b -->|Show other options| ref
 ref -->|no| s8a
@@ -281,7 +281,7 @@ d7 --> done
 - Already planned → card note "Already planned: Sun at 15:00". Later today → "Move it earlier". Visited on an earlier day → note only, normal D1.
 - Plan B tapped twice quickly → one request only.
 - Offline → "You're offline. Plan B needs an internet connection."
-- Outside the trip dates → allowed, with a note; the option goes to the nearest trip day.
+- Outside the trip dates → Plan B is not available: the button is disabled with a short message; the dates are changed in Edit trip.
 - Trip deleted meanwhile → "This trip no longer exists."
 - Later activities never move automatically.
 

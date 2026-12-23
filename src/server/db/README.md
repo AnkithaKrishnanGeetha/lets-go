@@ -1,1 +1,3 @@
 Shared: Drizzle schema, queries and the single database connection. Every file starts with `import "server-only"`.
+
+Plan B tables (task 11a): `plan_b_requests` (reason, refresh chain and the affected activity; never the caller's location or free text) and `options` are deleted with the trip (cascade). `events` has no foreign key on purpose: it holds only an anonymous trip ID (`trips.anonymous_trip_id`, random, not a token), a request ID, the IDs of the options shown (`option_ids`, request and refresh events), an optional chosen option ID (accept events) and a type, so the success metric survives the trip's deletion (decision O1). `planBQueries.ts` holds the queries; `rowToTrip.ts` (shared by the trips and Plan B features) turns rows into a `Trip`.

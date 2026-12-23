@@ -11,7 +11,7 @@ export function makeSituation(overrides: Partial<Situation> = {}): Situation {
     location: { lat: 49.4077, lng: 8.6908 },
     dayActivities: [],
     fixedCommitments: [],
-    excludedOptionIds: [],
+    excludedPlaceIds: [],
     ...overrides,
   };
 }

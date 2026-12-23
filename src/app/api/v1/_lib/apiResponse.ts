@@ -2,14 +2,14 @@ import "server-only";
 import type { ZodError } from "zod";
 import { log } from "@/server/logging/log";
 import { errorCodeOf } from "@/server/logging/traced";
-import { apiErrorSchema } from "@/shared/apiError";
+import { apiErrorSchema, type ApiError } from "@/shared/apiError";
 
 const MAX_ISSUES = 20;
 
 /** A JSON error response in the shape of apiErrorSchema. */
 export function errorResponse(
   status: 400 | 404 | 413 | 415 | 500,
-  code: "invalid_request" | "not_found" | "server_error",
+  code: ApiError["error"]["code"],
   message: string,
   issues?: { path: string; message: string }[],
 ): Response {

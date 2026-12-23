@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rowToTrip } from "./rowToTrip";
+import { rowToTrip } from "@/server/db/rowToTrip";
 import { sampleTrip } from "./sampleTrip";
 import { tripToRows } from "./tripToRows";
 
