@@ -1,0 +1,272 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { initialPlanBState, type PlanBState } from "@/lib/planB/session";
+import { optionCardView } from "@/lib/planB/optionView";
+import type { Transport } from "@/shared/common";
+import type { PlanBOption } from "@/shared/planBApi";
+import { LocationStep } from "./location-step";
+import { OptionCard } from "./option-card";
+import { OptionsStep } from "./options-step";
+import { PlanBMessage } from "./plan-b-messages";
+import { ReasonStep } from "./reason-step";
+
+const option = (id: string): PlanBOption => ({
+  id,
+  placeId: `p-${id}`,
+  name: `Museum ${id}`,
+  category: "museum",
+  location: { lat: 49.4, lng: 8.69 },
+  travelMinutes: 12,
+  openingHoursToday: { opensAt: "10:00", closesAt: "18:00" },
+  weather: { temperatureC: 18, precipitationProbability: 20 },
+  suitableFor: "Indoor · 12 min away",
+  beforeTime: "14:00",
+  checks: {
+    open: "passed",
+    reachable: "passed",
+    groupFit: "passed",
+    timeWindow: "passed",
+  },
+});
+const context = {
+  transport: "walking_public_transport" as const,
+  today: "2026-06-14",
+};
+const noop = () => undefined;
+
+function optionsState(over: Partial<PlanBState> = {}): PlanBState {
+  return {
+    ...initialPlanBState,
+    step: "options",
+    sets: [
+      { requestId: "r1", options: [option("a"), option("b"), option("c")] },
+    ],
+    latestRequestId: "r1",
+    ...over,
+  };
+}
+const render = (state: PlanBState, transport: Transport = context.transport) =>
+  renderToStaticMarkup(
+    <OptionsStep
+      state={state}
+      transport={transport}
+      today={context.today}
+      onRefresh={noop}
+      onChangeReason={noop}
+      onChangeLocation={noop}
+      onEarlier={noop}
+      onNewer={noop}
+      onShowOptions={noop}
+    />,
+  );
+
+describe("option card (REQ-2.3)", () => {
+  it("shows the facts, the badges and a disabled 'Choose this'", () => {
+    const html = renderToStaticMarkup(
+      <ul>
+        <OptionCard view={optionCardView(option("a"), context)} />
+      </ul>,
+    );
+    for (const text of [
+      "Museum a",
+      "museum",
+      "12 min walk",
+      "Open 10:00–18:00",
+      "18°C, 20% chance of rain",
+      "Indoor · 12 min away",
+      "Open",
+      "Reachable",
+      "Fits your group",
+      "Before 14:00",
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Choose this<\/button>/);
+    expect(html).toContain("min-h-11");
+  });
+});
+
+describe("options step (REQ-2.3, 2.5)", () => {
+  it("says 'Ideas for now' without an affected activity and 'Instead of' with one", () => {
+    expect(render(optionsState())).toContain("Ideas for now");
+    expect(
+      render(
+        optionsState({
+          affected: {
+            day: "2026-06-14",
+            time: "11:00",
+            name: "Castle",
+            type: "outdoor",
+            isPlanB: false,
+          },
+        }),
+      ),
+    ).toContain("Instead of: Castle");
+  });
+  it("lays out three cards stacked on a phone and in a row from laptop width", () => {
+    const html = render(optionsState());
+    expect(html).toContain("lg:grid-cols-3");
+    expect(
+      html.match(/<h3 class="text-lg font-semibold">Museum/g),
+    ).toHaveLength(3);
+  });
+  it("shows the walking-times note and the 'Choosing comes next.' note", () => {
+    expect(render(optionsState())).toContain(
+      "Public transport is not included yet.",
+    );
+    expect(render(optionsState(), "car")).not.toContain("Public transport");
+    expect(render(optionsState())).toContain("Choosing comes next.");
+  });
+  it("offers Show other options, Change reason and Change location under the cards", () => {
+    const html = render(optionsState());
+    for (const label of [
+      "Show other options",
+      "Change reason",
+      "Change location",
+    ]) {
+      expect(html).toContain(label);
+    }
+  });
+  it("shows 'Earlier options' only with 2+ sets and 'Back to newer options' when behind", () => {
+    expect(render(optionsState())).not.toContain("Earlier options");
+    const two = optionsState({
+      sets: [
+        { requestId: "r1", options: [option("a"), option("b")] },
+        { requestId: "r2", options: [option("c"), option("d")] },
+      ],
+      shown: 1,
+    });
+    expect(render(two)).toContain("Earlier options");
+    expect(render(two)).not.toContain("Back to newer options");
+    expect(render({ ...two, shown: 0 })).toContain("Back to newer options");
+  });
+  it("says 'Only a few options fit right now' for one option", () => {
+    const one = optionsState({
+      sets: [{ requestId: "r1", options: [option("a")] }],
+    });
+    expect(render(one)).toContain("Only a few options fit right now");
+  });
+  it("says 'No suitable places found nearby' without Show other options", () => {
+    const html = render({ ...initialPlanBState, step: "none" });
+    expect(html).toContain("No suitable places found nearby");
+    expect(html).not.toContain("Show other options");
+    expect(html).toContain("Change reason");
+    expect(html).toContain("Change location");
+  });
+  it("says 'That's all we found nearby…' with the two change buttons", () => {
+    const html = render(optionsState({ step: "all_found" }));
+    expect(html).toContain(
+      "That&#x27;s all we found nearby. Try a different reason or location.",
+    );
+    expect(html).toContain("Change reason");
+    expect(html).not.toContain("Show other options");
+  });
+  it("after 'That's all' offers a way back to the options found, and no Earlier/Newer links", () => {
+    const sets = [
+      { requestId: "r1", options: [option("a"), option("b")] },
+      { requestId: "r2", options: [option("c"), option("d")] },
+    ];
+    for (const found of [sets.slice(0, 1), sets]) {
+      const html = render(
+        optionsState({
+          step: "all_found",
+          sets: found,
+          shown: found.length - 1,
+        }),
+      );
+      expect(html).toContain("Back to my options");
+      expect(html).not.toContain("Earlier options");
+      expect(html).not.toContain("Back to newer options");
+    }
+  });
+  it("shows an error message above the cards and keeps Show other options", () => {
+    const html = render(
+      optionsState({
+        error: { kind: "rate_limited", message: "Please wait." },
+      }),
+    );
+    expect(html).toContain("Please wait.");
+    expect(html).toContain("Show other options");
+  });
+});
+
+describe("reason step (REQ-2.1, 2.2)", () => {
+  it("shows the five reasons, the free-text box with a 300 counter and the Next up line", () => {
+    const html = renderToStaticMarkup(
+      <ReasonStep
+        nextUp={{
+          day: "2026-06-14",
+          time: "11:00",
+          name: "Castle",
+          type: "outdoor",
+          isPlanB: false,
+        }}
+        onChoose={noop}
+      />,
+    );
+    for (const label of [
+      "Rain",
+      "Tired",
+      "Bored",
+      "Sick",
+      "Traffic",
+      "Find Plan B",
+    ]) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain('maxLength="300"');
+    expect(html).toContain("0/300");
+    expect(html).toContain("Next up: Castle, 11:00");
+    expect(html.match(/min-h-11/g)!.length).toBeGreaterThanOrEqual(6);
+  });
+  it("says nothing is planned when there is no next activity", () => {
+    expect(
+      renderToStaticMarkup(<ReasonStep nextUp={undefined} onChoose={noop} />),
+    ).toContain("Nothing planned next today.");
+  });
+});
+
+describe("location step (REQ-2.1, decision 24)", () => {
+  const render = (failed: boolean) =>
+    renderToStaticMarkup(
+      <LocationStep
+        destinationName="Heidelberg"
+        failed={failed}
+        onUseMyLocation={noop}
+        onChoose={noop}
+        onSkip={noop}
+      />,
+    );
+  it("always says who receives the location and that it is not saved", () => {
+    for (const failed of [false, true]) {
+      const html = render(failed);
+      expect(html).toContain("sent to Google");
+      expect(html).toContain("weather provider");
+      expect(html).toContain("It is not saved.");
+    }
+  });
+  it("offers my location, a place and skipping to the destination", () => {
+    const html = render(false);
+    expect(html).toContain("Use my location");
+    expect(html).toContain("Enter a place instead");
+    expect(html).toContain("Skip, use Heidelberg");
+  });
+  it("shows the failure message and the place box after the device refuses", () => {
+    const html = render(true);
+    expect(html).toContain(
+      "We couldn&#x27;t get your location. Enter a place instead.",
+    );
+    expect(html).toContain('role="combobox"');
+  });
+});
+
+describe("plan b message", () => {
+  it("uses an alert for errors and a status for information", () => {
+    expect(
+      renderToStaticMarkup(<PlanBMessage text="x" tone="error" />),
+    ).toContain('role="alert"');
+    expect(renderToStaticMarkup(<PlanBMessage text="x" />)).toContain(
+      'role="status"',
+    );
+  });
+});

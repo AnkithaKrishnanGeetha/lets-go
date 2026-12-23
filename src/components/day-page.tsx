@@ -54,7 +54,7 @@ export function DayPage({ date }: { date: string }) {
               weather={weather.status === "ready" ? weather.data : null}
               now={day === today ? now : null}
             />
-            <DayActions role={role} />
+            <DayActions role={role} token={token} trip={trip} today={today} />
           </div>
         )}
       </main>

@@ -253,12 +253,36 @@ describe("empty day and owner button (REQ-3.1)", () => {
     expect(html).toContain("No plans yet. Need ideas?");
     expect(html).not.toContain("Now ");
   });
-  it("shows the disabled 'Something changed?' with a hint for the owner only", () => {
-    const owner = renderToStaticMarkup(<DayActions role="owner" />);
+  it("shows 'Something changed?' for the owner only; disabled with the dates message outside the trip", () => {
+    const trip = {
+      destination: {
+        name: "Heidelberg",
+        placeId: "p",
+        location: { lat: 49.4, lng: 8.69 },
+      },
+      startDate: "2026-06-14",
+      endDate: "2026-06-17",
+      group: { adults: 2, childrenAges: [] },
+      transport: "walking_public_transport" as const,
+      autoDeleteAfterTrip: false,
+      activities: [],
+    };
+    const props = { token: "tok", trip, today: "2026-06-01" };
+    const owner = renderToStaticMarkup(<DayActions role="owner" {...props} />);
     expect(owner).toMatch(
       /<button[^>]*disabled[^>]*>Something changed\?<\/button>/,
     );
-    expect(owner).toContain("Coming soon");
-    expect(renderToStaticMarkup(<DayActions role="share" />)).toBe("");
+    expect(owner).toContain(
+      "Plan B works on your trip days (14–17 June). To change your dates, edit your trip.",
+    );
+    const onTripDay = renderToStaticMarkup(
+      <DayActions role="owner" {...props} today="2026-06-15" />,
+    );
+    expect(onTripDay).toContain("Something changed?");
+    expect(onTripDay).not.toContain("disabled");
+    expect(onTripDay).toContain("min-h-11");
+    expect(renderToStaticMarkup(<DayActions role="share" {...props} />)).toBe(
+      "",
+    );
   });
 });

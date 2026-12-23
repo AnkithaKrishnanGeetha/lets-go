@@ -38,7 +38,7 @@ export default defineConfig({
     reuseExistingServer: false,
     // Next picks its env files by NODE_ENV. Fix it, so the server reads the same files as the
     // database guard in e2e/global-setup.ts, whatever the shell has exported.
-    env: { NODE_ENV: "development" },
+    env: { NODE_ENV: "development", PLAN_B_ENABLED: "true" },
     timeout: 120_000,
   },
 });

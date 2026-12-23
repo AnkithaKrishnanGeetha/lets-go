@@ -30,6 +30,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-17 | PR #31 review (was F28) | Plan B: 60-second limit and end-to-end cancellation | open |
 | B-18 | Task 9c1 (was F17) | Place search returns only the top match for a bare city name | open |
 | B-19 | Task 10d review (was F24) | Daily view: "Free slot (moved to [day])" | open |
+| B-20 | Review of task 11d | Plan B pop-up: the reducer does not guard against a request in flight | open |
+| B-21 | Review of task 11d | Plan B pop-up: results and "Next up" go stale after the pop-up stays closed | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -163,3 +165,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Moved from:** follow-up F24 in `docs/implementationplan.md` (found in: Task 10d review).
 - **Description:** **"Free slot (moved to [day])" on the daily view (REQ-3.1).** Not built in 10d: it needs activities moved to another day by Plan B (REQ-2.6, plan row C1). Requirement text stays in REQ-3.1, marked as a later release
 - **Status:** open. Target: Task C1 / REQ-2.6.
+
+## B-20: The Plan B reducer does not guard against a request in flight
+
+- **Problem:** in `src/lib/planB/session.ts` the actions `reason_chosen`, `change_reason` and `change_location` start a new session and reset `busy` and `inFlight` even when a request is still on its way. The `busyRef` in `usePlanB.ts` holds the real guard, so the two could disagree.
+- **Likelihood and impact:** none today. The buttons that dispatch these actions are hidden while the pop-up waits. It could appear in 11e, when the confirm and accept steps add more buttons.
+- **Proposed fix:** ignore these actions in the reducer while `busy` is true (or abort the request on purpose), with a reducer test. Revisit in task 11e.
+- **Where:** `src/lib/planB/session.ts`, `src/lib/planB/usePlanB.ts`.
+- **Status:** open. Target: task 11e.
+
+## B-21: Plan B results and "Next up" go stale after the pop-up stays closed
+
+- **Problem:** the Plan B session is kept when the pop-up is closed with X (on purpose). If it is reopened hours later, the old cards ("open now", "Before [time]", "Already planned") and the "Next up" line are out of date; "Already planned" uses the page's `today` from load time.
+- **Likelihood and impact:** low. Only a traveller who closes the pop-up and comes back much later without reloading sees it. Nothing breaks; the information is only old. Choosing is not possible before 11e, and the server checks again when an option is accepted.
+- **Proposed fix:** remember when the session started and start a new one when the pop-up is reopened after a long gap (for example 30 minutes), or show "Results from [time]". Needs the owner's decision on the gap.
+- **Where:** `src/components/plan-b/plan-b-entry.tsx`, `src/lib/planB/session.ts`.
+- **Status:** open. Target: a later release.
