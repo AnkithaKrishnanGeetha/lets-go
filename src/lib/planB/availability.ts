@@ -38,3 +38,35 @@ export function planBAvailability(
     return { enabled: true };
   return { enabled: false, message: tripDaysMessage(trip) };
 }
+
+/** REQ-3.1: on a later day of a trip that is under way, Plan B waits for that day. */
+export const LATER_DAY_MESSAGE =
+  "Plan B works on the day itself. To change this day's plans, edit your trip.";
+
+export type PlanBButtonState =
+  | { kind: "hidden" }
+  | { kind: "enabled" }
+  | { kind: "disabled"; message: string };
+
+/**
+ * The "Change of plan?" button of one daily view (REQ-2.1, 3.1, decision 37). A Plan B is always
+ * for now, so the button works on today's page only:
+ * - a past day: no button (nothing can change there);
+ * - today, on a trip day: enabled;
+ * - a later day: disabled; while the trip is under way with "works on the day itself", before
+ *   the trip with the trip-days sentence. Both point to Edit trip.
+ * `date` is the page's day, `today` the device date (YYYY-MM-DD, so text comparison is correct).
+ */
+export function planBButtonState(
+  trip: TripDates,
+  today: string,
+  date: string,
+): PlanBButtonState {
+  if (date < today) return { kind: "hidden" };
+  const availability = planBAvailability(trip, today);
+  if (!availability.enabled) {
+    return { kind: "disabled", message: availability.message };
+  }
+  if (date === today) return { kind: "enabled" };
+  return { kind: "disabled", message: LATER_DAY_MESSAGE };
+}

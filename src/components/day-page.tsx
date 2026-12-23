@@ -8,7 +8,7 @@ import { PlanBProvider } from "@/components/plan-b/plan-b-provider";
 import { TripScenery } from "@/components/trip-scenery";
 import { useTripData } from "@/components/trip-context";
 import { WeatherStrip } from "@/components/weather-strip";
-import { planBAvailability } from "@/lib/planB/availability";
+import { planBButtonState } from "@/lib/planB/availability";
 import { dayInTrip, neighbours, weatherWindow } from "@/lib/dayView";
 import { daysOfTrip, orderActivities } from "@/lib/tripOverview";
 import { useNow } from "@/lib/useNow";
@@ -30,7 +30,9 @@ export function DayPage({ date }: { date: string }) {
     day !== null && window === "load",
   );
 
-  const planBOn = role === "owner" && planBAvailability(trip, today).enabled;
+  // The Plan B session (and "Plan B for rain") exists only on today's page of a trip day.
+  const planBOn =
+    role === "owner" && planBButtonState(trip, today, date).kind === "enabled";
   const page = (
     <>
       <TripScenery src="/images/scenery-settings.jpg" />
@@ -57,7 +59,7 @@ export function DayPage({ date }: { date: string }) {
               weather={weather.status === "ready" ? weather.data : null}
               now={day === today ? now : null}
             />
-            <DayActions role={role} trip={trip} today={today} />
+            <DayActions role={role} trip={trip} today={today} date={date} />
           </div>
         )}
       </main>

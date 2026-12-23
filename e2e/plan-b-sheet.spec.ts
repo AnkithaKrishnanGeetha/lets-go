@@ -108,24 +108,48 @@ async function startPlanB(page: Page, reason = "Rain") {
 }
 
 test.describe("Plan B button (REQ-2.1)", () => {
-  test("is disabled with the dates message before and after the trip", async ({
+  test("before the trip: disabled with the dates message; after the trip: not shown on its days", async ({
     page,
     request,
   }) => {
     await mockOthers(page);
-    for (const make of [tripInTheFuture, tripInThePast]) {
-      const token = await make(request);
-      await page.goto(`/trips/${token}`);
-      // The daily view of a day outside today still shows the button state for today.
-      const dayLink = page.locator("a[href*='/day/']").first();
-      await dayLink.click();
-      await expect(
-        page.getByRole("button", { name: "Change of plan?" }),
-      ).toBeDisabled();
-      await expect(
-        page.getByText(/Plan B works on your trip days/),
-      ).toBeVisible();
-    }
+    const future = await tripInTheFuture(request);
+    await page.goto(`/trips/${future}`);
+    await page.locator("a[href*='/day/']").first().click();
+    await expect(
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByText(/Plan B works on your trip days/),
+    ).toBeVisible();
+    const past = await tripInThePast(request);
+    await page.goto(`/trips/${past}`);
+    await page.locator("a[href*='/day/']").first().click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toHaveCount(0);
+  });
+
+  test("during the trip: yesterday has no button, tomorrow is disabled with 'works on the day itself', today is enabled (REQ-3.1)", async ({
+    page,
+    request,
+  }) => {
+    await mockOthers(page);
+    const token = await createTrip(request, -1, 2);
+    const button = page.getByRole("button", { name: "Change of plan?" });
+    await page.goto(`/trips/${token}/day/${dayFromToday(-1)}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(button).toHaveCount(0);
+    await page.goto(`/trips/${token}/day/${dayFromToday(1)}`);
+    await expect(button).toBeDisabled();
+    await expect(
+      page.getByText(
+        "Plan B works on the day itself. To change this day's plans, edit your trip.",
+      ),
+    ).toBeVisible();
+    await page.goto(dayUrl(token));
+    await expect(button).toBeEnabled();
   });
 
   test("is enabled on a trip day", async ({ page, request }) => {

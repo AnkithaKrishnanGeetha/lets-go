@@ -269,7 +269,7 @@ describe("empty day and owner button (REQ-3.1)", () => {
       autoDeleteAfterTrip: false,
       activities: [],
     };
-    const props = { trip, today: "2026-06-01" };
+    const props = { trip, today: "2026-06-01", date: "2026-06-15" };
     const owner = renderToStaticMarkup(<DayActions role="owner" {...props} />);
     expect(owner).toMatch(
       /<button[^>]*disabled[^>]*>Change of plan\?<\/button>/,
@@ -285,6 +285,45 @@ describe("empty day and owner button (REQ-3.1)", () => {
     expect(onTripDay).toContain("min-h-11");
     expect(renderToStaticMarkup(<DayActions role="share" {...props} />)).toBe(
       "",
+    );
+  });
+  it("is gone on a past day and disabled with 'works on the day itself' on a later day (REQ-3.1)", () => {
+    const trip = {
+      destination: {
+        name: "Heidelberg",
+        placeId: "p",
+        location: { lat: 49.4, lng: 8.69 },
+      },
+      startDate: "2026-06-14",
+      endDate: "2026-06-17",
+      group: { adults: 2, childrenAges: [] },
+      transport: "walking_public_transport" as const,
+      autoDeleteAfterTrip: false,
+      activities: [],
+    };
+    expect(
+      renderToStaticMarkup(
+        <DayActions
+          role="owner"
+          trip={trip}
+          today="2026-06-15"
+          date="2026-06-14"
+        />,
+      ),
+    ).toBe("");
+    const later = renderToStaticMarkup(
+      <DayActions
+        role="owner"
+        trip={trip}
+        today="2026-06-15"
+        date="2026-06-16"
+      />,
+    );
+    expect(later).toMatch(
+      /<button[^>]*disabled[^>]*>Change of plan\?<\/button>/,
+    );
+    expect(later).toContain(
+      "Plan B works on the day itself. To change this day&#x27;s plans, edit your trip.",
     );
   });
 });
@@ -346,6 +385,7 @@ describe("'Change of plan?' sits at the bottom of the screen (B-28)", () => {
           activities: [],
         }}
         today="2026-06-01"
+        date="2026-06-14"
       />,
     );
     expect(html).toMatch(/data-plan-b-actions[^>]*class="[^"]*\bfixed\b/);
