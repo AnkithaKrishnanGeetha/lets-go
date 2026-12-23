@@ -16,12 +16,14 @@ export const dayTexts = {
   weatherLoading: "Loading weather…",
   tooFar: "Forecast available closer to the date",
   rainLikely: "Rain likely",
+  planBForRain: "Plan B for rain",
+  planUpdated: "Plan updated. Your group sees it when they reload the link.",
 } as const;
 
 // Texts of the Plan B pop-up (REQ-2.1, 2.2, 2.3, 2.5).
 export const planBTexts = {
+  /** Only for screen readers: the pop-up shows no visible title (owner request, 23 Dec 2026). */
   title: "Change of plan?",
-  intro: "Tap a reason and we'll find your Plan B.",
   close: "Close",
   reasons: [
     { type: "rain", label: "Rain" },
@@ -46,10 +48,16 @@ export const planBTexts = {
   locationDisclosure:
     "The location you choose is sent to Google (to find places and travel times) and to our weather provider (for the weather). It is not saved.",
   waiting: "Checking what's open nearby…",
+  waitingDisclosure:
+    "Your location (or your trip destination) is sent to Google and our weather provider to find places. It is not saved.",
   insteadOf: (name: string) => `Instead of: ${name}`,
   ideas: "Ideas for now",
   chooseThis: "Choose this",
-  choosingNext: "Choosing comes next.",
+  confirmTitle: "Choose this place?",
+  confirmReminder: "Please check any booked activities yourself",
+  confirm: "Confirm",
+  cancel: "Cancel",
+  saving: "Saving…",
   showOther: "Show other options",
   changeReason: "Change reason",
   changeLocation: "Change location",

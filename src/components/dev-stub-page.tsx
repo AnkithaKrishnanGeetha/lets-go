@@ -20,7 +20,7 @@ export function DevStubPage({
             Development stub
           </p>
           <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="mt-2 text-white/80">
+          <p className="mt-2 text-white">
             Coming soon. Nothing on this tab works yet.
           </p>
         </section>

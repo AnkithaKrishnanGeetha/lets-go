@@ -37,3 +37,36 @@ export function getDeviceLocation(
     );
   });
 }
+
+type PermissionsApi = Pick<globalThis.Permissions, "query">;
+
+/**
+ * Has the traveller already allowed location in this browser? Asking the Permissions API never
+ * shows a prompt. No Permissions API, or any error, counts as "not allowed" (REQ-2.1).
+ */
+export async function isLocationGranted(
+  permissions: PermissionsApi | undefined = typeof navigator === "undefined"
+    ? undefined
+    : navigator.permissions,
+): Promise<boolean> {
+  if (!permissions) return false;
+  try {
+    const status = await permissions.query({ name: "geolocation" });
+    return status.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The device position only if the browser already allows it (no new prompt); a denied, slow or
+ * missing position gives `null`, and the caller then uses the trip destination.
+ */
+export async function locationIfAllowed(
+  permissions?: PermissionsApi,
+  geo?: Geo,
+): Promise<LatLng | null> {
+  if (!(await isLocationGranted(permissions))) return null;
+  const result = await getDeviceLocation(geo);
+  return result.ok ? result.location : null;
+}

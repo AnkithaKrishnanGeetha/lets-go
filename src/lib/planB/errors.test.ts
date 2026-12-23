@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/apiClient";
-import { notFoundError, planBErrorFrom, planBErrorTexts } from "./errors";
+import {
+  acceptErrorFrom,
+  acceptErrorToShow,
+  notFoundError,
+  planBErrorFrom,
+  planBErrorTexts,
+} from "./errors";
 
 describe("planBErrorFrom", () => {
   it("says offline for a network failure (status 0)", () => {
@@ -55,5 +61,53 @@ describe("planBErrorFrom", () => {
   it("falls back to the generic message for anything else", () => {
     expect(planBErrorFrom(new ApiClientError("x", 500)).kind).toBe("generic");
     expect(planBErrorFrom(new Error("boom")).kind).toBe("generic");
+  });
+});
+
+describe("acceptErrorFrom (REQ-2.6)", () => {
+  it("says you are offline", () => {
+    expect(acceptErrorFrom(new ApiClientError("x", 0))).toMatchObject({
+      kind: "offline",
+    });
+  });
+  it("says the trip is gone on a 404", () => {
+    expect(
+      acceptErrorFrom(new ApiClientError("x", 404, [], "not_found")),
+    ).toEqual({ kind: "trip_gone", message: "This trip no longer exists." });
+  });
+  it("uses the trip-days sentence outside the trip dates", () => {
+    expect(
+      acceptErrorFrom(
+        new ApiClientError("x", 400, [], "outside_trip_dates"),
+        "Dates!",
+      ),
+    ).toEqual({ kind: "outside_trip_dates", message: "Dates!" });
+  });
+  it("asks to start again when the request or option is not this trip's", () => {
+    expect(
+      acceptErrorFrom(new ApiClientError("x", 400, [], "invalid_request")),
+    ).toMatchObject({
+      kind: "generic",
+      message: expect.stringContaining("start Plan B again"),
+    });
+  });
+  it("falls back to the generic message", () => {
+    expect(acceptErrorFrom(new ApiClientError("x", 500)).kind).toBe("generic");
+    expect(acceptErrorFrom(new Error("boom")).kind).toBe("generic");
+  });
+});
+
+describe("acceptErrorToShow", () => {
+  const failure = {
+    requestId: "r1",
+    error: { kind: "offline" as const, message: "Offline" },
+  };
+  it("shows the error while its own set is on screen", () => {
+    expect(acceptErrorToShow(failure, "r1")).toBe(failure.error);
+  });
+  it("hides it for another set, or when there is none", () => {
+    expect(acceptErrorToShow(failure, "r2")).toBeNull();
+    expect(acceptErrorToShow(failure, undefined)).toBeNull();
+    expect(acceptErrorToShow(null, "r1")).toBeNull();
   });
 });

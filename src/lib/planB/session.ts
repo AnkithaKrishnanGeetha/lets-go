@@ -40,6 +40,11 @@ export type PlanBState = {
   busy: boolean;
   /** Which request is on its way, so an answer is filed correctly. */
   inFlight: "first" | "refresh" | null;
+  /**
+   * The request started without the location step (location already allowed, or "Plan B for
+   * rain"): the waiting state then says where the location goes (decision 24).
+   */
+  discloseInWaiting: boolean;
   error: PlanBError | null;
 };
 
@@ -56,6 +61,7 @@ export const initialPlanBState: PlanBState = {
   refreshCount: 0,
   busy: false,
   inFlight: null,
+  discloseInWaiting: false,
   error: null,
 };
 
@@ -65,7 +71,15 @@ export type PlanBAction =
       reason: { type: DisruptionType; text: string };
       /** The "Next up" activity the pop-up showed when the reason was tapped. */
       affected: Activity | null;
+      /** Starts waiting at once: the location is fetched without showing the location step. */
+      direct?: boolean;
+      /**
+       * The stored location was not chosen by the traveller (the "Plan B for rain" fallback):
+       * drop it and show the location step (REQ-2.1, decision 24).
+       */
+      forgetLocation?: boolean;
     }
+  | { type: "direct_failed" }
   | { type: "location_chosen"; location: LatLng }
   | { type: "locating" }
   | { type: "location_failed" }
@@ -108,6 +122,7 @@ function newSession(state: PlanBState): PlanBState {
     refreshCount: 0,
     busy: false,
     inFlight: null,
+    discloseInWaiting: false,
     error: null,
     affected: null,
   };
@@ -119,12 +134,45 @@ export function planBReducer(
 ): PlanBState {
   switch (action.type) {
     case "reason_chosen":
+      // B-20: a request is on its way; a tap meanwhile must not wipe the session.
+      if (state.busy) return state;
+      if (action.direct) {
+        return {
+          ...newSession(state),
+          reason: action.reason,
+          affected: action.affected,
+          step: "waiting",
+          busy: true,
+          inFlight: "first",
+          discloseInWaiting: true,
+        };
+      }
+      if (action.forgetLocation) {
+        return {
+          ...newSession(state),
+          reason: action.reason,
+          affected: action.affected,
+          location: null,
+          step: "location",
+        };
+      }
       return {
         ...newSession(state),
         reason: action.reason,
         affected: action.affected,
         // With a known location the request starts straight away (the hook sends it).
         step: state.location ? "reason" : "location",
+      };
+    case "direct_failed":
+      // The device did not give its position: fall back to the location step with its message.
+      return {
+        ...state,
+        step: "location",
+        busy: false,
+        inFlight: null,
+        locationFailed: true,
+        locating: false,
+        discloseInWaiting: false,
       };
     case "location_chosen":
       return {
@@ -138,8 +186,10 @@ export function planBReducer(
     case "location_failed":
       return { ...state, locationFailed: true, locating: false };
     case "change_reason":
+      if (state.busy) return state;
       return { ...newSession(state), reason: null, step: "reason" };
     case "change_location":
+      if (state.busy) return state;
       return {
         ...newSession(state),
         affected: state.affected, // the same "Next up" activity; only the place changes

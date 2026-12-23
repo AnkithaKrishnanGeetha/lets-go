@@ -206,12 +206,13 @@ test.describe("weather on the daily view (REQ-3.2)", () => {
     });
     if (testInfo.project.name === "laptop") expect(visible).toBe(12);
     else expect(visible).toBeLessThan(12);
-    await expect(page.getByText("Rain likely")).toHaveCount(1);
+    // On the owner link the flag is the "Plan B for rain" button (F23, REQ-2.1).
+    await expect(page.getByText("Plan B for rain")).toHaveCount(1);
     await expect(
       page
         .locator("main li")
         .filter({ hasText: "Castle" })
-        .getByText("Rain likely"),
+        .getByText("Plan B for rain"),
     ).toBeVisible();
   });
 

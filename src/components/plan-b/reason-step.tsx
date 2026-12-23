@@ -54,7 +54,7 @@ export function ReasonStep({ nextUp, onChoose }: Props) {
 
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-white/90">
+      <p className="text-sm text-white">
         {nextUp ? (
           <span className="font-semibold text-white">
             {planBTexts.nextUp(nextUp.name, nextUp.time)}
@@ -105,7 +105,7 @@ export function ReasonStep({ nextUp, onChoose }: Props) {
             <SendHorizontal aria-hidden className="size-5" />
           </button>
         </div>
-        <div className="flex justify-between text-xs text-white/80">
+        <div className="flex justify-between text-xs text-white">
           <span role="alert" className="font-medium text-red-300">
             {message}
           </span>

@@ -10,6 +10,12 @@ import { OptionCard } from "./option-card";
 import { OptionsStep } from "./options-step";
 import { PlanBMessage } from "./plan-b-messages";
 import { ReasonStep } from "./reason-step";
+import { ConfirmChoice } from "./confirm-choice";
+import { Toast } from "@/components/toast";
+import { PlanBContext } from "./plan-b-provider";
+import { RainLikelyBadge } from "@/components/rain-likely-badge";
+import { dayTexts, planBTexts } from "@/components/trip-texts";
+import type { Activity } from "@/shared/activity";
 
 const option = (id: string): PlanBOption => ({
   id,
@@ -60,14 +66,18 @@ const render = (state: PlanBState, transport: Transport = context.transport) =>
       onEarlier={noop}
       onNewer={noop}
       onShowOptions={noop}
+      onChoose={noop}
     />,
   );
 
 describe("option card (REQ-2.3)", () => {
-  it("shows the facts, the badges and a disabled 'Choose this'", () => {
+  it("shows the facts, the badges and an enabled 'Choose this'", () => {
     const html = renderToStaticMarkup(
       <ul>
-        <OptionCard view={optionCardView(option("a"), context)} />
+        <OptionCard
+          view={optionCardView(option("a"), context)}
+          onChoose={noop}
+        />
       </ul>,
     );
     for (const text of [
@@ -92,13 +102,17 @@ describe("option card (REQ-2.3)", () => {
         match[1].replace(/<[^>]*>/g, ""),
       ),
     ).toEqual(["Open", "Reachable", "Fits your group", "Before 14:00"]);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Choose this<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Choose this<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Choose this/);
     expect(html).toContain("min-h-11");
   });
   it("has a category icon tile and a small icon before travel, hours and weather", () => {
     const html = renderToStaticMarkup(
       <ul>
-        <OptionCard view={optionCardView(option("a"), context)} />
+        <OptionCard
+          view={optionCardView(option("a"), context)}
+          onChoose={noop}
+        />
       </ul>,
     );
     expect(html).toContain('data-category-icon="museum"');
@@ -119,6 +133,7 @@ describe("option card (REQ-2.3)", () => {
             },
             { ...context, transport: "car" },
           )}
+          onChoose={noop}
         />
       </ul>,
     );
@@ -149,12 +164,12 @@ describe("options step (REQ-2.3, 2.5)", () => {
     expect(html).toContain("lg:grid-cols-3");
     expect(html.match(/<h3 class="text-lg font-bold">Museum/g)).toHaveLength(3);
   });
-  it("shows the walking-times note and the 'Choosing comes next.' note", () => {
+  it("shows the walking-times note and no longer says choosing comes next", () => {
     expect(render(optionsState())).toContain(
       "Public transport is not included yet.",
     );
     expect(render(optionsState(), "car")).not.toContain("Public transport");
-    expect(render(optionsState())).toContain("Choosing comes next.");
+    expect(render(optionsState())).not.toContain("Choosing comes next.");
   });
   it("offers Show other options, Change reason and Change location under the cards", () => {
     const html = render(optionsState());
@@ -363,5 +378,110 @@ describe("category icons", () => {
   });
   it("falls back to a map pin for an unknown category", () => {
     expect(categoryIconFor("something-new")).toBe(FALLBACK_CATEGORY_ICON);
+  });
+});
+
+describe("options step: choosing (REQ-2.6)", () => {
+  it("shows a message above the cards when Confirm failed", () => {
+    const html = renderToStaticMarkup(
+      <OptionsStep
+        state={optionsState()}
+        transport={context.transport}
+        today={context.today}
+        nowTime={context.nowTime}
+        onRefresh={noop}
+        onChangeReason={noop}
+        onChangeLocation={noop}
+        onEarlier={noop}
+        onNewer={noop}
+        onShowOptions={noop}
+        onChoose={noop}
+        acceptError={{ kind: "offline", message: "You're offline." }}
+      />,
+    );
+    expect(html).toContain("You&#x27;re offline.");
+    // the cards and Show other options stay usable
+    expect(html.match(/>Choose this</g)).toHaveLength(3);
+    expect(html).toContain("Show other options");
+  });
+});
+
+describe("confirm dialog (REQ-2.6)", () => {
+  it("renders nothing while no choice is pending", () => {
+    const html = renderToStaticMarkup(
+      <ConfirmChoice
+        pending={null}
+        saving={false}
+        onConfirm={noop}
+        onCancel={noop}
+      />,
+    );
+    expect(html).not.toContain("Please check any booked activities");
+  });
+});
+
+describe("toast (REQ-2.6)", () => {
+  it("shows the exact text with no button", () => {
+    const html = renderToStaticMarkup(<Toast message={dayTexts.planUpdated} />);
+    expect(html).toContain(
+      "Plan updated. Your group sees it when they reload the link.",
+    );
+    expect(html).not.toContain("<button");
+    expect(html).toContain('role="status"');
+  });
+  it("is an empty status region when there is no message", () => {
+    const html = renderToStaticMarkup(<Toast message={null} />);
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain("data-toast");
+  });
+});
+
+describe("texts of the pop-up (owner request b, B-27)", () => {
+  it("has no visible title or intro line any more", () => {
+    expect(Object.keys(planBTexts).includes("intro")).toBe(false);
+  });
+  it("says where the location goes while waiting without the location step", () => {
+    expect(planBTexts.waitingDisclosure).toContain("Google");
+    expect(planBTexts.waitingDisclosure).toContain("weather provider");
+    expect(planBTexts.waitingDisclosure).toContain("not saved");
+  });
+});
+
+describe("rain badge (F23)", () => {
+  const castle: Activity = {
+    day: "2026-06-14",
+    time: "11:00",
+    name: "Castle",
+    type: "outdoor",
+    isPlanB: false,
+  };
+  it("is the static 'Rain likely' pill where there is no Plan B (share link)", () => {
+    const html = renderToStaticMarkup(<RainLikelyBadge activity={castle} />);
+    expect(html).toContain("Rain likely");
+    expect(html).not.toContain("<button");
+  });
+  it("is the 'Plan B for rain' button on the owner link, at least 44 px high", () => {
+    const html = renderToStaticMarkup(
+      <PlanBContext.Provider
+        value={{ today: castle.day, open: noop, startRain: noop }}
+      >
+        <RainLikelyBadge activity={castle} />
+      </PlanBContext.Provider>,
+    );
+    expect(html).toMatch(
+      /<button[^>]*min-h-11[^>]*>.*Plan B for rain<\/button>/,
+    );
+    expect(html).not.toContain("Rain likely");
+  });
+  it("stays the static pill on another day of the trip (REQ-2.1: today only)", () => {
+    const html = renderToStaticMarkup(
+      <PlanBContext.Provider
+        value={{ today: "2026-06-13", open: noop, startRain: noop }}
+      >
+        <RainLikelyBadge activity={castle} />
+      </PlanBContext.Provider>,
+    );
+    expect(html).toContain("Rain likely");
+    expect(html).not.toContain("<button");
   });
 });

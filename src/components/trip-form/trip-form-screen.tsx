@@ -78,7 +78,9 @@ export function TripFormScreen() {
         >
           <ArrowLeft aria-hidden className="size-4" /> Back
         </Link>
-        <h1 className="mb-5 text-3xl font-bold text-white">Create your trip</h1>
+        <h1 className="mb-5 text-3xl font-bold text-white drop-shadow-md">
+          Create your trip
+        </h1>
         <form
           ref={formRef}
           onSubmit={onSubmit}

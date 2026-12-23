@@ -10,6 +10,10 @@ type TripContextValue = {
   data: GetTripResponse;
   /** The device's local date (YYYY-MM-DD), read once per visit (limitation: follow-up F20). */
   today: string;
+  /** Loads the trip again quietly (after a Plan B was accepted); the pages update in place. */
+  refreshTrip: () => Promise<void>;
+  /** Shows a short message at the bottom of the screen (about 4 seconds, no button). */
+  showToast: (text: string) => void;
 };
 
 const TripContext = createContext<TripContextValue | null>(null);

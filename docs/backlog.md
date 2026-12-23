@@ -30,15 +30,15 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-17 | PR #31 review (was F28) | Plan B: 60-second limit and end-to-end cancellation | open |
 | B-18 | Task 9c1 (was F17) | Place search returns only the top match for a bare city name | open |
 | B-19 | Task 10d review (was F24) | Daily view: "Free slot (moved to [day])" | open |
-| B-20 | Review of task 11d | Plan B pop-up: the reducer does not guard against a request in flight | open |
+| B-20 | Review of task 11d | Plan B pop-up: the reducer does not guard against a request in flight | fixed in 11e |
 | B-21 | Review of task 11d | Plan B pop-up: results and "Next up" go stale after the pop-up stays closed | open |
-| B-22 | PR #35 review (task 11d) | Plan B pop-up: Escape in the place box closes the whole pop-up | open |
-| B-23 | PR #35 review (task 11d) | Plan B pop-up: closing it does not return focus to "Change of plan?" | open |
-| B-24 | PR #35 review (task 11d) | Browser test "Next up" depends on the clock (fails after 23:30) | open |
-| B-25 | PR #35 review (task 11d) | Plan B pop-up: a late device-location answer can start a request after "Change location" | open |
+| B-22 | PR #35 review (task 11d) | Plan B pop-up: Escape in the place box closes the whole pop-up | fixed in 11e |
+| B-23 | PR #35 review (task 11d) | Plan B pop-up: closing it does not return focus to "Change of plan?" | fixed in 11e |
+| B-24 | PR #35 review (task 11d) | Browser test "Next up" depends on the clock (fails after 23:30) | fixed in 11e |
+| B-25 | PR #35 review (task 11d) | Plan B pop-up: a late device-location answer can start a request after "Change location" | fixed in 11e |
 | B-26 | PR #35 review (task 11d) | Plan B pop-up: "Next up" kept across midnight makes the first request fail | open |
-| B-27 | PR #35 review (task 11d) | Plan B pop-up: three taps to start even when location is already allowed (REQ-2.1 says two) | open (needs a decision) |
-| B-28 | PR #35 review (task 11d) | Daily view: "Change of plan?" is not at the screen bottom on a short day | open |
+| B-27 | PR #35 review (task 11d) | Plan B pop-up: three taps to start even when location is already allowed (REQ-2.1 says two) | fixed in 11e |
+| B-28 | PR #35 review (task 11d) | Daily view: "Change of plan?" is not at the screen bottom on a short day | fixed in 11e |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -179,14 +179,14 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** none today. The buttons that dispatch these actions are hidden while the pop-up waits. It could appear in 11e, when the confirm and accept steps add more buttons.
 - **Proposed fix:** ignore these actions in the reducer while `busy` is true (or abort the request on purpose), with a reducer test. Revisit in task 11e.
 - **Where:** `src/lib/planB/session.ts`, `src/lib/planB/usePlanB.ts`.
-- **Status:** open. Target: task 11e.
+- **Status:** fixed in 11e (branch `task-11e-plan-b-confirm`, waiting for merge): the reducer ignores these actions while `busy`; reducer test.
 
 ## B-21: Plan B results and "Next up" go stale after the pop-up stays closed
 
 - **Problem:** the Plan B session is kept when the pop-up is closed with X (on purpose). If it is reopened hours later, the old cards ("open now", "Before [time]", "Already planned") and the "Next up" line are out of date; "Already planned" uses the page's `today` from load time.
 - **Likelihood and impact:** low. Only a traveller who closes the pop-up and comes back much later without reloading sees it. Nothing breaks; the information is only old. Choosing is not possible before 11e, and the server checks again when an option is accepted.
 - **Proposed fix:** remember when the session started and start a new one when the pop-up is reopened after a long gap (for example 30 minutes), or show "Results from [time]". Needs the owner's decision on the gap.
-- **Where:** `src/components/plan-b/plan-b-entry.tsx`, `src/lib/planB/session.ts`.
+- **Where:** `src/components/plan-b/plan-b-provider.tsx` (was `plan-b-entry.tsx`), `src/lib/planB/session.ts`.
 - **Status:** open. Target: a later release.
 
 ## B-22: Escape in the place box closes the whole Plan B pop-up
@@ -195,7 +195,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** medium on a laptop (keyboard users), none on a phone. Nothing breaks; the typed text is lost and the location step has to be reopened.
 - **Proposed fix:** in `plan-b-dialog.tsx` pass `onEscapeKeyDown` to the dialog content and call `preventDefault()` when the focused element is the combobox with `aria-expanded="true"`. Add a browser test: type in the place box, press Escape, the list closes and the pop-up stays.
 - **Where:** `src/components/plan-b/plan-b-dialog.tsx`, `src/components/place-search-box.tsx`.
-- **Status:** open. Target: 11e (the pop-up is touched there).
+- **Status:** fixed in 11e: the place box marks an open list (`data-list-open`) and the pop-up ignores Escape then; browser test.
 
 ## B-23: Closing the pop-up does not return focus to "Change of plan?"
 
@@ -203,7 +203,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** every keyboard or screen-reader user who opens and closes the pop-up. Nothing breaks, but it is an accessibility gap.
 - **Proposed fix:** export `DialogTrigger` from `src/components/ui/dialog.tsx` and wrap the button in `plan-b-entry.tsx` with it (`asChild`), or restore focus in `onCloseAutoFocus` with a ref. Extend the browser test: after Escape or X, the button has focus.
 - **Where:** `src/components/plan-b/plan-b-entry.tsx`, `src/components/ui/dialog.tsx`.
-- **Status:** open. Target: 11e.
+- **Status:** fixed in 11e: the opener is remembered and gets the focus back in `onCloseAutoFocus` (`plan-b-provider.tsx`); browser tests after X, Escape and Confirm; after a choice from "Plan B for rain" (its activity is replaced) the focus goes to "Change of plan?".
 
 ## B-24: The "Next up" browser test depends on the clock
 
@@ -211,7 +211,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** certain if the tests are run late in the evening. It is a test problem only; the browser tests are not part of CI yet.
 - **Proposed fix:** freeze the browser clock with Playwright's `page.clock.setFixedTime` (for example 10:00 on the trip day) in the tests that depend on the time, and keep the activity times fixed relative to it.
 - **Where:** `e2e/plan-b-sheet.spec.ts`.
-- **Status:** open. Target: 11e (the browser tests are extended there).
+- **Status:** fixed in 11e: `freezeClock` in `e2e/support/trips.ts` (`page.clock.setFixedTime`), used by every time-dependent browser test.
 
 ## B-25: A late device-location answer can start a request after "Change location"
 
@@ -219,7 +219,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** low. It needs a slow device answer (up to 10 s) and quick taps. The result is a Plan B for a position the traveller did not choose at that moment.
 - **Proposed fix:** give each device-location request a number in `usePlanB.ts` and accept an answer only if it is the latest one and the state is still "locating" (`change_location` clears it). Add a hook-level or browser test for the sequence.
 - **Where:** `src/lib/planB/usePlanB.ts` (`requestDeviceLocation`).
-- **Status:** open. Target: 11e (small, same file as B-20).
+- **Status:** fixed in 11e: `createLatestOnly` numbers the device-location requests; Skip, a chosen place, Change location and Change reason make a running one stale; unit test.
 
 ## B-26: "Next up" kept across midnight makes the first request fail
 
@@ -235,7 +235,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** every use. Nothing breaks; it is slower than the requirement says. It conflicts with the owner's 11d decision, so it is a requirement question more than a bug.
 - **Proposed fix:** decide with the owner. Option: when the browser already allows location (Permissions API says "granted"), use the device position straight after the reason tap and show the disclosure sentence while waiting; keep the location step otherwise. Update REQ-2.1 and decision #24 wording first (CLAUDE.md 14.7). Belongs with the "Plan B for rain" location work in 11e.
 - **Where:** `src/lib/planB/usePlanB.ts`, `src/components/plan-b/location-step.tsx`, `docs/requirements.md` REQ-2.1.
-- **Status:** open (decision). Target: 11e grilling.
+- **Status:** decided and fixed in 11e: when the browser already allows location, a reason tap starts at once with the device position and the waiting state shows the disclosure sentence; otherwise the location step stays (requirements v1.24, REQ-2.1, decision 24); browser tests.
 
 ## B-28: "Change of plan?" is not at the screen bottom on a short day
 
@@ -243,4 +243,4 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Likelihood and impact:** every short or empty day. Cosmetic; the button works.
 - **Proposed fix:** make the daily view page at least as tall as the screen and push the button to the bottom (flex column with `mt-auto`), or fix the button above the tab bar and add bottom padding to the page. Do it together with the daily-view restyle in 11e.
 - **Where:** `src/components/day-actions.tsx`, `src/components/day-page.tsx`.
-- **Status:** open. Target: 11e (daily view restyle).
+- **Status:** fixed in 11e: the button is fixed above the phone tab bar (bottom of the screen on a laptop) and the page has bottom padding; unit and browser test.

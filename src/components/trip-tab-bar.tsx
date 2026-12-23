@@ -63,10 +63,10 @@ export function TripTabBar({
             const Icon = icons[tab.id];
             const isCurrent = tab.id === current;
             const disabled = tab.id === "today" && todayInfo.kind !== "open";
-            const classes = `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-3 text-sm font-medium md:min-h-12 md:flex-none md:flex-row md:gap-2 md:px-4 ${
+            const classes = `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-3 text-sm font-semibold md:min-h-12 md:flex-none md:flex-row md:gap-2 md:px-4 ${
               isCurrent
                 ? "text-teal-300 md:border-b-2 md:border-teal-300"
-                : "text-white/80 hover:text-white"
+                : "text-white hover:text-teal-200"
             }`;
             return (
               <li key={tab.id} className="flex flex-1 md:flex-none">
@@ -75,7 +75,7 @@ export function TripTabBar({
                     role="link"
                     aria-disabled="true"
                     aria-describedby="today-hint"
-                    className={`${classes} cursor-not-allowed text-white/60 hover:text-white/60`}
+                    className={`${classes} cursor-not-allowed text-white/70 hover:text-white/70`}
                   >
                     <Icon aria-hidden className="size-5" />
                     {tab.label}

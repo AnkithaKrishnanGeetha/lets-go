@@ -1,7 +1,8 @@
 import { planBTexts } from "@/components/trip-texts";
 import { OptionCard } from "@/components/plan-b/option-card";
 import { PlanBMessage } from "@/components/plan-b/plan-b-messages";
-import { planBErrorTexts } from "@/lib/planB/errors";
+import { planBErrorTexts, type PlanBError } from "@/lib/planB/errors";
+import type { PendingChoice } from "@/lib/planB/useAccept";
 import { optionCardView, travelNote } from "@/lib/planB/optionView";
 import { hasFewOptions, type PlanBState } from "@/lib/planB/session";
 import type { Transport } from "@/shared/common";
@@ -18,6 +19,10 @@ type Props = {
   onEarlier: () => void;
   onNewer: () => void;
   onShowOptions: () => void;
+  /** "Confirm" failed: shown above the cards, which stay usable. */
+  acceptError?: PlanBError | null;
+  /** "Choose this" on a card: carries that card's own request ID (REQ-2.6, decision 39). */
+  onChoose: (choice: PendingChoice) => void;
 };
 
 const secondary =
@@ -35,6 +40,8 @@ export function OptionsStep({
   onEarlier,
   onNewer,
   onShowOptions,
+  acceptError = null,
+  onChoose,
 }: Props) {
   const set = state.sets[state.shown];
   const showingCards = state.step === "options" && !!set;
@@ -64,6 +71,9 @@ export function OptionsStep({
               ) : null}
             </div>
           ) : null}
+          {acceptError ? (
+            <PlanBMessage tone="error" text={acceptError.message} />
+          ) : null}
           {hasFewOptions(state) ? (
             <PlanBMessage text={planBTexts.fewOptions} />
           ) : null}
@@ -72,11 +82,17 @@ export function OptionsStep({
               <OptionCard
                 key={option.id}
                 view={optionCardView(option, { transport, today, nowTime })}
+                onChoose={() =>
+                  onChoose({
+                    requestId: set.requestId,
+                    optionId: option.id,
+                    name: option.name,
+                  })
+                }
               />
             ))}
           </ul>
-          {note ? <p className="text-xs text-white/80">{note}</p> : null}
-          <p className="text-xs text-white/80">{planBTexts.choosingNext}</p>
+          {note ? <p className="text-xs text-white">{note}</p> : null}
         </>
       ) : (
         <PlanBMessage

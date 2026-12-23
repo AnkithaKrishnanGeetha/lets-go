@@ -3,12 +3,13 @@ import { expect, test } from "./support/test";
 import {
   createTrip,
   dayFromToday,
+  freezeClock,
   tripInTheFuture,
   tripInThePast,
 } from "./support/trips";
 
 // The Plan B pop-up (task 11d, REQ-2.1, 2.2, 2.3, 2.5). The Plan B API is mocked in the browser,
-// so no Google call is made and every state can be shown. The real accept flow is task 11e.
+// so no Google call is made and every state can be shown. The accept flow is in plan-b-flow.spec.ts.
 
 const PLAN_B_API = /\/api\/v1\/trips\/[^/]+\/plan-b$/;
 const WEATHER_API = /\/api\/v1\/trips\/[^/]+\/weather/;
@@ -143,6 +144,7 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
     request,
   }) => {
     await mockOthers(page);
+    await freezeClock(page);
     const token = await createTrip(request, -1, 2, [
       { day: today(), name: "Late dinner", time: "23:30" },
     ]);
@@ -153,11 +155,16 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
       ).toBeVisible();
     }
     await expect(page.getByText("Next up: Late dinner, 23:30")).toBeVisible();
+    // The pop-up has no title and no intro line: the reasons start it (owner request, 23 Dec 2026).
+    await expect(page.getByText("Tap a reason and we'll find")).toHaveCount(0);
+    const trigger = page.getByRole("button", { name: "Change of plan?" });
     await page.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await expect(trigger).toBeFocused(); // B-23
+    await trigger.click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
   test("a reason sends one request with the right body; tapping Skip twice still sends one", async ({
@@ -216,6 +223,7 @@ test.describe("Plan B pop-up (REQ-2.1, 2.2)", () => {
     request,
   }) => {
     await mockOthers(page);
+    await freezeClock(page);
     const mock = await mockPlanB(page, [answer(["A", "B"])]);
     const token = await createTrip(request, -1, 2, [
       { day: today(), name: "Late dinner", time: "23:30" },
@@ -281,7 +289,7 @@ test.describe("location step (REQ-2.1, decision 24)", () => {
     expect(mock.bodies()[0].location).toEqual({ lat: 49.4, lng: 8.69 });
   });
 
-  test("uses the device position when it is allowed", async ({
+  test("uses the device position at once when the browser already allows it (B-27)", async ({
     browser,
     request,
   }) => {
@@ -295,8 +303,8 @@ test.describe("location step (REQ-2.1, decision 24)", () => {
     const token = await createTrip(request, -1, 2);
     await openSheet(page, token);
     await page.getByRole("button", { name: "Rain", exact: true }).click();
-    await page.getByRole("button", { name: "Use my location" }).click();
     await expect(page.getByText("Ideas for now")).toBeVisible();
+    await expect(page.getByText("Where are you?")).toHaveCount(0);
     expect(mock.bodies()[0].location).toEqual({ lat: 49.41, lng: 8.7 });
     await context.close();
   });
@@ -326,11 +334,12 @@ test.describe("location step (REQ-2.1, decision 24)", () => {
 });
 
 test.describe("option cards (REQ-2.3)", () => {
-  test("show the facts, badges, notes and a disabled Choose this; cards stack or sit in a row", async ({
+  test("show the facts, badges, notes and an enabled Choose this; cards stack or sit in a row", async ({
     page,
     request,
   }, testInfo) => {
     await mockOthers(page);
+    await freezeClock(page);
     await mockPlanB(page, [
       {
         requestId: uuid(),
@@ -366,10 +375,10 @@ test.describe("option cards (REQ-2.3)", () => {
     await expect(
       page.getByText("Opening hours unknown. Please check before you go."),
     ).toBeVisible();
-    await expect(page.getByText("Choosing comes next.")).toBeVisible();
+    await expect(page.getByText("Choosing comes next.")).toHaveCount(0);
     const buttons = page.getByRole("button", { name: "Choose this" });
     await expect(buttons).toHaveCount(3);
-    await expect(buttons.first()).toBeDisabled();
+    await expect(buttons.first()).toBeEnabled();
     const boxes = await page
       .getByRole("heading", { level: 3, name: /^Museum/ })
       .evaluateAll((nodes) =>
@@ -511,6 +520,7 @@ test.describe("more states", () => {
     request,
   }) => {
     await mockOthers(page);
+    await freezeClock(page, "12:00");
     await mockPlanB(page, [
       {
         requestId: uuid(),

@@ -30,7 +30,7 @@ export default function Home() {
           <Umbrella aria-hidden className="size-4" />
           {landingTexts.umbrellaLine}
         </p>
-        <h1 className="mt-1 max-w-2xl text-base text-slate-200 md:text-xl">
+        <h1 className="mt-1 max-w-2xl text-base font-medium text-white md:text-xl">
           {landingTexts.headline}
         </h1>
         <Link
@@ -39,12 +39,12 @@ export default function Home() {
         >
           {landingTexts.startButton}
         </Link>
-        <p className="mt-3 max-w-md text-sm text-slate-300">
+        <p className="mt-3 max-w-md text-sm font-medium text-white">
           {landingTexts.privacyNote}
         </p>
 
         <section aria-labelledby="how-it-works" className="mt-16 md:mt-24">
-          <h2 id="how-it-works" className="text-lg font-medium text-slate-300">
+          <h2 id="how-it-works" className="text-lg font-semibold text-white">
             {landingTexts.howItWorks}
           </h2>
           <ol className="mt-6 grid gap-8 md:grid-cols-3">
@@ -56,11 +56,11 @@ export default function Home() {
                     <Icon aria-hidden className="size-5" />
                   </span>
                   <div>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs font-semibold text-slate-100">
                       {landingTexts.stepLabel} {index + 1}
                     </p>
                     <h3 className="text-lg font-semibold">{step.title}</h3>
-                    <p className="mt-1 text-slate-300">{step.description}</p>
+                    <p className="mt-1 text-white">{step.description}</p>
                   </div>
                 </li>
               );

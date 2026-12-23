@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getTrip } from "@/lib/apiClient";
 import type { GetTripResponse } from "@/shared/tripApi";
 
@@ -14,9 +14,11 @@ type Answer = { key: string; load: Exclude<TripLoad, { status: "loading" }> };
 
 /**
  * Loads the trip for an owner token. Glue only: the API call and its errors are in apiClient.
- * `retry` asks again after an error. An answer only counts while it belongs to the current token.
+ * `retry` asks again after an error; `reload` refreshes quietly. An answer only counts while it belongs to the current token.
  */
-export function useTrip(ownerToken: string): TripLoad & { retry: () => void } {
+export function useTrip(
+  ownerToken: string,
+): TripLoad & { retry: () => void; reload: () => Promise<void> } {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${ownerToken}#${attempt}`;
@@ -47,7 +49,20 @@ export function useTrip(ownerToken: string): TripLoad & { retry: () => void } {
     return () => controller.abort();
   }, [ownerToken, key]);
 
+  /**
+   * Asks for the trip again without going back to "Loading…" (the pages stay as they are until the
+   * new data arrives). Used after a Plan B was accepted. A failure keeps what is on screen.
+   */
+  const reload = useCallback(async () => {
+    try {
+      const data = await getTrip(ownerToken);
+      if (data) setAnswer({ key, load: { status: "ready", data } });
+    } catch {
+      // Keep showing the trip we have; the accept itself already succeeded.
+    }
+  }, [ownerToken, key]);
+
   const load: TripLoad =
     answer?.key === key ? answer.load : { status: "loading" };
-  return { ...load, retry: () => setAttempt((n) => n + 1) };
+  return { ...load, retry: () => setAttempt((n) => n + 1), reload };
 }

@@ -34,12 +34,12 @@ export function DayTimeline({ activities, weather, now }: Props) {
     }
     entries.push(
       <li key={index} className={`${row} pb-4`}>
-        <span className="pt-4 text-right text-sm font-bold text-white">
+        <span className="pt-4 text-right text-sm font-bold text-white drop-shadow-md">
           {activity.time ?? NO_TIME_LABEL}
         </span>
         <span aria-hidden className="relative flex h-full justify-center pt-5">
           <span className="z-10 size-3 rounded-full border-2 border-teal-300 bg-[#0a1a30]" />
-          <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/30" />
+          <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/70" />
         </span>
         <ActivityCard
           activity={activity}

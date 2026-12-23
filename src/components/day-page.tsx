@@ -4,9 +4,11 @@ import { DayActions } from "@/components/day-actions";
 import { DayActivities } from "@/components/day-activities";
 import { DayHeader } from "@/components/day-header";
 import { DayNotFound } from "@/components/day-not-found";
+import { PlanBProvider } from "@/components/plan-b/plan-b-provider";
 import { TripScenery } from "@/components/trip-scenery";
 import { useTripData } from "@/components/trip-context";
 import { WeatherStrip } from "@/components/weather-strip";
+import { planBAvailability } from "@/lib/planB/availability";
 import { dayInTrip, neighbours, weatherWindow } from "@/lib/dayView";
 import { daysOfTrip, orderActivities } from "@/lib/tripOverview";
 import { useNow } from "@/lib/useNow";
@@ -28,14 +30,15 @@ export function DayPage({ date }: { date: string }) {
     day !== null && window === "load",
   );
 
-  return (
+  const planBOn = role === "owner" && planBAvailability(trip, today).enabled;
+  const page = (
     <>
       <TripScenery src="/images/scenery-settings.jpg" />
-      <main className="relative mx-auto w-full max-w-2xl px-5 py-8">
+      <main className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col px-5 pt-8 pb-40">
         {day === null ? (
           <DayNotFound token={token} />
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-1 flex-col gap-6">
             <DayHeader
               token={token}
               destination={trip.destination.name}
@@ -54,10 +57,11 @@ export function DayPage({ date }: { date: string }) {
               weather={weather.status === "ready" ? weather.data : null}
               now={day === today ? now : null}
             />
-            <DayActions role={role} token={token} trip={trip} today={today} />
+            <DayActions role={role} trip={trip} today={today} />
           </div>
         )}
       </main>
     </>
   );
+  return planBOn ? <PlanBProvider>{page}</PlanBProvider> : page;
 }

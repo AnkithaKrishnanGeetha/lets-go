@@ -22,6 +22,8 @@ export const planBErrorTexts = {
   unavailable: "Plan B isn't available yet.",
   tripGone: "This trip no longer exists.",
   generic: "Something went wrong. Try again.",
+  invalidChoice:
+    "We couldn't use that option. Please start Plan B again from the day.",
 } as const;
 
 /**
@@ -66,4 +68,45 @@ export function notFoundError(tripStillExists: boolean): PlanBError {
   return tripStillExists
     ? { kind: "unavailable", message: planBErrorTexts.unavailable }
     : { kind: "trip_gone", message: planBErrorTexts.tripGone };
+}
+
+/** A failed "Confirm", with the option set it was tapped in. */
+export type AcceptFailure = { requestId: string; error: PlanBError };
+
+/**
+ * The accept error to show above the cards: only while the set it belongs to is on screen. After
+ * "Show other options", "Earlier options" or a new reason the message is gone (review of 11e).
+ */
+export function acceptErrorToShow(
+  failure: AcceptFailure | null,
+  shownRequestId: string | undefined,
+): PlanBError | null {
+  return failure && failure.requestId === shownRequestId ? failure.error : null;
+}
+
+/**
+ * What went wrong when "Confirm" was tapped (REQ-2.6). A 404 here means the trip is gone (Plan B
+ * was on, or the options would not have been shown); `invalid_request` means the request or option
+ * is not this trip's.
+ */
+export function acceptErrorFrom(
+  error: unknown,
+  outsideTripDatesMessage: string = planBErrorTexts.outsideTripDates,
+): PlanBError {
+  if (!(error instanceof ApiClientError)) {
+    return { kind: "generic", message: planBErrorTexts.generic };
+  }
+  if (error.status === 0) {
+    return { kind: "offline", message: planBErrorTexts.offline };
+  }
+  if (error.status === 404) {
+    return { kind: "trip_gone", message: planBErrorTexts.tripGone };
+  }
+  if (error.code === "outside_trip_dates") {
+    return { kind: "outside_trip_dates", message: outsideTripDatesMessage };
+  }
+  if (error.code === "invalid_request") {
+    return { kind: "generic", message: planBErrorTexts.invalidChoice };
+  }
+  return { kind: "generic", message: planBErrorTexts.generic };
 }

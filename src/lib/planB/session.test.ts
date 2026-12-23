@@ -310,3 +310,74 @@ describe("planBReducer: change reason / location and errors", () => {
     ).toBe(false);
   });
 });
+
+describe("planBReducer: busy guard (B-20)", () => {
+  const waiting = run(started);
+  it("ignores a reason, change reason or change location while a request is on its way", () => {
+    expect(
+      planBReducer(waiting, { type: "reason_chosen", reason, affected: null }),
+    ).toBe(waiting);
+    expect(planBReducer(waiting, { type: "change_reason" })).toBe(waiting);
+    expect(planBReducer(waiting, { type: "change_location" })).toBe(waiting);
+  });
+  it("accepts them again once the answer is in", () => {
+    const done = run([answer("r1", 2)], waiting);
+    expect(planBReducer(done, { type: "change_reason" }).step).toBe("reason");
+  });
+});
+
+describe("planBReducer: direct start without the location step (B-27, F23)", () => {
+  it("waits at once and says in the waiting state where the location goes", () => {
+    const state = run([
+      { type: "reason_chosen", reason, affected: castle, direct: true },
+    ]);
+    expect(state).toMatchObject({
+      step: "waiting",
+      busy: true,
+      inFlight: "first",
+      discloseInWaiting: true,
+      affected: castle,
+    });
+  });
+  it("does not show the extra line after the location step was used", () => {
+    expect(run(started).discloseInWaiting).toBe(false);
+  });
+  it("keeps the line when the request is sent after a direct start", () => {
+    const state = run([
+      { type: "reason_chosen", reason, affected: castle, direct: true },
+      { type: "location_chosen", location: place },
+      answer("r1", 2),
+    ]);
+    expect(state).toMatchObject({ step: "options", location: place });
+  });
+  it("falls back to the location step with a message when the device gives nothing", () => {
+    const state = run([
+      { type: "reason_chosen", reason, affected: castle, direct: true },
+      { type: "direct_failed" },
+    ]);
+    expect(state).toMatchObject({
+      step: "location",
+      busy: false,
+      locationFailed: true,
+      discloseInWaiting: false,
+    });
+  });
+});
+
+describe("planBReducer: the rain fallback is not reused (REQ-2.1, decision 24)", () => {
+  it("drops a location the traveller did not choose and shows the location step", () => {
+    const afterRain = run([
+      { type: "reason_chosen", reason, affected: castle, direct: true },
+      { type: "location_chosen", location: place },
+      answer("r1", 2),
+      { type: "change_reason" },
+    ]);
+    const state = planBReducer(afterRain, {
+      type: "reason_chosen",
+      reason: { type: "tired", text: "" },
+      affected: null,
+      forgetLocation: true,
+    });
+    expect(state).toMatchObject({ step: "location", location: null });
+  });
+});

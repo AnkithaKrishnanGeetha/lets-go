@@ -1,0 +1,579 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import {
+  activitiesOfTrip,
+  deleteTripOf,
+  eventsOfTrip,
+  seedPlanBRequest,
+  type SeededRequest,
+} from "./support/planBData";
+import { createTrip, dayFromToday, freezeClock } from "./support/trips";
+
+// The whole Plan B flow (task 11e, REQ-2.1, 2.5, 2.6, F23). The Plan B REQUEST is mocked in the
+// browser (no Google call); the request and its options are saved in the local database first,
+// and the ACCEPT runs for real against it. So the "requested" event row below is written by the
+// test helper, not by the app: the request route's own event is checked by
+// src/server/planb/requestPlanB.db.test.ts. The "accepted" row is the app's own.
+
+const PLAN_B_API = /\/api\/v1\/trips\/[^/]+\/plan-b$/;
+const ACCEPT_API = /\/api\/v1\/plan-b\/[^/]+\/accept$/;
+const WEATHER_API = /\/api\/v1\/trips\/[^/]+\/weather/;
+const PLACES_API = /\/api\/v1\/places\/search/;
+const today = () => dayFromToday(0);
+const dayUrl = (token: string) => `/trips/${token}/day/${today()}`;
+const TOAST = "Plan updated. Your group sees it when they reload the link.";
+
+async function mockWeather(page: Page, rainLikely: object[] = []) {
+  await page.route(WEATHER_API, (route) =>
+    route.fulfill({ json: { status: "available", hourly: [], rainLikely } }),
+  );
+}
+
+/** Serves the seeded requests, one per call (the last repeats); `delayMs` shows the waiting state. */
+async function mockPlanB(
+  page: Page,
+  requests: SeededRequest[],
+  delayMs = 0,
+): Promise<{ bodies: () => Record<string, unknown>[] }> {
+  const bodies: Record<string, unknown>[] = [];
+  let index = 0;
+  await page.route(PLAN_B_API, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    const next = requests[Math.min(index++, requests.length - 1)];
+    if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    // The API sends the options without the database's extra columns.
+    await route.fulfill({ json: next });
+  });
+  return { bodies: () => bodies };
+}
+
+async function open(page: Page, token: string) {
+  await page.goto(dayUrl(token));
+  await page.getByRole("button", { name: "Change of plan?" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+}
+
+async function startRainWithSkip(page: Page) {
+  await page.getByRole("button", { name: "Rain", exact: true }).click();
+  await page.getByRole("button", { name: /^Skip, use / }).click();
+}
+
+const chooseButtons = (page: Page) =>
+  page.getByRole("button", { name: "Choose this" });
+const card = (page: Page, name: string) =>
+  page.getByRole("listitem").filter({ hasText: name });
+
+/** A trip day with one outdoor activity "Zoo" at 15:00; the browser clock is 10:00. */
+async function zooTrip(page: Page, request: Parameters<typeof createTrip>[0]) {
+  await freezeClock(page, "10:00");
+  await mockWeather(page);
+  return createTrip(request, -1, 2, [
+    { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+  ]);
+}
+
+test.describe("Choose this, confirm and toast (REQ-2.6)", () => {
+  test("Rain -> options -> Choose this -> Confirm: the activity is replaced, marked Plan B, the toast shows and goes, and the events hold request and accept without trip content", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+
+    await chooseButtons(page).first().click();
+    await expect(
+      page.getByText("Please check any booked activities yourself"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    // The pop-up closes; the daily view shows the new activity with the Plan B badge.
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const planBCard = page.getByRole("heading", { name: /Museum A/ });
+    await expect(planBCard).toBeVisible();
+    await expect(planBCard.getByText("Plan B", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Zoo/ })).toHaveCount(0);
+    // The toast has no button and disappears after a few seconds.
+    const toast = page.getByText(TOAST);
+    await expect(toast).toBeVisible();
+    await expect(page.locator("[data-toast]").getByRole("button")).toHaveCount(
+      0,
+    );
+    await expect(toast).toBeHidden({ timeout: 8000 });
+    // The focus is back on "Change of plan?" (B-23).
+    await expect(
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toBeFocused();
+
+    // The database: one saved activity marked Plan B, and the two anonymous events (the first
+    // one is the helper's copy of what the request route writes; the accept row is the app's).
+    const activities = await activitiesOfTrip(token);
+    expect(activities.map((a) => [a.name, a.is_plan_b])).toEqual([
+      ["Museum A", true],
+    ]);
+    const events = await eventsOfTrip(token);
+    expect(events.map((event) => event.type)).toEqual([
+      "plan_b_requested",
+      "plan_b_accepted",
+    ]);
+    expect(events[1]).toMatchObject({
+      request_id: set.requestId,
+      option_id: set.options[0].id,
+    });
+    // No trip content: only IDs and a time. No column holds a name or text.
+    const text = JSON.stringify(events);
+    for (const secret of ["Zoo", "Museum", "Heidelberg", "e2e-"]) {
+      expect(text).not.toContain(secret);
+    }
+    expect(Object.keys(events[1]).sort()).toEqual([
+      "anonymous_trip_id",
+      "created_at",
+      "id",
+      "option_id",
+      "option_ids",
+      "request_id",
+      "type",
+    ]);
+  });
+
+  test("Cancel changes nothing and sends nothing", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    let accepts = 0;
+    page.on("request", (r) => {
+      if (ACCEPT_API.test(r.url())) accepts++;
+    });
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(
+      page.getByText("Please check any booked activities yourself"),
+    ).toBeHidden();
+    // The pop-up is still open with its cards.
+    await expect(chooseButtons(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("heading", { name: /Zoo/ })).toBeVisible();
+    expect(accepts).toBe(0);
+    expect((await activitiesOfTrip(token)).map((a) => a.name)).toEqual(["Zoo"]);
+    expect((await eventsOfTrip(token)).map((e) => e.type)).toEqual([
+      "plan_b_requested",
+    ]);
+  });
+
+  test("Confirm shows a loading state and disables both buttons while saving", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await page.route(ACCEPT_API, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.continue();
+    });
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await expect(page.getByText(TOAST)).toBeVisible();
+  });
+
+  test("choosing again in the same session changes the earlier choice; Show other options still works after a choice", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const first = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    const second = await seedPlanBRequest(token, ["Cafe C", "Cafe D"], {
+      affectedName: "Zoo",
+      refreshOf: first.requestId,
+    });
+    await mockPlanB(page, [first, second]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Museum A/ })).toBeVisible();
+
+    // Back in the same pop-up: the earlier options are still there, and Show other options works.
+    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await expect(card(page, "Museum B")).toBeVisible();
+    await page.getByRole("button", { name: "Show other options" }).click();
+    await expect(card(page, "Cafe C")).toBeVisible();
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+
+    // The same activity was changed: no second Plan B activity, Museum A is gone.
+    await expect(page.getByRole("heading", { name: /Cafe C/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Museum A/ })).toHaveCount(
+      0,
+    );
+    const activities = await activitiesOfTrip(token);
+    expect(activities.map((a) => a.name)).toEqual(["Cafe C"]);
+
+    // An option of the EARLIER set can still be chosen: it sends that set's own request ID.
+    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await page.getByRole("button", { name: "Earlier options" }).click();
+    await chooseButtons(page).nth(1).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Museum B/ })).toBeVisible();
+    expect((await activitiesOfTrip(token)).map((a) => a.name)).toEqual([
+      "Museum B",
+    ]);
+    const accepted = (await eventsOfTrip(token)).filter(
+      (event) => event.type === "plan_b_accepted",
+    );
+    expect(accepted.map((event) => event.request_id)).toEqual([
+      first.requestId,
+      second.requestId,
+      first.requestId,
+    ]);
+  });
+});
+
+test.describe("errors while choosing (REQ-2.6)", () => {
+  async function toConfirm(
+    page: Page,
+    request: Parameters<typeof createTrip>[0],
+  ) {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    return token;
+  }
+  const confirm = (page: Page) =>
+    page.getByRole("button", { name: "Confirm" }).click();
+
+  test("trip deleted meanwhile: 'This trip no longer exists.' and the pop-up stays open", async ({
+    page,
+    request,
+  }) => {
+    const token = await toConfirm(page, request);
+    await deleteTripOf(token);
+    await confirm(page);
+    await expect(page.getByText("This trip no longer exists.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(chooseButtons(page)).toHaveCount(2);
+    await expect(page.getByText(TOAST)).toHaveCount(0);
+  });
+
+  test("outside the trip dates and an invalid request show their messages", async ({
+    page,
+    request,
+  }) => {
+    await toConfirm(page, request);
+    await page.route(ACCEPT_API, (route) =>
+      route.fulfill({
+        status: 400,
+        json: { error: { code: "outside_trip_dates", message: "x" } },
+      }),
+    );
+    await confirm(page);
+    await expect(
+      page.getByText(
+        /Plan B works on your trip days \(.+\)\. To change your dates/,
+      ),
+    ).toBeVisible();
+    await page.unroute(ACCEPT_API);
+    await page.route(ACCEPT_API, (route) =>
+      route.fulfill({
+        status: 400,
+        json: { error: { code: "invalid_request", message: "x" } },
+      }),
+    );
+    await chooseButtons(page).first().click();
+    await confirm(page);
+    await expect(page.getByText(/couldn't use that option/)).toBeVisible();
+    await expect(chooseButtons(page)).toHaveCount(2);
+  });
+
+  test("offline shows the offline message; trying again works once the network is back", async ({
+    page,
+    request,
+  }) => {
+    const token = await toConfirm(page, request);
+    await page.route(ACCEPT_API, (route) =>
+      route.abort("internetdisconnected"),
+    );
+    await confirm(page);
+    await expect(page.getByText(/You're offline/)).toBeVisible();
+    await page.unroute(ACCEPT_API);
+    await chooseButtons(page).first().click();
+    await confirm(page);
+    await expect(page.getByText(TOAST)).toBeVisible();
+    expect((await activitiesOfTrip(token)).map((a) => a.name)).toEqual([
+      "Museum A",
+    ]);
+  });
+});
+
+test.describe("Plan B for rain (F23, REQ-2.1)", () => {
+  const rainy = [{ name: "Zoo", time: "15:00" }];
+
+  test("is a button on the owner link; one tap shows the waiting line and the results, with no reason or location step", async ({
+    page,
+    request,
+  }) => {
+    await freezeClock(page, "10:00");
+    await mockWeather(page, rainy);
+    const token = await createTrip(request, -1, 2, [
+      { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+    ]);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [set], 700);
+    await page.goto(dayUrl(token));
+    await page.getByRole("button", { name: "Plan B for rain" }).click();
+    // While waiting: where the location goes (decision 24). No reason or location step shown.
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(
+      page.getByText(/sent to Google and our weather provider/),
+    ).toBeVisible();
+    await expect(page.getByText("Where are you?")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Tired", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    // No device permission: the trip destination is used, silently.
+    expect(mock.bodies()).toHaveLength(1);
+    expect(mock.bodies()[0]).toMatchObject({
+      disruption: { type: "rain" },
+      location: { lat: 49.4, lng: 8.69 },
+      affectedActivity: { name: "Zoo", time: "15:00" },
+    });
+    await expect(
+      page.getByText(/Could not|couldn't get your location/),
+    ).toHaveCount(0);
+    // The results can be chosen like any others; the focus then goes to "Change of plan?" (the
+    // rain button went away with the replaced activity, B-23).
+    await chooseButtons(page).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(page.getByRole("heading", { name: /Museum A/ })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toBeFocused();
+  });
+
+  test("a reason tapped after it does not reuse the trip destination silently: the location step opens", async ({
+    page,
+    request,
+  }) => {
+    await freezeClock(page, "10:00");
+    await mockWeather(page, rainy);
+    const token = await createTrip(request, -1, 2, [
+      { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+    ]);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [set]);
+    await page.goto(dayUrl(token));
+    await page.getByRole("button", { name: "Plan B for rain" }).click();
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    await page.getByRole("button", { name: "Change reason" }).click();
+    await page.getByRole("button", { name: "Tired", exact: true }).click();
+    await expect(page.getByText("Where are you?")).toBeVisible();
+    await expect(page.getByText(/sent to Google/)).toBeVisible();
+    expect(mock.bodies()).toHaveLength(1);
+  });
+
+  test("is offered on today's activities only; another trip day keeps the static 'Rain likely'", async ({
+    page,
+    request,
+  }) => {
+    await freezeClock(page, "10:00");
+    await mockWeather(page, [{ name: "Castle", time: "11:00" }]);
+    const token = await createTrip(request, -1, 2, [
+      { day: dayFromToday(1), name: "Castle", time: "11:00", type: "outdoor" },
+    ]);
+    await page.goto(`/trips/${token}/day/${dayFromToday(1)}`);
+    await expect(page.getByText("Rain likely")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Plan B for rain" }),
+    ).toHaveCount(0);
+  });
+
+  test("uses the device position when the browser already allows it", async ({
+    browser,
+    request,
+  }) => {
+    const context = await browser.newContext({
+      geolocation: { latitude: 49.41, longitude: 8.7 },
+      permissions: ["geolocation"],
+    });
+    const page = await context.newPage();
+    await freezeClock(page, "10:00");
+    await mockWeather(page, rainy);
+    const token = await createTrip(request, -1, 2, [
+      { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+    ]);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [set]);
+    await page.goto(dayUrl(token));
+    await page.getByRole("button", { name: "Plan B for rain" }).click();
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    expect(mock.bodies()[0].location).toEqual({ lat: 49.41, lng: 8.7 });
+    await context.close();
+  });
+
+  test("allowed but the device gives nothing: falls back to the trip destination without a message", async ({
+    browser,
+    request,
+  }) => {
+    // Permission granted, so the device is really asked, and it fails (position unavailable).
+    const context = await browser.newContext({ permissions: ["geolocation"] });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      (window as unknown as { asked: number }).asked = 0;
+      navigator.geolocation.getCurrentPosition = (_ok, fail) => {
+        (window as unknown as { asked: number }).asked++;
+        fail?.({ code: 2 } as GeolocationPositionError);
+      };
+    });
+    await freezeClock(page, "10:00");
+    await mockWeather(page, rainy);
+    const token = await createTrip(request, -1, 2, [
+      { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+    ]);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [set]);
+    await page.goto(dayUrl(token));
+    await page.getByRole("button", { name: "Plan B for rain" }).click();
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    expect(mock.bodies()[0].location).toEqual({ lat: 49.4, lng: 8.69 });
+    expect(
+      await page.evaluate(() => (window as unknown as { asked: number }).asked),
+    ).toBe(1);
+    await expect(page.getByText(/couldn't get your location/)).toHaveCount(0);
+    await context.close();
+  });
+});
+
+test.describe("location already allowed (B-27)", () => {
+  test("a reason tap starts at once with the device position and the waiting line; no location step", async ({
+    browser,
+    request,
+  }) => {
+    const context = await browser.newContext({
+      geolocation: { latitude: 49.41, longitude: 8.7 },
+      permissions: ["geolocation"],
+    });
+    const page = await context.newPage();
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    const mock = await mockPlanB(page, [set], 600);
+    await open(page, token);
+    await page.getByRole("button", { name: "Rain", exact: true }).click();
+    await expect(
+      page.getByText(/sent to Google and our weather provider/),
+    ).toBeVisible();
+    await expect(page.getByText("Where are you?")).toHaveCount(0);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    expect(mock.bodies()).toHaveLength(1);
+    expect(mock.bodies()[0].location).toEqual({ lat: 49.41, lng: 8.7 });
+    await context.close();
+  });
+
+  test("granted but the device gives nothing: the location step opens with its message", async ({
+    browser,
+    request,
+  }) => {
+    const context = await browser.newContext({ permissions: ["geolocation"] });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+        fail?.({ code: 2 } as GeolocationPositionError);
+    });
+    const token = await zooTrip(page, request);
+    await mockPlanB(page, [await seedPlanBRequest(token, ["Museum A"])]);
+    await open(page, token);
+    await page.getByRole("button", { name: "Rain", exact: true }).click();
+    await expect(page.getByText("Where are you?")).toBeVisible();
+    await expect(page.getByText(/couldn't get your location/)).toBeVisible();
+    await context.close();
+  });
+});
+
+test.describe("pop-up details (B-22, B-23)", () => {
+  test("Escape in the place box closes only the suggestion list; a second Escape closes the pop-up and focus returns to the button", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    await page.route(PLACES_API, (route) =>
+      route.fulfill({
+        json: {
+          places: [
+            {
+              name: "Heidelberg Hbf",
+              placeId: "station",
+              location: { lat: 49.403, lng: 8.675 },
+            },
+          ],
+        },
+      }),
+    );
+    await open(page, token);
+    await page.getByRole("button", { name: "Rain", exact: true }).click();
+    await page.getByRole("button", { name: "Enter a place instead" }).click();
+    await page.getByRole("combobox").fill("Heidel");
+    await expect(
+      page.getByRole("option", { name: /Heidelberg Hbf/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toBeFocused();
+  });
+});
+
+test.describe("'Change of plan?' at the bottom of the screen (B-28)", () => {
+  test("on an empty day the button sits at the bottom of the screen, not under the heading", async ({
+    page,
+    request,
+  }) => {
+    await mockWeather(page);
+    const token = await createTrip(request, -1, 2);
+    await page.goto(dayUrl(token));
+    const button = page.getByRole("button", { name: "Change of plan?" });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(box!.y + box!.height).toBeGreaterThan(viewport.height - 130);
+  });
+});

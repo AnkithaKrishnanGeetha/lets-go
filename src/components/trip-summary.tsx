@@ -1,5 +1,6 @@
 import { CalendarDays, Car, Trash2, Users } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { cardStyle } from "@/components/card-style";
 import { transportLabel } from "@/lib/transportLabels";
 import {
   describeDeletion,
@@ -17,7 +18,7 @@ function Row({
 }) {
   return (
     <li className="flex items-start gap-3">
-      <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-teal-300" />
+      <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-teal-700" />
       <span>{children}</span>
     </li>
   );
@@ -27,9 +28,9 @@ function Row({
 export function TripSummary({ data }: { data: GetTripResponse }) {
   const { trip, deleteAfter } = data;
   return (
-    <section className="rounded-3xl border border-white/10 bg-white/10 p-6 backdrop-blur">
+    <section className={`p-6 ${cardStyle}`}>
       <h1 className="text-2xl font-bold">{trip.destination.name}</h1>
-      <ul className="mt-4 flex flex-col gap-2 text-white/90">
+      <ul className="mt-4 flex flex-col gap-2 font-medium text-neutral-800">
         <Row icon={CalendarDays}>
           {formatTripDates(trip.startDate, trip.endDate)}
         </Row>

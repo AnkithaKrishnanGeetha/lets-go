@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.23 · 23 December 2026 (see change log at the end)
+Version 1.24 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -261,14 +261,15 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I'm in the daily view on the owner link **when** the view loads **then** I see a **"Change of plan?"** button that stays visible at the bottom of the screen.
 - **Given** I tap "Change of plan?" **when** the Plan B sheet opens **then** I see buttons for **Rain, Tired, Bored, Sick and Traffic**, the free-text field (REQ-2.2) and the affected activity ("Next up: [activity], [time]").
 - **Given** the Plan B sheet is open **when** I tap a reason button **then** Plan B starts immediately (no extra button), and the request uses: the current time, my location, the trip (group, transport), the selected disruption and the **affected activity** (the next upcoming activity today, if any).
-- **Given** an outdoor activity today is flagged "Rain likely" (REQ-3.2) **when** I tap **"Plan B for rain"** on it **then** a Rain Plan B starts directly for that activity, without opening the sheet.
+- **Given** an outdoor activity today is flagged "Rain likely" (REQ-3.2) **when** I tap **"Plan B for rain"** on it **then** a Rain Plan B starts directly for that activity, with no reason step and no location step; the pop-up opens with the waiting state and then the results. The device location is used only if the browser already allows it, otherwise the trip destination; a location that is denied or unavailable falls back to the trip destination.
+- **Given** the browser already allows location **when** I tap a reason **then** Plan B starts at once with the device location (no location step).
 - **Given** I tap a button **when** location permission is granted **then** the device location is used.
 - **Given** location permission is denied or unavailable **when** Plan B starts **then** I'm asked to enter a place (with autocomplete). If I skip this, the trip destination is used.
 
 **Constraints**
 - "Change of plan?", the sheet and "Plan B for rain" are shown on the owner link only.
 - The sheet is a centred pop-up in the app's dark style. The five reasons sit in two rows (three, then two), each with an icon and a word; the free-text field has a round send button (decision 41).
-- From the daily view a Plan B takes two taps (open the sheet, tap a reason); from a "Rain likely" activity, one tap.
+- From the daily view a Plan B takes two taps (open, reason) when location is already allowed, three (open, reason, location choice) when it is not; from a "Rain likely" activity, one tap.
 
 **Edge cases**
 - Plan B used outside the trip dates → not available. The "Change of plan?" button is disabled with a short message such as "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." The server refuses a Plan B request for a day that is not a trip day (error `outside_trip_dates`).
@@ -423,7 +424,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
 - Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
-- A Plan B session is the first options and every "Show other options" that followed from them. A new "Change of plan?" starts a new session; if it affects the activity of the earlier choice, that activity is replaced as usual.
+- A Plan B session is the first options and every "Show other options" that followed from them. The session continues when the pop-up is closed and reopened with "Change of plan?" (also after a choice), until "Change reason", "Change location" or a page reload; a new session then starts, and if it affects the activity of the earlier choice, that activity is replaced as usual.
 - Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
 
 **Risks & assumptions**
@@ -467,7 +468,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Acceptance criteria**
 - **Given** I open a daily view for a date within the next 7 days **when** it loads **then** I see an hourly forecast from 07:00 to 22:00 (temperature, precipitation probability, weather icon).
-- **Given** an `outdoor` activity falls in an hour with a precipitation probability of 50% or more **when** it's shown **then** it's flagged "Rain likely".
+- **Given** an `outdoor` activity falls in an hour with a precipitation probability of 50% or more **when** it's shown **then** it's flagged "Rain likely". On the owner link, on a trip day, the flag is the **"Plan B for rain"** button (REQ-2.1); the share link keeps the static "Rain likely".
 - **Given** the date is more than 7 days ahead **when** the view loads **then** I see "Forecast available closer to the date".
 - **Given** the date is in the past **when** the view loads **then** no forecast is shown.
 
@@ -644,7 +645,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 21 | Owner link by email: option A, an "Email it to me" button in the "Trip saved" dialog that opens the user's own email app (`mailto:`) with the link filled in. No email is sent or stored by Let's Go?. Option B (the app sends the email, ~1½–2 days, needs email addresses) was not chosen for the MVP (REQ-4.1). (14 Dec 2026) |
 | 22 | Until the AI features (week 4+), a rule-based picker selects the 2–3 options and writes a fact-based hint; the AI selection in REQ-2.3 and the AI reading of pasted text (REQ-1.3) follow later. Places, opening hours, travel times and the four checks stay real. (17 Dec 2026) |
 | 23 | MVP travel times: for "Walking and public transport" the route matrix uses **walking** (public-transport routes are added later, so both can be offered); "Car" uses driving. Travellers are told that times are walking times (REQ-2.3). (18 Dec 2026) |
-| 24 | Data that leaves the app is always disclosed: where it is sent, the user gets a short notice at that point and the privacy notice (REQ-4.3) lists what is sent to each service. (18 Dec 2026) |
+| 24 | Data that leaves the app is always disclosed: where it is sent, the user gets a short notice at that point and the privacy notice (REQ-4.3) lists what is sent to each service. (18 Dec 2026) When Plan B starts without the location step (location already allowed, or "Plan B for rain"), the waiting state says: "Your location (or your trip destination) is sent to Google and our weather provider to find places. It is not saved." (23 Dec 2026, task 11e; no new data flow) |
 | 25 | A place with unknown opening hours **and** an unknown category is not offered in the MVP (too little to trust). A place with only one of the two unknown is still shown, with the warning where it applies. Also left out: a generic area record, i.e. a place whose name is only the town or district name of its own address (e.g. "Heidelberg" at "69117 Heidelberg-Altstadt"). To be reconsidered in MVP 2. (18 Dec 2026) |
 | 26 | Plan B is not only about indoor places: for Bored and Traffic (and free text, which is treated like Bored in the MVP) historical places, tourist attractions and parks are searched too, and places are filed as `historical`, `attraction` or `park`. Districts such as the old town come from the places provider as real places; a place that is only the name of the town is still not offered (decision #25). (18 Dec 2026) |
 | 27 | Child safety first for mixed places: a place with an adult-only type (bar, night club, casino) next to its main type is treated as adult-only for groups with children, because the group-fit check only sees one category. A café, coffee shop or restaurant with a side "bar" is excepted, as many family cafés list one (real data: Café Extrablatt). (18 Dec 2026) |
@@ -659,9 +660,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
 | 37 | Plan B works on trip days only. Outside the trip dates the "Change of plan?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
 | 38 | The 60-second limit of Plan B (the "90% within 60 seconds" measure and cancelling a request that runs longer, REQ-2.3) is a goal for a later release, not an MVP criterion. The MVP keeps the per-provider time limits and shows the progress text; an overall deadline with end-to-end cancellation (plan follow-up F28) comes later. (23 Dec 2026) |
-| 39 | Within a Plan B session the traveller can change their choice: choosing another option of the same session (any set shown) changes the activity of the earlier choice, no second activity is added, the original activity is not restored (undo is Later). "Show other options" keeps working after a choice. Each choice is logged as an anonymous accepted event with its option ID. (23 Dec 2026) |
+| 39 | Within a Plan B session the traveller can change their choice: choosing another option of the same session (any set shown) changes the activity of the earlier choice, no second activity is added, the original activity is not restored (undo is Later). "Show other options" keeps working after a choice. Each choice is logged as an anonymous accepted event with its option ID. (23 Dec 2026) Reopening the pop-up continues the session (also after a choice); "Change reason", "Change location" or a page reload start a new one (task 11e review, owner decision). |
 | 40 | A place that is already in the trip at a time today that has already passed reads "You were here today at [time]" on the option card, not "Already planned today" (task 11d review): the visit is over, so it is not a plan. |
-| 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). |
+| 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). The pop-up has no title or intro line: the reasons start it. The trip overview and the daily view use white cards with dark text like the Create trip screen; text on the photo is white and bold (task 11e, owner decision). |
 
 ---
 
@@ -693,3 +694,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.21 | 23 Dec 2026 | REQ-2.6 edge case: choosing the already-chosen option again adds it again when its activity was deleted |
 | 1.22 | 23 Dec 2026 | REQ-2.3: "Already planned" card wording for an earlier activity today ("You were here today at [time]"); decision log #40 |
 | 1.23 | 23 Dec 2026 | The Plan B button is renamed "Change of plan?" in REQ-1.7 glossary, REQ-2.1, 2.3, 2.6, 3.1 and the decision log; REQ-2.1 constraint: pop-up look and reason layout; decision log #41 |
+| 1.24 | 23 Dec 2026 | Task 11e: REQ-2.1 "Plan B for rain" starts with no reason and no location step, results in the pop-up, device location only when already allowed, else the trip destination; a reason tap skips the location step when location is already allowed (backlog B-27); tap count constraint; REQ-3.2 "Plan B for rain" button on the owner link; decision log #24 waiting-state sentence, #41 pop-up without title, white cards; REQ-2.6 edge case and decision log #39: reopening the pop-up continues the session until Change reason, Change location or a reload |

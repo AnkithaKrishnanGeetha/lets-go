@@ -94,6 +94,8 @@ export function PlaceSearchBox({
             aria-expanded={hasOptions}
             aria-controls={hasOptions ? listId : undefined}
             aria-autocomplete="list"
+            // Tells a pop-up around the box that Escape belongs to the list while it is open (B-22).
+            data-list-open={view.kind !== "closed"}
             aria-activedescendant={
               hasOptions && active >= 0 ? `${id}-option-${active}` : undefined
             }
