@@ -42,6 +42,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-29 | Code review of task 11e | Plan B pop-up: where the location came from is kept outside the session state | open |
 | B-30 | Code review of task 11e | Trips made in the form have no outdoor activities, so "Plan B for rain" never shows | open |
 | B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | open |
+| B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -271,3 +272,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** send the activity's type (or its row ID) with `affectedActivity` and match on it on the server. That changes the shared schema `planBRequestSchema` in `src/shared/` (CLAUDE.md 2.12: propose first, owner approval), plus a server test with two same-named activities.
 - **Where:** `src/shared/planBApi.ts`, `src/server/planb/resolveAffectedActivity.ts`, `src/lib/planB/requestBody.ts`.
 - **Status:** open. Target: a later Plan B task (owner agreed not to fix it in 11e).
+
+## B-32: Late in the evening "No suitable places found nearby" does not say why
+
+- **Problem:** after about 21:00 (device time), when no planned activity follows, the time-window check (arrive before 22:00, REQ-2.4 check 4) and the opening check (open for at least 60 more minutes, decision #5) rule out every place. The pop-up then shows "No suitable places found nearby" for every reason. That is true but unhelpful: the traveller does not learn that the hour is the cause, and tries every reason in vain. Found in the hand check of 11e at 21:57 (Google answered with 8 to 26 candidates per reason; all failed the two checks).
+- **Likelihood and impact:** every Plan B in the late evening without a later activity. Nothing breaks; the message is misleading.
+- **Proposed fix:** when the engine finds candidates but every one fails the time window or the opening check (or the deadline is less than about 30 minutes away), answer with a reason (for example `too_late`) and show "It's late: most places close soon. Try again tomorrow." instead. Needs a requirement change first (REQ-2.3 empty-state wording, CLAUDE.md 14.7), a field in the shared response schema (CLAUDE.md 2.12, owner approval) and tests at 21:30 and 21:59.
+- **Where:** `src/server/planb/` (engine, `getDeadline.ts`), `src/shared/planBApi.ts`, `src/components/plan-b/options-step.tsx`, `docs/requirements.md` REQ-2.3.
+- **Status:** open. Target: a later Plan B task.
