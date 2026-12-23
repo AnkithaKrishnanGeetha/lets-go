@@ -50,6 +50,20 @@
       "when": 1797982431844,
       "tag": "0006_lyrical_red_ghost",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798022112488,
+      "tag": "0007_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798022118881,
+      "tag": "0008_enable_row_level_security_rate_limits",
+      "breakpoints": true
     }
   ]
 }

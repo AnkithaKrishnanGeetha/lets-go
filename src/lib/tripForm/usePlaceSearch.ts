@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { searchPlaces } from "@/lib/apiClient";
-import { SEARCH_DELAY_MS, searchTextFor } from "./placeSearchRules";
+import {
+  SEARCH_DELAY_MS,
+  searchFailureMessage,
+  searchTextFor,
+} from "./placeSearchRules";
 import type { PickedPlace } from "./formState";
 
 type Answer = {
@@ -18,7 +22,6 @@ export type PlaceSearch = {
 };
 
 const IDLE: PlaceSearch = { places: [], loading: false, message: null };
-const FAILED = "We couldn't search for places. Please try again.";
 
 /**
  * Suggestions for what is typed in a place box. Glue only: the rules (when to search, how long to
@@ -40,12 +43,12 @@ export function usePlaceSearch(typed: string, enabled = true): PlaceSearch {
             setAnswer({ text, places, message: null });
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (controller.signal.aborted) return;
           setAnswer({
             text,
             places: [],
-            message: FAILED,
+            message: searchFailureMessage(error),
           });
         });
     }, SEARCH_DELAY_MS);

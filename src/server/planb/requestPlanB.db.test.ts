@@ -1,9 +1,15 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
 import { isLocalDatabase } from "@/server/db/localDatabase";
-import { events, options, planBRequests, trips } from "@/server/db/schema";
+import {
+  events,
+  options,
+  planBRequests,
+  rateLimits,
+  trips,
+} from "@/server/db/schema";
 import { hashToken } from "@/server/tokens/hashToken";
 import { createTrip } from "@/server/trips/createTrip";
 import { sampleTrip } from "@/server/trips/sampleTrip";
@@ -57,6 +63,8 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
 
     beforeAll(async () => {
       vi.stubEnv("SHARE_TOKEN_SECRET", "test-secret-" + "x".repeat(32));
+      // The existing tests send many requests for one trip; the limit has its own tests below.
+      vi.stubEnv("RATE_LIMIT_PLAN_B_MAX", "1000");
       const created = await createTrip({
         ...sampleTrip,
         destination: { ...sampleTrip.destination, name: marker },
@@ -517,6 +525,95 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .where(eq(events.requestId, requestId));
       expect(kept).toHaveLength(1);
       await getDb().delete(events).where(eq(events.requestId, requestId));
+    });
+
+    describe("rate limit (follow-up F5)", () => {
+      // Only the counters of the given token, so other test files running in parallel cannot disturb the numbers.
+      const rowsOf = async (token: string) => {
+        const hash = createHash("sha256")
+          .update(`plan_b:${token}`)
+          .digest("hex");
+        return (await getDb().select().from(rateLimits)).filter(
+          (r) => r.keyHash === hash,
+        );
+      };
+
+      it("refuses the request over the limit with a Retry-After, before any provider is called", async () => {
+        const created = await createTrip({
+          ...sampleTrip,
+          destination: { ...sampleTrip.destination, name: marker },
+        });
+        vi.stubEnv("RATE_LIMIT_PLAN_B_MAX", "2");
+        const findCandidates = vi.fn(providers.findCandidates);
+        const counting = { ...providers, findCandidates };
+        for (let i = 0; i < 2; i++) {
+          const result = await requestPlanB(
+            created.ownerToken,
+            request,
+            counting,
+          );
+          expect(result.kind).toBe("ok");
+        }
+        const refused = await requestPlanB(
+          created.ownerToken,
+          request,
+          counting,
+        );
+        expect(refused.kind).toBe("rate_limited");
+        if (refused.kind === "rate_limited") {
+          expect(refused.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+          expect(refused.retryAfterSeconds).toBeLessThanOrEqual(600);
+        }
+        expect(findCandidates).toHaveBeenCalledTimes(2);
+        vi.stubEnv("RATE_LIMIT_PLAN_B_MAX", "1000");
+      });
+
+      it("creates no counter row for an unknown or malformed token", async () => {
+        expect(
+          (await requestPlanB("B".repeat(43), request, providers)).kind,
+        ).toBe("not_found");
+        expect((await requestPlanB("short", request, providers)).kind).toBe(
+          "not_found",
+        );
+        expect(await rowsOf("B".repeat(43))).toHaveLength(0);
+        expect(await rowsOf("short")).toHaveLength(0);
+      });
+
+      it("does not count a wrong day, an unknown refresh or a replayed refresh", async () => {
+        const created = await createTrip({
+          ...sampleTrip,
+          destination: { ...sampleTrip.destination, name: marker },
+        });
+        const run = (req: PlanBRequest) =>
+          requestPlanB(created.ownerToken, req, providers);
+        const total = async () =>
+          (await rowsOf(created.ownerToken)).reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+
+        const start = await total();
+        expect(
+          (await run({ ...request, now: { day: "2030-07-01", time: "09:00" } }))
+            .kind,
+        ).toBe("outside_trip_dates");
+        expect(
+          (await run({ ...request, refreshOfRequestId: randomUUID() })).kind,
+        ).toBe("invalid");
+        expect(await total()).toBe(start);
+
+        const first = await run(request);
+        if (first.kind !== "ok") throw new Error("expected ok");
+        const refresh = {
+          ...request,
+          refreshOfRequestId: first.response.requestId,
+        };
+        await run(refresh);
+        const afterRefresh = await total();
+        expect(afterRefresh).toBe(start + 2);
+        await run(refresh); // replay of the saved refresh
+        expect(await total()).toBe(afterRefresh);
+      });
     });
 
     it("gives every trip its own anonymous trip ID that is not its token hash", async () => {

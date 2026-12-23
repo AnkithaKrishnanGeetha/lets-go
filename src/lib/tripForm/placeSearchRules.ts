@@ -1,3 +1,4 @@
+import { ApiClientError } from "@/lib/apiClient";
 import {
   DESTINATION_QUERY_MAX,
   DESTINATION_QUERY_MIN,
@@ -16,4 +17,21 @@ export function searchTextFor(typed: string): string | null {
     return null;
   }
   return text;
+}
+
+const FAILED_MESSAGE = "We couldn't search for places. Please try again.";
+
+/**
+ * What to tell the user when a place search fails. Too many searches (429, code "rate_limited")
+ * gets the server's own message, which says to wait a moment; anything else stays generic.
+ */
+export function searchFailureMessage(error: unknown): string {
+  if (
+    error instanceof ApiClientError &&
+    error.status === 429 &&
+    error.code === "rate_limited"
+  ) {
+    return error.message;
+  }
+  return FAILED_MESSAGE;
 }

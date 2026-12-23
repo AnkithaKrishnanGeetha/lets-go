@@ -8,15 +8,26 @@ const MAX_ISSUES = 20;
 
 /** A JSON error response in the shape of apiErrorSchema. */
 export function errorResponse(
-  status: 400 | 404 | 413 | 415 | 500,
+  status: 400 | 404 | 413 | 415 | 429 | 500,
   code: ApiError["error"]["code"],
   message: string,
   issues?: { path: string; message: string }[],
+  headers?: Record<string, string>,
 ): Response {
   return Response.json(
     apiErrorSchema.parse({ error: { code, message, issues } }),
-    { status },
+    { status, headers },
   );
+}
+
+/** 429 with a Retry-After header (whole seconds). */
+export function rateLimitedResponse(
+  message: string,
+  retryAfterSeconds: number,
+): Response {
+  return errorResponse(429, "rate_limited", message, undefined, {
+    "Retry-After": String(retryAfterSeconds),
+  });
 }
 
 /** 400 with one message per wrong field. Only paths and messages, never the submitted values. */

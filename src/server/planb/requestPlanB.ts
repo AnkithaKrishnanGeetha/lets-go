@@ -13,6 +13,8 @@ import { rowToTrip } from "@/server/db/rowToTrip";
 import { log } from "@/server/logging/log";
 import { currentRequestId } from "@/server/logging/requestContext";
 import { traced } from "@/server/logging/traced";
+import { checkRateLimit } from "@/server/ratelimit/rateLimit";
+import { planBRule } from "@/server/ratelimit/rateLimitRules";
 import { hashToken } from "@/server/tokens/hashToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import { dayNumber } from "@/shared/common";
@@ -36,6 +38,7 @@ export type RequestPlanBResult =
   | { kind: "not_found" }
   | { kind: "outside_trip_dates" }
   | { kind: "refresh_limit_reached" }
+  | { kind: "rate_limited"; retryAfterSeconds: number }
   | { kind: "invalid"; path: string; message: string };
 
 // A refresh of options that were already refreshed with a DIFFERENT reason is refused. With the
@@ -110,6 +113,16 @@ export const requestPlanB = traced(
         kind: "invalid",
         path: "affectedActivity",
         message: "That activity is not on today's plan.",
+      };
+    }
+
+    // The last step before Google is called: only requests that really cost something are counted
+    // (follow-up F5). Unknown tokens, wrong days, bad input and saved refreshes never get here.
+    const limit = await checkRateLimit(planBRule(), ownerToken);
+    if (!limit.allowed) {
+      return {
+        kind: "rate_limited",
+        retryAfterSeconds: limit.retryAfterSeconds,
       };
     }
 

@@ -14,6 +14,8 @@ export const apiErrorSchema = z.strictObject({
       // Plan B (REQ-2.1, 2.5): not a trip day today; no more refreshes.
       "outside_trip_dates",
       "refresh_limit_reached",
+      // Too many requests (follow-up F5): the answer has a Retry-After header.
+      "rate_limited",
     ]),
     message: z.string().min(1),
     issues: z

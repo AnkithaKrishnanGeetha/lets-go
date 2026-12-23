@@ -1,3 +1,6 @@
+import { checkRateLimit } from "@/server/ratelimit/rateLimit";
+import { callerKey } from "@/server/ratelimit/callerKey";
+import { placesSearchRule } from "@/server/ratelimit/rateLimitRules";
 import { searchDestinations } from "@/server/providers/places";
 import { newRequestId, withRequestId } from "@/server/logging/requestContext";
 import {
@@ -7,6 +10,7 @@ import {
 } from "@/shared/placesApi";
 import {
   failedRouteResponse,
+  rateLimitedResponse,
   validationErrorResponse,
 } from "../../_lib/apiResponse";
 
@@ -22,6 +26,18 @@ export async function GET(request: Request): Promise<Response> {
         q: searchParams.get("q") ?? "",
       });
       if (!parsed.success) return validationErrorResponse(parsed.error);
+
+      // Public route with no token: limit per caller (hashed IP), after the input is known good.
+      const limit = await checkRateLimit(
+        placesSearchRule(),
+        callerKey(request.headers),
+      );
+      if (!limit.allowed) {
+        return rateLimitedResponse(
+          "Too many searches. Please wait a moment and try again.",
+          limit.retryAfterSeconds,
+        );
+      }
 
       const found = await searchDestinations(parsed.data.q);
       const places = found.slice(0, DESTINATION_RESULTS_MAX);
