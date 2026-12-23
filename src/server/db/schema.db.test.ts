@@ -18,6 +18,7 @@ const PLAN_B_AND_TRIP_TABLES = [
   "plan_b_requests",
   "options",
   "events",
+  "rate_limits",
 ];
 
 type PostgresError = { code?: string; constraint_name?: string };

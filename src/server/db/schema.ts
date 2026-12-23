@@ -10,6 +10,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -217,5 +218,21 @@ export const events = pgTable(
   (table) => [
     index("events_anonymous_trip_id_idx").on(table.anonymousTripId),
     index("events_type_idx").on(table.type),
+  ],
+);
+
+// Rate-limit counters (task 11b, follow-up F5). One row per key and time window. The key is a
+// hash (never a token, never an IP). Old rows are deleted by the rate-limit code itself.
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    keyHash: text("key_hash").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyHash, table.windowStart] }),
+    index("rate_limits_window_start_idx").on(table.windowStart),
+    check("rate_limits_count_positive", sql`${table.count} >= 1`),
   ],
 );

@@ -6,6 +6,7 @@ import {
   errorResponse,
   failedRouteResponse,
   notFoundResponse,
+  rateLimitedResponse,
   readJsonBody,
   validationErrorResponse,
 } from "../../../_lib/apiResponse";
@@ -53,6 +54,11 @@ export async function POST(
             400,
             "refresh_limit_reached",
             "That's all we found nearby. Try a different reason or location.",
+          );
+        case "rate_limited":
+          return rateLimitedResponse(
+            "You've tried Plan B a lot just now. Please wait a few minutes and try again.",
+            result.retryAfterSeconds,
           );
         case "invalid":
           return errorResponse(400, "invalid_request", result.message, [

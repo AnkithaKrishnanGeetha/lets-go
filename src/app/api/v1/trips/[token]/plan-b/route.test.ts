@@ -64,6 +64,19 @@ describe("POST /api/v1/trips/{token}/plan-b", () => {
     );
   });
 
+  it("answers 429 with rate_limited and a Retry-After header when the service says so", async () => {
+    requestPlanB.mockResolvedValue({
+      kind: "rate_limited",
+      retryAfterSeconds: 123,
+    });
+    const response = await post(body);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("123");
+    const error = await errorOf(response);
+    expect(error.code).toBe("rate_limited");
+    expect(error.message).toMatch(/wait a few minutes/i);
+  });
+
   it("returns 200 with the response and passes the token and the checked body to the service", async () => {
     const response = await post(body);
     expect(response.status).toBe(200);

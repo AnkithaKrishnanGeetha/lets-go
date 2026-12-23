@@ -152,8 +152,9 @@ export async function getWeather(
 
 /**
  * One Plan B request: the checked options for the situation (REQ-2.1 to 2.5). The server refuses
- * a day that is not a trip day (code "outside_trip_dates") and a 4th refresh ("refresh_limit_reached");
- * both arrive as an ApiClientError with that `code` and a message that is safe to show.
+ * a day that is not a trip day (code "outside_trip_dates"), a 4th refresh ("refresh_limit_reached")
+ * and too many requests for the trip (status 429, code "rate_limited", follow-up F5); all arrive as an
+ * ApiClientError with that `code` and a message that is safe to show.
  */
 export async function createPlanB(
   ownerToken: string,
