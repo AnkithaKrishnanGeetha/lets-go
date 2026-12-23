@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.10 · 22 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.11 · 23 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -205,6 +205,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 5. Ask instead of assuming when something is unclear.
 6. Never skip or weaken a check, test or security rule to make something work. Flag the problem instead.
 7. **Requirements stay the source of truth.** If something must work differently from `requirements.md` (a gap, a contradiction, or a better solution found during the build), stop and propose the change first. Only after approval: update `requirements.md` (the requirement, the decision log and the change log) in the same commit as the code. Never change behaviour without updating the requirement, and never update a requirement without approval.
+8. **Findings that are not fixed now go to the backlog.** A review finding that the owner agrees not to fix in the current task (rare, harmless or waiting on another task) is written to `docs/backlog.md` as an item (problem, likelihood, proposed fix, status), not left only in the chat. A task that fixes an item names it in its PR and updates its status.
 
 ---
 
@@ -286,12 +287,14 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 21 Dec 2026 | v2.8: rule 5.10 (gitleaks secret scan of the full history and `npm audit` gate for shipped packages in CI, dependabot); optional gitleaks in the pre-commit hook |
 | 21 Dec 2026 | v2.9: rule 10.4 lists the CI triggers and gates; rule 10.8 says the 80 % is overall and the exclusions are listed by file name; CI fails when the database tests would be skipped (`REQUIRE_DB`) |
 | 22 Dec 2026 | v2.10: browser tests with Playwright (`npm run e2e`, folder `e2e/`), kept out of `npm run check`, the coverage number and CI for now (follow-up F16); task loop and definition of done ask for specs and `npm run e2e` on tasks with a screen |
+| 23 Dec 2026 | v2.11: backlog `docs/backlog.md` (items `B-<number>`) as the issue tracker, rule 14.8 (findings not fixed now go to the backlog); `docs/agents/issue-tracker.md` updated |
+
 
 ## Agent skills
 
 ### Issue tracker
 
-No issue tracker; tasks live in `docs/implementationplan.md`. See `docs/agents/issue-tracker.md`.
+File-based backlog in `docs/backlog.md` (items `B-<number>`: findings that are not fixed in the current task). Tasks and follow-ups live in `docs/implementationplan.md`. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

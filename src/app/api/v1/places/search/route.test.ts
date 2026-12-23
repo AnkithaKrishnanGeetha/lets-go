@@ -117,11 +117,16 @@ describe("GET /api/v1/places/search", () => {
       expect(checkRateLimit).not.toHaveBeenCalled();
     });
 
-    it("answers 500 (fail closed) when the limiter fails or the secret is missing", async () => {
+    it("answers 500 (fail closed) and does not call Google when the limiter fails", async () => {
       checkRateLimit.mockRejectedValue(new Error("db down"));
       expect((await get("?q=Heidelberg")).status).toBe(500);
+      expect(searchDestinations).not.toHaveBeenCalled();
+    });
+
+    it("answers 500 when the secret is missing, without asking the limiter or Google", async () => {
       vi.stubEnv("RATE_LIMIT_SECRET", undefined);
       expect((await get("?q=Heidelberg")).status).toBe(500);
+      expect(checkRateLimit).not.toHaveBeenCalled();
       expect(searchDestinations).not.toHaveBeenCalled();
     });
   });
