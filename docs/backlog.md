@@ -18,6 +18,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-5 | Re-review of task 11c | Plan B accept: `Bearer` scheme is case-sensitive | open |
 | B-6 | Re-review of task 11c | Plan B accept: session-state queries not scoped by trip ID | open |
 | B-7 | Re-review of task 11c | Plan B accept: a missing request in the chain splits the session | open |
+| B-8 | PR #33 review (task 11c) | Refresh-chain walk and Postgres error unwrap are copied | open |
+| B-9 | Owner idea (23 Dec 2026) | Open decision: containerisation in Docker (for learning) | open (decision) |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -74,3 +76,20 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** none needed now. If requests ever get their own cleanup, delete whole chains only, or store a session ID on every request of the chain instead of walking back.
 - **Where:** `src/server/db/acceptQueries.ts` (chain walk).
 - **Status:** open. Revisit with any cleanup of Plan B requests (task C3 and later).
+
+## B-8: The refresh-chain walk and the Postgres error unwrap are copied
+
+- **Problem:** `MAX_CHAIN`, the walk from a request back to the first request of its chain and the helper that unwraps a Postgres error (Drizzle puts the driver's error in `cause`) exist twice: in `src/server/db/planBQueries.ts` and in `src/server/db/acceptQueries.ts`.
+- **Likelihood and impact:** none today, it only works. A later change to the chain rule (for example a longer chain) made in one place can be missed in the other.
+- **Proposed fix:** move `MAX_CHAIN`, the error unwrap and the walk (taking a database or transaction handle) into one shared file in `src/server/db/` and use it from both. Existing tests cover the behaviour.
+- **Where:** `src/server/db/planBQueries.ts`, `src/server/db/acceptQueries.ts`.
+- **Status:** open. Target: a later release.
+
+## B-9: Open decision: containerisation in Docker (for learning)
+
+- **Question:** should the app (and possibly its CI and local setup) be containerised with Docker, mainly as a learning exercise?
+- **Today:** Docker Desktop is only used for the local Supabase database (`supabase start`, CLAUDE.md §11). The app itself runs with `npm run dev` locally and is deployed to Vercel Hobby, which builds and runs it without a container of ours. CLAUDE.md §1 says to ask before adding a new service, provider or library.
+- **What it could cover (to decide):** a `Dockerfile` for the Next.js app and a `docker compose` file that starts the app together with the local database; possibly running CI in the same image; no change to the Vercel deployment.
+- **Trade-offs to weigh:** a learning gain and a reproducible local setup, against extra files to maintain, slower local development than plain `npm run dev`, and no benefit for the Vercel deployment.
+- **Decision needed from:** the owner, after the MVP demo. No code until it is decided and, if yes, added to the stack in CLAUDE.md first.
+- **Status:** open (decision). Not scheduled.

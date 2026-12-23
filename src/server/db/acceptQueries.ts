@@ -5,7 +5,7 @@ import type { DisruptionType } from "../../shared/common";
 import type { Option } from "../../shared/option";
 import { getDb } from "./client";
 import { rowToActivity } from "./rowToTrip";
-import { activities, events, options, planBRequests } from "./schema";
+import { activities, events, options, planBRequests, trips } from "./schema";
 
 /** What accept needs to know about a saved request of the token's trip. */
 export type RequestForAccept = {
@@ -27,6 +27,16 @@ export async function findRequestForAccept(
   return row ?? null;
 }
 
+/** True while the trip exists: tells "this trip no longer exists" from "that request is not yours". */
+export async function tripExists(tripId: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ id: trips.id })
+    .from(trips)
+    .where(eq(trips.id, tripId))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** The saved option, only if it was shown for this request. Never taken from the caller. */
 export async function findOptionOfRequest(
   requestId: string,
@@ -40,7 +50,11 @@ export async function findOptionOfRequest(
   return row?.option ?? null;
 }
 
-/** True when saving failed because the trip was deleted while the accept was running. */
+/**
+ * True when saving failed because the trip was deleted while the accept was running. A defensive
+ * path: the row lock on the session's first request makes a trip delete wait for the accept, so
+ * a stress test (12 rounds of accept against a trip delete) never reaches it.
+ */
 function isTripGone(error: unknown): boolean {
   const inner =
     typeof error === "object" && error !== null && "cause" in error
@@ -80,7 +94,7 @@ const MAX_CHAIN = 4;
  * moment run one after the other. Then:
  * - the same option again: nothing changes, the saved activity is returned;
  * - otherwise the activity of the session's earlier choice is changed BY ID (or, for the first
- *   choice, the affected activity of the request; or a new row is added when there is none);
+ *   choice, the affected activity of the session's first request; or a new row is added when there is none);
  * - the chosen option and activity are remembered on the first request, and the anonymous event is
  *   written.
  */
@@ -92,10 +106,7 @@ export async function commitAccept(
     return await getDb().transaction(async (tx) => {
       // Walk back to the first request of the chain (this trip's requests only).
       const [self] = await tx
-        .select({
-          affectedActivityId: planBRequests.affectedActivityId,
-          refreshOfRequestId: planBRequests.refreshOfRequestId,
-        })
+        .select({ refreshOfRequestId: planBRequests.refreshOfRequestId })
         .from(planBRequests)
         .where(
           and(
@@ -131,6 +142,7 @@ export async function commitAccept(
         .select({
           acceptedOptionId: planBRequests.acceptedOptionId,
           acceptedActivityId: planBRequests.acceptedActivityId,
+          affectedActivityId: planBRequests.affectedActivityId,
         })
         .from(planBRequests)
         .where(eq(planBRequests.id, rootId))
@@ -163,7 +175,9 @@ export async function commitAccept(
         type: activity.type,
         isPlanB: true,
       };
-      const targetId = root.acceptedActivityId ?? self.affectedActivityId;
+      // The session's own activity: the earlier choice's row, else what the FIRST request affected
+      // (a refreshed set never decides this, so every card of the session means the same activity).
+      const targetId = root.acceptedActivityId ?? root.affectedActivityId;
       const [changed] = targetId
         ? await tx
             .update(activities)

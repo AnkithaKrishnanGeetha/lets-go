@@ -3,6 +3,7 @@ import {
   commitAccept,
   findOptionOfRequest,
   findRequestForAccept,
+  tripExists,
 } from "@/server/db/acceptQueries";
 import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import { log } from "@/server/logging/log";
@@ -33,6 +34,17 @@ const unknownOption: AcceptPlanBResult = {
   path: "optionId",
   message: "That option isn't one of the options shown. Please start again.",
 };
+
+/**
+ * A request or option that is not found is "unknown", unless the trip was deleted in the meantime
+ * (its requests and options went with it): then the answer is "This trip no longer exists" (REQ-2.6).
+ */
+async function notFoundOr(
+  result: AcceptPlanBResult,
+  tripId: string,
+): Promise<AcceptPlanBResult> {
+  return (await tripExists(tripId)) ? result : { kind: "not_found" };
+}
 
 /** The activity the plan gets for an option, at the caller's day and time (REQ-2.6). */
 function activityFor(option: Option, now: AcceptPlanBRequest["now"]): Activity {
@@ -79,9 +91,9 @@ export const acceptPlanB = traced(
 
     // Trip ownership: a request of another trip is "unknown", exactly like a made-up ID.
     const request = await findRequestForAccept(trip.id, requestId);
-    if (!request) return unknownRequest;
+    if (!request) return notFoundOr(unknownRequest, trip.id);
     const option = await findOptionOfRequest(requestId, input.optionId);
-    if (!option) return unknownOption;
+    if (!option) return notFoundOr(unknownOption, trip.id);
     // F11: a clinic must not reach other reasons.
     if (!isOfferedFor(option.category, request.disruptionType)) {
       return unknownOption;

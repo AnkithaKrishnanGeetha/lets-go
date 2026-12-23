@@ -15,6 +15,7 @@ import { withRequestId } from "@/server/logging/requestContext";
 import { hashToken } from "@/server/tokens/hashToken";
 import { createTrip } from "@/server/trips/createTrip";
 import { sampleTrip } from "@/server/trips/sampleTrip";
+import type { Activity } from "@/shared/activity";
 import type { Candidate } from "@/shared/candidate";
 import type { Option } from "@/shared/option";
 import type { PlanBRequest } from "@/shared/planBApi";
@@ -88,10 +89,11 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     });
 
     /** A fresh trip per test, so tests never share state. */
-    async function newTrip() {
+    async function newTrip(extraActivities: Activity[] = []) {
       const created = await createTrip({
         ...sampleTrip,
         destination: { ...sampleTrip.destination, name: marker },
+        activities: [...sampleTrip.activities, ...extraActivities],
       });
       const [row] = await getDb()
         .select()
@@ -171,21 +173,55 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       }
     });
 
-    it("sets the type from the place category (park = outdoor, museum = indoor)", async () => {
+    /** Saves one more option (with an exact category) for a request, as the engine would have. */
+    async function addOption(
+      requestId: string,
+      base: Option,
+      category: string,
+    ) {
+      const added: Option = {
+        ...base,
+        id: randomUUID(),
+        placeId: `p-${category}`,
+        name: `Test ${category}`,
+        category,
+      };
+      await getDb().insert(options).values({
+        id: added.id,
+        requestId,
+        placeId: added.placeId,
+        category,
+        option: added,
+      });
+      return added;
+    }
+
+    it("sets the type from the place category: park is outdoor, museum is indoor (exact categories, no fallback)", async () => {
       const trip = await newTrip();
       const response = await plan(trip.ownerToken);
-      const park = response.options.find((o) => o.category === "park");
-      const chosen = park ?? response.options[0];
-      const result = await acceptPlanB(trip.ownerToken, response.requestId, {
-        optionId: chosen.id,
-        now,
-      });
-      expect(result.kind).toBe("ok");
-      if (result.kind === "ok") {
-        expect(result.activity.type).toBe(
-          chosen.category === "park" ? "outdoor" : "indoor",
-        );
-      }
+      const park = await addOption(
+        response.requestId,
+        response.options[0],
+        "park",
+      );
+      const museum = await addOption(
+        response.requestId,
+        response.options[0],
+        "museum",
+      );
+      const typeOfPlanBRow = async () =>
+        (await rowsOf(trip.tripId)).find(
+          (row) => row.isPlanB && row.name.startsWith("Test "),
+        )!.type;
+
+      expect(
+        (await accept(trip.ownerToken, response.requestId, park.id)).kind,
+      ).toBe("ok");
+      expect(await typeOfPlanBRow()).toBe("outdoor");
+      expect(
+        (await accept(trip.ownerToken, response.requestId, museum.id)).kind,
+      ).toBe("ok");
+      expect(await typeOfPlanBRow()).toBe("indoor");
     });
 
     it("adds the option when no activity was affected, and changes nothing else", async () => {
@@ -751,6 +787,166 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .from(planBRequests)
         .where(eq(planBRequests.id, response.requestId));
       expect(saved.acceptedOptionId).toBeNull();
+    });
+
+    const lunch: Activity = {
+      day: "2030-06-14",
+      time: "15:00",
+      name: "Lunch",
+      type: "indoor",
+      isPlanB: false,
+    };
+
+    it("'Show other options' keeps working after a choice on a day WITH activities (the session's activity is kept by ID)", async () => {
+      const trip = await newTrip([lunch]);
+      const castle = (await rowsOf(trip.tripId)).find(
+        (row) => row.name === "Castle",
+      )!;
+      const first = await plan(trip.ownerToken);
+      expect(
+        (await accept(trip.ownerToken, first.requestId, first.options[0].id))
+          .kind,
+      ).toBe("ok");
+      const afterChoice = await rowsOf(trip.tripId);
+
+      // 1. The caller still sends the activity as it was when the options were shown: it no longer
+      //    exists under that name, but the refresh is about the session's activity.
+      const withActivity = await requestPlanB(
+        trip.ownerToken,
+        {
+          ...request,
+          now: { day: now.day, time: "09:12" },
+          affectedActivity: { day: now.day, time: "10:00", name: "Castle" },
+          refreshOfRequestId: first.requestId,
+        },
+        providers,
+      );
+      expect(withActivity.kind).toBe("ok");
+      if (withActivity.kind !== "ok") return;
+      const [saved] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, withActivity.response.requestId));
+      expect(saved.affectedActivityId).toBe(castle.id);
+
+      // 2. The caller sends none: "the next upcoming activity" (Lunch at 15:00) must NOT be taken.
+      const without = await requestPlanB(
+        trip.ownerToken,
+        {
+          ...request,
+          now: { day: now.day, time: "09:12" },
+          refreshOfRequestId: withActivity.response.requestId,
+        },
+        providers,
+      );
+      expect(without.kind).toBe("ok");
+      if (without.kind !== "ok") return;
+      const [saved2] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, without.response.requestId));
+      expect(saved2.affectedActivityId).toBe(castle.id);
+
+      // Choosing from the refreshed set changes the same row; Lunch is untouched.
+      // (The fake places run out after two sets, so the third set is empty: choose from the second.)
+      const next = withActivity.response.options[0];
+      expect(
+        (
+          await accept(
+            trip.ownerToken,
+            withActivity.response.requestId,
+            next.id,
+          )
+        ).kind,
+      ).toBe("ok");
+      const after = await rowsOf(trip.tripId);
+      expect(after).toHaveLength(afterChoice.length);
+      expect(after.find((row) => row.id === castle.id)?.name).toBe(next.name);
+      expect(after.find((row) => row.name === "Lunch")).toEqual(
+        afterChoice.find((row) => row.name === "Lunch"),
+      );
+    });
+
+    it("the first choice replaces the SESSION's activity even when the tapped request has none of its own", async () => {
+      const trip = await newTrip();
+      const castle = (await rowsOf(trip.tripId)).find(
+        (row) => row.name === "Castle",
+      )!;
+      const first = await plan(trip.ownerToken);
+      const second = await plan(trip.ownerToken, {
+        refreshOfRequestId: first.requestId,
+      });
+      await getDb()
+        .update(planBRequests)
+        .set({ affectedActivityId: null })
+        .where(eq(planBRequests.id, second.requestId));
+      const before = await rowsOf(trip.tripId);
+
+      await accept(trip.ownerToken, second.requestId, second.options[0].id);
+
+      const after = await rowsOf(trip.tripId);
+      expect(after).toHaveLength(before.length);
+      expect(after.find((row) => row.id === castle.id)).toMatchObject({
+        name: second.options[0].name,
+        isPlanB: true,
+      });
+    });
+
+    it("a refresh copies the session's activity: its row ID is the first request's", async () => {
+      const trip = await newTrip();
+      const castle = (await rowsOf(trip.tripId)).find(
+        (row) => row.name === "Castle",
+      )!;
+      const first = await plan(trip.ownerToken);
+      const second = await plan(trip.ownerToken, {
+        refreshOfRequestId: first.requestId,
+      });
+      const [saved] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, second.requestId));
+      expect(saved.affectedActivityId).toBe(castle.id);
+    });
+
+    it("applies the Sick allow-list (F11): a museum on a sick request is refused; a cafe, a pharmacy and a clinic are accepted", async () => {
+      const trip = await newTrip();
+      const sick = await plan(trip.ownerToken, {
+        disruption: { type: "sick" },
+      });
+      const base = sick.options[0];
+      const museum = await addOption(sick.requestId, base, "museum");
+      const before = await rowsOf(trip.tripId);
+      expect(
+        await accept(trip.ownerToken, sick.requestId, museum.id),
+      ).toMatchObject({
+        kind: "invalid",
+        path: "optionId",
+      });
+      expect(await rowsOf(trip.tripId)).toEqual(before);
+      expect(await acceptedEvents(sick.requestId)).toHaveLength(0);
+
+      for (const category of ["cafe", "pharmacy", "clinic"]) {
+        const allowed = await addOption(sick.requestId, base, category);
+        expect(
+          (await accept(trip.ownerToken, sick.requestId, allowed.id)).kind,
+        ).toBe("ok");
+      }
+    });
+
+    it("accepting while the trip is deleted at the same moment always ends as ok or not_found, never as an error", async () => {
+      for (let round = 0; round < 12; round += 1) {
+        const trip = await newTrip();
+        const response = await plan(trip.ownerToken);
+        const [accepted, deleted] = await Promise.allSettled([
+          accept(trip.ownerToken, response.requestId, response.options[0].id),
+          getDb().delete(trips).where(eq(trips.id, trip.tripId)),
+        ]);
+        expect(deleted.status).toBe("fulfilled");
+        expect(accepted.status).toBe("fulfilled");
+        if (accepted.status === "fulfilled") {
+          expect(["ok", "not_found"]).toContain(accepted.value.kind);
+        }
+      }
     });
 
     it("never logs the token, its hash or any trip content (all log levels)", async () => {

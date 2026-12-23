@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.20 · 23 December 2026 (see change log at the end)
+Version 1.21 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -422,7 +422,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
-- Choosing the option that is already chosen changes nothing.
+- Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
 - A Plan B session is the first options and every "Show other options" that followed from them. A new "Something changed?" starts a new session; if it affects the activity of the earlier choice, that activity is replaced as usual.
 - Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
 
@@ -688,3 +688,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.18 | 22 Dec 2026 | Task 11: Plan B works on trip days only (REQ-2.1, 2.6, 1.7, 3.1); decision log #37 |
 | 1.19 | 23 Dec 2026 | REQ-2.3: the 60-second measure and the 60-second cancel edge case are marked as later release; decision log #38 |
 | 1.20 | 23 Dec 2026 | REQ-2.6: the traveller can change the choice within a Plan B session (new criterion and edge cases); decision log #39 |
+| 1.21 | 23 Dec 2026 | REQ-2.6 edge case: choosing the already-chosen option again adds it again when its activity was deleted |

@@ -79,6 +79,8 @@ export const requestPlanB = traced(
 
     let refreshCount = 0;
     let excludedPlaceIds: string[] = [];
+    // Set for a refresh: the session's own activity, read by ID (see below).
+    let sessionActivityId: string | null | undefined;
     if (request.refreshOfRequestId) {
       const source = await findRefreshSource(
         stored.trip.id,
@@ -102,13 +104,21 @@ export const requestPlanB = traced(
       }
       refreshCount = source.refreshCount + 1;
       excludedPlaceIds = source.shownPlaceIds;
+      sessionActivityId = source.sessionActivityId;
     }
 
-    const affected = resolveAffectedActivity(
-      trip.activities,
-      request.now,
-      request.affectedActivity,
-    );
+    // A refresh is about the SAME activity as its session, read by ID: after a choice that row has
+    // another name and time, so the caller's copy (or "the next upcoming activity") would no longer
+    // match or could point at a different activity (REQ-2.5, 2.6; decision #39). A first request
+    // looks the activity up from the caller's copy as before.
+    const affected =
+      sessionActivityId === undefined
+        ? resolveAffectedActivity(
+            trip.activities,
+            request.now,
+            request.affectedActivity,
+          )
+        : sessionActivityOf(stored, trip, sessionActivityId);
     if (!affected.ok) {
       return {
         kind: "invalid",
@@ -175,6 +185,19 @@ export const requestPlanB = traced(
     };
   },
 );
+
+/** The activity of a Plan B session, by its row ID; none when the session had none or it was deleted. */
+function sessionActivityOf(
+  stored: { activities: { id: string }[] },
+  trip: Trip,
+  id: string | null,
+): { ok: true; activity: Activity | undefined } {
+  const index = stored.activities.findIndex((row) => row.id === id);
+  return {
+    ok: true,
+    activity: index >= 0 ? trip.activities[index] : undefined,
+  };
+}
 
 /** The database row of the affected activity (`trip.activities` is in the same order as the rows). */
 function affectedActivityId(
