@@ -12,6 +12,7 @@ import {
 import { PlanBDialog } from "@/components/plan-b/plan-b-dialog";
 import { useTripData } from "@/components/trip-context";
 import { dayTexts } from "@/components/trip-texts";
+import type { TripDates } from "@/lib/planB/availability";
 import { useAccept } from "@/lib/planB/useAccept";
 import { usePlanB } from "@/lib/planB/usePlanB";
 import type { Activity } from "@/shared/activity";
@@ -42,7 +43,7 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
   const { trip } = data;
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
-  const tripDates = useMemo(
+  const tripDates = useMemo<TripDates>(
     () => ({ startDate: trip.startDate, endDate: trip.endDate }),
     [trip.startDate, trip.endDate],
   );
@@ -57,8 +58,11 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
     // focus then goes to "Change of plan?" instead (B-23).
     triggerRef.current = null;
     setIsOpen(false);
-    void refreshTrip();
-    showToast(dayTexts.planUpdated);
+    // The toast says what the screen shows: if the day could not be reloaded, the traveller is
+    // asked to reload (the choice itself is saved; REQ-2.6, CLAUDE.md 13.3).
+    void refreshTrip().then((reloaded) =>
+      showToast(reloaded ? dayTexts.planUpdated : dayTexts.planUpdatedReload),
+    );
   }, [refreshTrip, showToast]);
   const accept = useAccept({ token, tripDates, onAccepted });
 

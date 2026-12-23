@@ -26,6 +26,30 @@ export const planBErrorTexts = {
     "We couldn't use that option. Please start Plan B again from the day.",
 } as const;
 
+const generic: PlanBError = {
+  kind: "generic",
+  message: planBErrorTexts.generic,
+};
+
+/**
+ * The cases the Plan B request and the accept share: anything that is not an API error is
+ * "generic", status 0 is "offline", `outside_trip_dates` gets the trip-days sentence. Returns the
+ * API error itself when none of these apply, so the caller maps its own codes.
+ */
+function sharedError(
+  error: unknown,
+  outsideTripDatesMessage: string,
+): PlanBError | ApiClientError {
+  if (!(error instanceof ApiClientError)) return generic;
+  if (error.status === 0) {
+    return { kind: "offline", message: planBErrorTexts.offline };
+  }
+  if (error.code === "outside_trip_dates") {
+    return { kind: "outside_trip_dates", message: outsideTripDatesMessage };
+  }
+  return error;
+}
+
 /**
  * Turns what createPlanB threw into a state the screen can show. A 404 is ambiguous (Plan B
  * switched off and a deleted trip both answer not_found), so it comes back as "not_found" and
@@ -36,31 +60,21 @@ export function planBErrorFrom(
   /** The trip-days sentence of REQ-2.1, with the dates; used for outside_trip_dates. */
   outsideTripDatesMessage: string = planBErrorTexts.outsideTripDates,
 ): PlanBError {
-  if (!(error instanceof ApiClientError)) {
-    return { kind: "generic", message: planBErrorTexts.generic };
-  }
-  if (error.status === 0) {
-    return { kind: "offline", message: planBErrorTexts.offline };
-  }
-  if (error.status === 429 && error.code === "rate_limited") {
+  const shared = sharedError(error, outsideTripDatesMessage);
+  if (!(shared instanceof ApiClientError)) return shared;
+  if (shared.status === 429 && shared.code === "rate_limited") {
     return {
       kind: "rate_limited",
-      message: error.message || planBErrorTexts.rateLimited,
+      message: shared.message || planBErrorTexts.rateLimited,
     };
   }
-  if (error.code === "outside_trip_dates") {
-    return {
-      kind: "outside_trip_dates",
-      message: outsideTripDatesMessage,
-    };
-  }
-  if (error.code === "refresh_limit_reached") {
+  if (shared.code === "refresh_limit_reached") {
     return { kind: "refresh_limit_reached", message: planBErrorTexts.allFound };
   }
-  if (error.status === 404) {
+  if (shared.status === 404) {
     return { kind: "not_found", message: planBErrorTexts.unavailable };
   }
-  return { kind: "generic", message: planBErrorTexts.generic };
+  return generic;
 }
 
 /** After a 404: does the trip still exist (Plan B is just off) or is it gone? */
@@ -93,20 +107,13 @@ export function acceptErrorFrom(
   error: unknown,
   outsideTripDatesMessage: string = planBErrorTexts.outsideTripDates,
 ): PlanBError {
-  if (!(error instanceof ApiClientError)) {
-    return { kind: "generic", message: planBErrorTexts.generic };
-  }
-  if (error.status === 0) {
-    return { kind: "offline", message: planBErrorTexts.offline };
-  }
-  if (error.status === 404) {
+  const shared = sharedError(error, outsideTripDatesMessage);
+  if (!(shared instanceof ApiClientError)) return shared;
+  if (shared.status === 404) {
     return { kind: "trip_gone", message: planBErrorTexts.tripGone };
   }
-  if (error.code === "outside_trip_dates") {
-    return { kind: "outside_trip_dates", message: outsideTripDatesMessage };
-  }
-  if (error.code === "invalid_request") {
+  if (shared.code === "invalid_request") {
     return { kind: "generic", message: planBErrorTexts.invalidChoice };
   }
-  return { kind: "generic", message: planBErrorTexts.generic };
+  return generic;
 }

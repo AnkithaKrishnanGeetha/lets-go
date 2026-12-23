@@ -18,7 +18,7 @@ type Answer = { key: string; load: Exclude<TripLoad, { status: "loading" }> };
  */
 export function useTrip(
   ownerToken: string,
-): TripLoad & { retry: () => void; reload: () => Promise<void> } {
+): TripLoad & { retry: () => void; reload: () => Promise<boolean> } {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${ownerToken}#${attempt}`;
@@ -51,14 +51,17 @@ export function useTrip(
 
   /**
    * Asks for the trip again without going back to "Loading…" (the pages stay as they are until the
-   * new data arrives). Used after a Plan B was accepted. A failure keeps what is on screen.
+   * new data arrives). Used after a Plan B was accepted. Resolves to false when it failed: what
+   * is on screen stays, and the caller says so (the accept itself already succeeded).
    */
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<boolean> => {
     try {
       const data = await getTrip(ownerToken);
-      if (data) setAnswer({ key, load: { status: "ready", data } });
+      if (!data) return false;
+      setAnswer({ key, load: { status: "ready", data } });
+      return true;
     } catch {
-      // Keep showing the trip we have; the accept itself already succeeded.
+      return false;
     }
   }, [ownerToken, key]);
 

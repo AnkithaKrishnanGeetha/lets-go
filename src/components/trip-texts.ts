@@ -18,6 +18,7 @@ export const dayTexts = {
   rainLikely: "Rain likely",
   planBForRain: "Plan B for rain",
   planUpdated: "Plan updated. Your group sees it when they reload the link.",
+  planUpdatedReload: "Plan updated. Reload the page to see it.",
 } as const;
 
 // Texts of the Plan B pop-up (REQ-2.1, 2.2, 2.3, 2.5).

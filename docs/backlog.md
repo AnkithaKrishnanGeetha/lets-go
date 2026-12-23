@@ -39,6 +39,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-26 | PR #35 review (task 11d) | Plan B pop-up: "Next up" kept across midnight makes the first request fail | open |
 | B-27 | PR #35 review (task 11d) | Plan B pop-up: three taps to start even when location is already allowed (REQ-2.1 says two) | fixed in 11e |
 | B-28 | PR #35 review (task 11d) | Daily view: "Change of plan?" is not at the screen bottom on a short day | fixed in 11e |
+| B-29 | Code review of task 11e | Plan B pop-up: where the location came from is kept outside the session state | open |
+| B-30 | Code review of task 11e | Trips made in the form have no outdoor activities, so "Plan B for rain" never shows | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -244,3 +246,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** make the daily view page at least as tall as the screen and push the button to the bottom (flex column with `mt-auto`), or fix the button above the tab bar and add bottom padding to the page. Do it together with the daily-view restyle in 11e.
 - **Where:** `src/components/day-actions.tsx`, `src/components/day-page.tsx`.
 - **Status:** fixed in 11e: the button is fixed above the phone tab bar (bottom of the screen on a laptop) and the page has bottom padding; unit and browser test.
+
+## B-29: Where the location came from is kept outside the session state
+
+- **Problem:** in `src/lib/planB/usePlanB.ts` a separate flag (`fromFallbackRef`) remembers that the stored location is the trip-destination fallback of "Plan B for rain", next to `state.location` in the reducer. It is reset in four places (choosing a place, Change location, a reason tap, a direct start), so the two can drift apart in a later change, and the rule cannot be tested without a browser.
+- **Likelihood and impact:** none today (the behaviour is covered by a browser test and a reducer test). A maintenance risk only.
+- **Proposed fix:** store the location's source in `PlanBState` (for example `location: { point, source: "chosen" | "device" | "fallback" }`) and let the reducer decide whether a reason tap may reuse it; drop the `forgetLocation` action flag and the ref; reducer tests for each source.
+- **Where:** `src/lib/planB/usePlanB.ts`, `src/lib/planB/session.ts`.
+- **Status:** open. Target: a later Plan B task (owner agreed not to fix it in 11e).
+
+## B-30: Trips made in the form have no outdoor activities, so "Plan B for rain" never shows
+
+- **Problem:** the Create trip form sends activities without a type, so they are saved as `unknown`. "Rain likely" and the "Plan B for rain" button (REQ-3.2, REQ-2.1, F23) only appear for `outdoor` activities, so they never show on a trip made in the app. REQ-1.3 says the type is set automatically from the name and place category, but that comes with the AI reading of the pasted plan (moved to week 4+, decision 22). The browser tests create outdoor activities through the API, so they pass.
+- **Likelihood and impact:** every real trip until the type is set. Nothing breaks; "Plan B for rain" and "Rain likely" are invisible in a real demo. "Change of plan?" → Rain still works.
+- **Proposed fix:** decide with the owner (CLAUDE.md 14.7): either set the type from the matched place's category when the trip is saved (a rule-based mapping like `activityTypeForCategory`, needs the place category from the places search), or add an Indoor/Outdoor choice to each activity in the form, or wait for the AI reading. Update REQ-1.3/1.4 first.
+- **Where:** `src/lib/tripForm/toTripCandidate.ts`, `src/server/trips/`, `docs/requirements.md` REQ-1.3, REQ-1.4.
+- **Status:** open (decision). Target: before the 2 Jan demo if "Plan B for rain" should be shown.

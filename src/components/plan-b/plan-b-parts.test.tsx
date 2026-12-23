@@ -429,6 +429,11 @@ describe("toast (REQ-2.6)", () => {
     expect(html).not.toContain("<button");
     expect(html).toContain('role="status"');
   });
+  it("has a second text for when the day could not be reloaded", () => {
+    expect(dayTexts.planUpdatedReload).toBe(
+      "Plan updated. Reload the page to see it.",
+    );
+  });
   it("is an empty status region when there is no message", () => {
     const html = renderToStaticMarkup(<Toast message={null} />);
     expect(html).toContain('role="status"');

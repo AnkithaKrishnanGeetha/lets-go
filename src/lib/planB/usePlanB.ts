@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { createPlanB, getTrip } from "@/lib/apiClient";
 import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
-import { tripDaysMessage } from "./availability";
+import { tripDaysMessage, type TripDates } from "./availability";
 import type { Activity } from "@/shared/activity";
 import type { DisruptionType, LatLng } from "@/shared/common";
 import { MAX_REFRESHES } from "@/shared/planBApi";
@@ -28,7 +28,7 @@ type Options = {
   /** The trip's destination: used when the traveller skips the location step. */
   destination: LatLng;
   /** The trip's dates, for the message when the server refuses a day that is not a trip day. */
-  tripDates: { startDate: string; endDate: string };
+  tripDates: TripDates;
 };
 
 function isAbort(error: unknown): boolean {

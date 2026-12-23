@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { acceptPlanB } from "@/lib/apiClient";
 import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
-import { tripDaysMessage } from "./availability";
+import { tripDaysMessage, type TripDates } from "./availability";
 import { acceptErrorFrom, type AcceptFailure } from "./errors";
 
 export type PendingChoice = {
@@ -15,7 +15,7 @@ export type PendingChoice = {
 
 type Options = {
   token: string;
-  tripDates: { startDate: string; endDate: string };
+  tripDates: TripDates;
   /** The plan was saved: close the pop-up, reload the day, show the toast. */
   onAccepted: () => void;
 };

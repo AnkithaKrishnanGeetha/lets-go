@@ -7,6 +7,7 @@ import {
   seedPlanBRequest,
   type SeededRequest,
 } from "./support/planBData";
+import { E2E_PLACE_ID } from "./support/localDatabase";
 import { createTrip, dayFromToday, freezeClock } from "./support/trips";
 
 // The whole Plan B flow (task 11e, REQ-2.1, 2.5, 2.6, F23). The Plan B REQUEST is mocked in the
@@ -250,7 +251,95 @@ test.describe("Choose this, confirm and toast (REQ-2.6)", () => {
   });
 });
 
+test.describe("from the Create trip screen (plan row 11)", () => {
+  test("create trip in the form -> Change of plan? -> Rain -> options -> Choose this -> Confirm -> Plan B + toast", async ({
+    page,
+  }) => {
+    // Trips made in the form have activity type "unknown" until the AI reading (REQ-1.3) sets
+    // it, so "Plan B for rain" cannot show on them yet: the rain Plan B starts from the button.
+    await freezeClock(page, "10:00");
+    await mockWeather(page);
+    await page.route(PLACES_API, (route) =>
+      route.fulfill({
+        json: {
+          places: [
+            {
+              name: "Heidelberg",
+              placeId: E2E_PLACE_ID,
+              location: { lat: 49.4, lng: 8.69 },
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto("/trips/new");
+    await page.getByRole("combobox", { name: "Destination" }).fill("Heidel");
+    await page.getByRole("option", { name: "Heidelberg" }).click();
+    await page.getByLabel("Start date").fill(today());
+    await page.getByLabel("End date").fill(dayFromToday(1));
+    await page.getByRole("button", { name: "More adults" }).click();
+    await page.getByRole("button", { name: "More adults" }).click();
+    await page.getByRole("button", { name: "Add activity" }).click();
+    await page.getByLabel("Day", { exact: true }).selectOption(today());
+    await page.getByLabel("Time (optional)").fill("15:00");
+    await page.getByLabel("Activity name", { exact: true }).fill("Zoo");
+    await page.getByRole("button", { name: "Save trip" }).click();
+    await expect(page).toHaveURL(/\/trips\/[^/?]+\?saved=1$/);
+    const token = new URL(page.url()).pathname.split("/")[2];
+    await page.getByRole("button", { name: "Go to my trip" }).click();
+
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await page.getByRole("link", { name: "Open today" }).click();
+    await page.getByRole("button", { name: "Change of plan?" }).click();
+    await startRainWithSkip(page);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+    await chooseButtons(page).first().click();
+    await expect(
+      page.getByRole("dialog", { name: "Choose this place?" }),
+    ).toContainText("Museum A");
+    await page.getByRole("button", { name: "Confirm" }).click();
+    const planBCard = page.getByRole("heading", { name: /Museum A/ });
+    await expect(planBCard.getByText("Plan B", { exact: true })).toBeVisible();
+    await expect(page.getByText(TOAST)).toBeVisible();
+    expect((await eventsOfTrip(token)).map((event) => event.type)).toEqual([
+      "plan_b_requested",
+      "plan_b_accepted",
+    ]);
+  });
+});
+
 test.describe("errors while choosing (REQ-2.6)", () => {
+  test("saved, but the day cannot be reloaded: the toast asks to reload the page", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    // From now on the trip itself cannot be loaded (the accept still goes through).
+    await page.route(/\/api\/v1\/trips\/[^/]+$/, (route) =>
+      route.request().method() === "GET"
+        ? route.abort("internetdisconnected")
+        : route.continue(),
+    );
+    await page.getByRole("button", { name: "Confirm" }).click();
+    await expect(
+      page.getByText("Plan updated. Reload the page to see it."),
+    ).toBeVisible();
+    await expect(page.getByText(TOAST)).toHaveCount(0);
+    expect((await activitiesOfTrip(token)).map((a) => a.name)).toEqual([
+      "Museum A",
+    ]);
+  });
+
   async function toConfirm(
     page: Page,
     request: Parameters<typeof createTrip>[0],

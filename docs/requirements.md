@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.24 · 23 December 2026 (see change log at the end)
+Version 1.25 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -405,7 +405,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller, I want to accept an option and have my plan updated, so that my trip stays accurate.
 
 **Acceptance criteria**
-- **Given** options are shown **when** I tap "Choose this" on an option **then** I see a confirmation: "Please check any booked activities yourself", with "Confirm" and "Cancel".
+- **Given** options are shown **when** I tap "Choose this" on an option **then** I see a confirmation titled "Choose this place?" with the place name and "Please check any booked activities yourself", with "Confirm" and "Cancel".
 - **Given** I confirm **when** the Plan B was for an affected activity **then** that activity is **replaced** by the option, at the current time. **All other activities stay unchanged.**
 - **Given** I confirm **when** the day was empty or no activity was affected **then** the option is **added** as a new activity at the current time.
 - **Given** the update is saved **when** I return to the daily view **then** the new activity is shown and marked "Plan B", and the share link shows the same change.
@@ -423,6 +423,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
+- The update is saved but the day cannot be reloaded (network gone right after Confirm) → the toast says "Plan updated. Reload the page to see it." instead.
 - Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
 - A Plan B session is the first options and every "Show other options" that followed from them. The session continues when the pop-up is closed and reopened with "Change of plan?" (also after a choice), until "Change reason", "Change location" or a page reload; a new session then starts, and if it affects the activity of the earlier choice, that activity is replaced as usual.
 - Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
@@ -468,7 +469,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Acceptance criteria**
 - **Given** I open a daily view for a date within the next 7 days **when** it loads **then** I see an hourly forecast from 07:00 to 22:00 (temperature, precipitation probability, weather icon).
-- **Given** an `outdoor` activity falls in an hour with a precipitation probability of 50% or more **when** it's shown **then** it's flagged "Rain likely". On the owner link, on a trip day, the flag is the **"Plan B for rain"** button (REQ-2.1); the share link keeps the static "Rain likely".
+- **Given** an `outdoor` activity falls in an hour with a precipitation probability of 50% or more **when** it's shown **then** it's flagged "Rain likely". On the owner link, on today's activities, the flag is the **"Plan B for rain"** button (REQ-2.1); the share link keeps the static "Rain likely".
 - **Given** the date is more than 7 days ahead **when** the view loads **then** I see "Forecast available closer to the date".
 - **Given** the date is in the past **when** the view loads **then** no forecast is shown.
 
@@ -695,3 +696,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.22 | 23 Dec 2026 | REQ-2.3: "Already planned" card wording for an earlier activity today ("You were here today at [time]"); decision log #40 |
 | 1.23 | 23 Dec 2026 | The Plan B button is renamed "Change of plan?" in REQ-1.7 glossary, REQ-2.1, 2.3, 2.6, 3.1 and the decision log; REQ-2.1 constraint: pop-up look and reason layout; decision log #41 |
 | 1.24 | 23 Dec 2026 | Task 11e: REQ-2.1 "Plan B for rain" starts with no reason and no location step, results in the pop-up, device location only when already allowed, else the trip destination; a reason tap skips the location step when location is already allowed (backlog B-27); tap count constraint; REQ-3.2 "Plan B for rain" button on the owner link; decision log #24 waiting-state sentence, #41 pop-up without title, white cards; REQ-2.6 edge case and decision log #39: reopening the pop-up continues the session until Change reason, Change location or a reload |
+| 1.25 | 23 Dec 2026 | Task 11e code review: REQ-2.6 confirmation titled "Choose this place?" with the place name (owner decision); REQ-2.6 edge case: toast "Plan updated. Reload the page to see it." when the day cannot be reloaded; REQ-3.2 "Plan B for rain" on today's activities (matches REQ-2.1) |

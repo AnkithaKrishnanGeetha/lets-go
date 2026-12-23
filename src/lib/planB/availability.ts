@@ -1,6 +1,9 @@
 import type { Trip } from "@/shared/trip";
 import { formatDayMonth } from "@/lib/tripTabs";
 
+/** The first and last day of a trip, as the Plan B code needs them. */
+export type TripDates = Pick<Trip, "startDate" | "endDate">;
+
 export type PlanBAvailability =
   { enabled: true } | { enabled: false; message: string };
 
@@ -19,9 +22,7 @@ function tripDays(startDate: string, endDate: string): string {
  * (limitation: follow-up F20). Dates are YYYY-MM-DD, so comparing them as text is correct.
  */
 /** "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." (REQ-2.1) */
-export function tripDaysMessage(
-  trip: Pick<Trip, "startDate" | "endDate">,
-): string {
+export function tripDaysMessage(trip: TripDates): string {
   const single = trip.startDate === trip.endDate;
   const days = tripDays(trip.startDate, trip.endDate);
   return single
@@ -30,7 +31,7 @@ export function tripDaysMessage(
 }
 
 export function planBAvailability(
-  trip: Pick<Trip, "startDate" | "endDate">,
+  trip: TripDates,
   today: string,
 ): PlanBAvailability {
   if (today >= trip.startDate && today <= trip.endDate)
