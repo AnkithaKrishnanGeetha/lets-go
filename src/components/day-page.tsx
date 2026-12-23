@@ -30,7 +30,7 @@ export function DayPage({ date }: { date: string }) {
 
   return (
     <>
-      <TripScenery src="/images/scenery-day.jpg" />
+      <TripScenery src="/images/scenery-settings.jpg" />
       <main className="relative mx-auto w-full max-w-2xl px-5 py-8">
         {day === null ? (
           <DayNotFound token={token} />
@@ -54,7 +54,7 @@ export function DayPage({ date }: { date: string }) {
               weather={weather.status === "ready" ? weather.data : null}
               now={day === today ? now : null}
             />
-            <DayActions role={role} />
+            <DayActions role={role} token={token} trip={trip} today={today} />
           </div>
         )}
       </main>

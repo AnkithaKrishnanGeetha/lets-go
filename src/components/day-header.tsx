@@ -25,7 +25,7 @@ type Props = {
 };
 
 const buttonClasses =
-  "inline-flex min-h-11 items-center gap-1 rounded-full border border-white/30 px-4 text-sm font-medium hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-teal-300";
+  "inline-flex min-h-11 items-center gap-1 rounded-full border border-white/70 bg-white/20 px-4 text-sm font-semibold text-white hover:bg-white/30 focus-visible:ring-2 focus-visible:ring-teal-300";
 
 /** Heading of the daily view (REQ-3.1): day and date, destination, Previous and Next. */
 export function DayHeader({
@@ -41,7 +41,7 @@ export function DayHeader({
     <header className="flex flex-col gap-4">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold">
+          <h1 className="text-2xl font-bold drop-shadow-md">
             {formatDayHeading(date, dayIndex)}
           </h1>
           {isToday && (
@@ -50,7 +50,9 @@ export function DayHeader({
             </span>
           )}
         </div>
-        <p className="mt-1 text-sm text-white/80">{destination}</p>
+        <p className="mt-1 text-base font-semibold text-white drop-shadow-md">
+          {destination}
+        </p>
       </div>
       <nav
         aria-label="Days"

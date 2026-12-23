@@ -60,7 +60,7 @@ ret --> valid
 valid -->|yes| s4
 valid -->|no| s13
 s4 -->|day card, Open today| s5
-s5 -->|Something changed? or Plan B for rain| fc
+s5 -->|Change of plan? or Plan B for rain| fc
 fc -->|option confirmed| d6
 d6 --> s5
 s4 -.->|Share tab| s11
@@ -184,7 +184,7 @@ wx -->|in the past| past
 fc --> rain
 rain -->|yes| flag
 flag -->|Plan B for rain| flowC
-s5 -->|Something changed?| flowC
+s5 -->|Change of plan?| flowC
 s5 -->|Previous or Next day| s5
 s5 -->|Edit trip on a free slot| flowE
 s4 -->|Edit trip| flowE
@@ -192,7 +192,7 @@ s4 -->|Edit trip| flowE
 
 **Edge cases**
 - Weather service fails → the day works without weather and shows "Weather unavailable".
-- Empty day → "No plans yet. Need ideas?" with the "Something changed?" button.
+- Empty day → "No plans yet. Need ideas?" with the "Change of plan?" button.
 - First or last day → Previous or Next is hidden. A 14-day trip scrolls on S4.
 - "Location unknown" activity → shown without travel information.
 - Trip deleted while open → the next action shows "This trip was deleted".
@@ -233,7 +233,7 @@ move["Replace or add today, remove from the other day, free slot there"]:::syste
 d6["D6 toast: Plan updated.<br/>Your group sees it when they reload the link."]:::dialog
 d7["D7 toast: Moved from Sunday. Sunday now has a free slot. See Sunday"]:::dialog
 done(["Back on S5, new activity marked Plan B"]):::terminator
-s5 -->|Something changed?| s6
+s5 -->|Change of plan?| s6
 s5 -->|Plan B for rain on a Rain likely activity| loc
 s6 -->|tap a reason, typed text sent along| loc
 s6 -->|Find Plan B| txt

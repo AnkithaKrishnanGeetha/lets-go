@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.21 · 23 December 2026 (see change log at the end)
+Version 1.23 · 23 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -31,7 +31,7 @@ Scope: **what** must be built. Technical design (`design.md`) and implementation
 | Free slot | A time on a day whose activity was moved to another day by Plan B (REQ-2.6) |
 | Create trip screen | One screen with a text box and the trip form; text can fill the form (REQ-1.2, 1.3) |
 | Tab bar | Navigation on trip pages: Today, Trip, Share, Settings (owner); Today, Trip (companion) (REQ-1.7) |
-| Plan B sheet | The panel opened by "Something changed?" with the reason buttons and the free-text field (REQ-2.1, 2.2) |
+| Plan B sheet | The panel opened by "Change of plan?" with the reason buttons and the free-text field (REQ-2.1, 2.2) |
 | Dialog | A pop-up box in the middle of the screen; the page behind is dimmed until a button is chosen |
 | Toast | A short message near the bottom of the screen that disappears by itself after a few seconds; may carry one button |
 
@@ -246,7 +246,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - Greyed-out Today → a short hint explains why, e.g. "Your trip starts on 13 June" or "Your trip has ended".
 
 **Risks & assumptions**
-- Plan B works on trip days only. Outside the trip dates the "Something changed?" button on the daily view is disabled, with a short message (REQ-2.1, REQ-3.1).
+- Plan B works on trip days only. Outside the trip dates the "Change of plan?" button on the daily view is disabled, with a short message (REQ-2.1, REQ-3.1).
 - "Today" is the device's local date, not the destination's. A traveller planning from another time zone can see Today enabled or greyed out one day early or late. Accepted for the MVP (decision 33; follow-up for a destination time zone).
 
 ---
@@ -258,20 +258,20 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller whose plan just broke, I want to start a Plan B in one or two taps.
 
 **Acceptance criteria**
-- **Given** I'm in the daily view on the owner link **when** the view loads **then** I see a **"Something changed?"** button that stays visible at the bottom of the screen.
-- **Given** I tap "Something changed?" **when** the Plan B sheet opens **then** I see buttons for **Rain, Tired, Bored, Sick and Traffic**, the free-text field (REQ-2.2) and the affected activity ("Next up: [activity], [time]").
+- **Given** I'm in the daily view on the owner link **when** the view loads **then** I see a **"Change of plan?"** button that stays visible at the bottom of the screen.
+- **Given** I tap "Change of plan?" **when** the Plan B sheet opens **then** I see buttons for **Rain, Tired, Bored, Sick and Traffic**, the free-text field (REQ-2.2) and the affected activity ("Next up: [activity], [time]").
 - **Given** the Plan B sheet is open **when** I tap a reason button **then** Plan B starts immediately (no extra button), and the request uses: the current time, my location, the trip (group, transport), the selected disruption and the **affected activity** (the next upcoming activity today, if any).
 - **Given** an outdoor activity today is flagged "Rain likely" (REQ-3.2) **when** I tap **"Plan B for rain"** on it **then** a Rain Plan B starts directly for that activity, without opening the sheet.
 - **Given** I tap a button **when** location permission is granted **then** the device location is used.
 - **Given** location permission is denied or unavailable **when** Plan B starts **then** I'm asked to enter a place (with autocomplete). If I skip this, the trip destination is used.
 
 **Constraints**
-- "Something changed?", the sheet and "Plan B for rain" are shown on the owner link only.
-- The sheet can be a bottom sheet or a pop-up (look still open).
+- "Change of plan?", the sheet and "Plan B for rain" are shown on the owner link only.
+- The sheet is a centred pop-up in the app's dark style. The five reasons sit in two rows (three, then two), each with an icon and a word; the free-text field has a round send button (decision 41).
 - From the daily view a Plan B takes two taps (open the sheet, tap a reason); from a "Rain likely" activity, one tap.
 
 **Edge cases**
-- Plan B used outside the trip dates → not available. The "Something changed?" button is disabled with a short message such as "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." The server refuses a Plan B request for a day that is not a trip day (error `outside_trip_dates`).
+- Plan B used outside the trip dates → not available. The "Change of plan?" button is disabled with a short message such as "Plan B works on your trip days (14–17 June). To change your dates, edit your trip." The server refuses a Plan B request for a day that is not a trip day (error `outside_trip_dates`).
 - Plan B tapped twice quickly → only one request is sent.
 
 **Risks & assumptions**
@@ -309,7 +309,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** options are shown **when** I look below the cards **then** I see "Show other options" (REQ-2.5), **"Change reason"** (back to the Plan B sheet) and **"Change location"** (opens the location step of REQ-2.1).
 - **Given** there is an affected activity **when** options are shown **then** the heading says "Instead of: [activity name]".
 - **Given** the trip's transport is "Walking and public transport" **when** option cards and the result screen show travel times **then** the times are walking times, the card reads e.g. "12 min walk" ("12 min drive" for Car), and a short note explains that public transport is not included yet.
-- **Given** an option is the same place (same place ID) as an activity already in the trip **when** it's shown **then** it is **not** removed, and the card shows "Already planned: [day] at [time]" (or "Already planned today at [time]" for a later activity today, or "You were here on [day]" for a past day).
+- **Given** an option is the same place (same place ID) as an activity already in the trip **when** it's shown **then** it is **not** removed, and the card shows "Already planned: [day] at [time]" (or "Already planned today at [time]" for a later activity today, "You were here today at [time]" for an activity today whose time has already passed, or "You were here on [day]" for a past day).
 - **Given** the day is empty or no activity is affected **when** options are shown **then** the heading says "Ideas for now".
 - **Later release:** **Given** 90% of requests **when** measured **then** results appear within 60 seconds. Not an MVP criterion (decision log #38): in the MVP the screen shows the progress text while waiting, and only the time limits of the places, routes and weather providers apply.
 - **Given** fewer than 2 valid options remain after validation **when** results are shown **then** I see the valid ones, the message "Only a few options fit right now" and the refresh button.
@@ -423,7 +423,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
 - Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
-- A Plan B session is the first options and every "Show other options" that followed from them. A new "Something changed?" starts a new session; if it affects the activity of the earlier choice, that activity is replaced as usual.
+- A Plan B session is the first options and every "Show other options" that followed from them. A new "Change of plan?" starts a new session; if it affects the activity of the earlier choice, that activity is replaced as usual.
 - Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
 
 **Risks & assumptions**
@@ -439,9 +439,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller, I want to see a day's plan and start a Plan B from there.
 
 **Acceptance criteria**
-- **Given** I open a day **when** the view loads **then** I see the date, activities in time order ("Anytime" activities last), the weather (REQ-3.2) and, on the owner link, the **"Something changed?"** button (REQ-2.1).
-- **Given** the day has no activities **when** the view loads **then** I see "No plans yet. Need ideas?" with the "Something changed?" button.
-- **Given** today (device date) is not one of the trip days **when** the view loads **then** the "Something changed?" button is disabled and a short message says that Plan B works on the trip days and that the dates can be changed by editing the trip (REQ-2.1).
+- **Given** I open a day **when** the view loads **then** I see the date, activities in time order ("Anytime" activities last), the weather (REQ-3.2) and, on the owner link, the **"Change of plan?"** button (REQ-2.1).
+- **Given** the day has no activities **when** the view loads **then** I see "No plans yet. Need ideas?" with the "Change of plan?" button.
+- **Given** today (device date) is not one of the trip days **when** the view loads **then** the "Change of plan?" button is disabled and a short message says that Plan B works on the trip days and that the dates can be changed by editing the trip (REQ-2.1).
 - **Given** today is within the trip dates **when** I tap the **Today** tab **then** today's daily view opens (REQ-1.7).
 - **Given** the day shown is today **when** the view loads **then** a "Now [HH:MM]" marker (device time, updated every minute) sits between the activities before and after the current time; on other days there is no marker.
 - **Given** an activity has the type `indoor` or `outdoor` **when** it's shown **then** I see an "Indoor" or "Outdoor" label; for `unknown` there is no label.
@@ -636,7 +636,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 13 | Rejecting options ("Not now", "Not for us") is Later (recommendation feedback). In the MVP, refresh excludes options already shown in the session (REQ-2.5). (14 Dec 2026) |
 | 14 | Positioning: "Your always-on travel companion" is the umbrella; Plan B is the hero feature of the MVP. Landing page: headline "Plans change. Your day doesn't have to." and 3 steps Add your trip → Follow your day → Plans change? (14 Dec 2026) |
 | 15 | Navigation: tab bar Today / Trip / Share / Settings on the owner link, Today / Trip on the share link; no tab bar before a trip is saved; Today is greyed out outside the trip dates. The overview keeps "Edit trip" and gets "Open today"; Share and Delete move to their tabs (REQ-1.5, 1.7). (14 Dec 2026) |
-| 16 | Plan B entry: a "Something changed?" button opens the Plan B sheet; a tap on a reason starts immediately; text typed first is sent with it; "Find Plan B" is for text only; "Plan B for rain" on outdoor activities flagged "Rain likely" (REQ-2.1, 2.2). (14 Dec 2026) |
+| 16 | Plan B entry: a "Change of plan?" button opens the Plan B sheet; a tap on a reason starts immediately; text typed first is sent with it; "Find Plan B" is for text only; "Plan B for rain" on outdoor activities flagged "Rain likely" (REQ-2.1, 2.2). (14 Dec 2026) |
 | 17 | Option cards show check badges (Open, Reachable, Fits your group, Before [time]); "Change reason" and "Change location" are offered below the options and when nothing (more) is found (REQ-2.3, 2.5). (14 Dec 2026) |
 | 18 | After accepting a Plan B, a toast says "Plan updated. Your group sees it when they reload the link." with no button, so the owner isn't led to think the link must be shared again; the Share tab says "This link always shows the latest plan." (REQ-2.6, 4.2). (14 Dec 2026, revised: earlier version had a "Share" button) |
 | 19 | Share tab: Copy link, "Share via…" (device share menu), "View as companion", warning not to share the owner link; companions see a "View only" banner. Settings tab: automatic-deletion switch, privacy link, Delete trip (REQ-4.2, 4.4, 4.5). (14 Dec 2026) |
@@ -657,9 +657,11 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 34 | The daily view shows a "Now" marker from the device clock (same limitation as "Today", decision #33 and follow-up F20). Opening hours, walking time to the next activity and place photos need a Places or Routes call per activity and a new outside data flow (CLAUDE.md §5.9), so they are planned for a later release (plan follow-up F21); "Undo last change" comes with REQ-2.6 (F22). (22 Dec 2026) The "Free slot" display (REQ-3.1) needs activities moved by Plan B (REQ-2.6), so it is also a later release. |
 | 35 | The trip overview shows only the number of activities per day ("3 activities planned"), so the cards stay short; the activities are on the daily view (REQ-3.1). Replaces "up to 3 activities, plus +N more" (REQ-1.5). (22 Dec 2026) |
 | 36 | The daily view's links to the neighbouring days are labelled with the date ("Mon 21 December") instead of the words "Previous" and "Next": the date says more about where the link goes. REQ-3.1 reworded. (22 Dec 2026) |
-| 37 | Plan B works on trip days only. Outside the trip dates the "Something changed?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
+| 37 | Plan B works on trip days only. Outside the trip dates the "Change of plan?" button is disabled with a short message and the server refuses the request (`outside_trip_dates`); nothing is ever added to a day outside the trip. Replaces the earlier rule that allowed Plan B outside the dates with a note and added the option to the nearest trip day (REQ-2.1, 2.6, 1.7, 3.1). Changing the dates is done in Edit trip (REQ-1.6). (22 Dec 2026) |
 | 38 | The 60-second limit of Plan B (the "90% within 60 seconds" measure and cancelling a request that runs longer, REQ-2.3) is a goal for a later release, not an MVP criterion. The MVP keeps the per-provider time limits and shows the progress text; an overall deadline with end-to-end cancellation (plan follow-up F28) comes later. (23 Dec 2026) |
 | 39 | Within a Plan B session the traveller can change their choice: choosing another option of the same session (any set shown) changes the activity of the earlier choice, no second activity is added, the original activity is not restored (undo is Later). "Show other options" keeps working after a choice. Each choice is logged as an anonymous accepted event with its option ID. (23 Dec 2026) |
+| 40 | A place that is already in the trip at a time today that has already passed reads "You were here today at [time]" on the option card, not "Already planned today" (task 11d review): the visit is over, so it is not a plan. |
+| 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). |
 
 ---
 
@@ -689,3 +691,5 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.19 | 23 Dec 2026 | REQ-2.3: the 60-second measure and the 60-second cancel edge case are marked as later release; decision log #38 |
 | 1.20 | 23 Dec 2026 | REQ-2.6: the traveller can change the choice within a Plan B session (new criterion and edge cases); decision log #39 |
 | 1.21 | 23 Dec 2026 | REQ-2.6 edge case: choosing the already-chosen option again adds it again when its activity was deleted |
+| 1.22 | 23 Dec 2026 | REQ-2.3: "Already planned" card wording for an earlier activity today ("You were here today at [time]"); decision log #40 |
+| 1.23 | 23 Dec 2026 | The Plan B button is renamed "Change of plan?" in REQ-1.7 glossary, REQ-2.1, 2.3, 2.6, 3.1 and the decision log; REQ-2.1 constraint: pop-up look and reason layout; decision log #41 |

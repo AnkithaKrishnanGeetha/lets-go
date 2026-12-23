@@ -108,7 +108,7 @@ test.describe("daily view (REQ-3.1)", () => {
     await expect(items.nth(2)).not.toContainText(/Indoor|Outdoor/);
   });
 
-  test("an empty day says 'No plans yet. Need ideas?' and has a disabled 'Something changed?'", async ({
+  test("an empty day says 'No plans yet. Need ideas?' and has an enabled 'Change of plan?' on a trip day", async ({
     page,
     request,
   }) => {
@@ -117,9 +117,8 @@ test.describe("daily view (REQ-3.1)", () => {
     await page.goto(dayUrl(token, today()));
     await expect(page.getByText("No plans yet. Need ideas?")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Something changed?" }),
-    ).toBeDisabled();
-    await expect(page.getByText("Coming soon")).toBeVisible();
+      page.getByRole("button", { name: "Change of plan?" }),
+    ).toBeEnabled();
   });
 
   test("Previous and Next go to the neighbouring days and are hidden at the ends", async ({
