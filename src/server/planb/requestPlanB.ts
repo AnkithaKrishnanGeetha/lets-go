@@ -18,6 +18,7 @@ import { planBRule } from "@/server/ratelimit/rateLimitRules";
 import { hashToken } from "@/server/tokens/hashToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import { dayNumber } from "@/shared/common";
+import type { Activity } from "@/shared/activity";
 import type { Option } from "@/shared/option";
 import type { Trip } from "@/shared/trip";
 import {
@@ -143,6 +144,7 @@ export const requestPlanB = traced(
         refreshCount,
         disruptionType: request.disruption.type,
         affectedActivity: affected.activity ?? null,
+        affectedActivityId: affectedActivityId(stored, trip, affected.activity),
         options: found,
       });
     } catch (error) {
@@ -173,6 +175,17 @@ export const requestPlanB = traced(
     };
   },
 );
+
+/** The database row of the affected activity (`trip.activities` is in the same order as the rows). */
+function affectedActivityId(
+  stored: { activities: { id: string }[] },
+  trip: Trip,
+  affected: Activity | undefined,
+): string | null {
+  if (!affected) return null;
+  const index = trip.activities.indexOf(affected);
+  return index >= 0 ? stored.activities[index].id : null;
+}
 
 /** The cards for the screen: the options plus the "Already planned" note for each. */
 function toResponse(

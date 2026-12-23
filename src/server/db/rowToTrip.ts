@@ -1,5 +1,6 @@
 import "server-only";
 import type { activities, trips } from "@/server/db/schema";
+import type { Activity } from "@/shared/activity";
 import type { Trip } from "@/shared/trip";
 
 type TripRow = typeof trips.$inferSelect;
@@ -34,26 +35,29 @@ export function rowToTrip(row: TripRow, activityRows: ActivityRow[]): Trip {
     transport: row.transport,
     ...(accommodation && { accommodation }),
     autoDeleteAfterTrip: row.autoDeleteAfterTrip,
-    activities: activityRows.map((activity) => {
-      const place =
-        activity.placeName !== null &&
-        activity.placeId !== null &&
-        activity.placeLat !== null &&
-        activity.placeLng !== null
-          ? {
-              name: activity.placeName,
-              placeId: activity.placeId,
-              location: { lat: activity.placeLat, lng: activity.placeLng },
-            }
-          : undefined;
-      return {
-        day: activity.day,
-        ...(activity.time !== null && { time: activity.time }),
-        name: activity.name,
-        ...(place && { place }),
-        type: activity.type,
-        isPlanB: activity.isPlanB,
-      };
-    }),
+    activities: activityRows.map(rowToActivity),
+  };
+}
+
+/** One activity row as the shared Activity (an unmatched place stays absent). */
+export function rowToActivity(activity: ActivityRow): Activity {
+  const place =
+    activity.placeName !== null &&
+    activity.placeId !== null &&
+    activity.placeLat !== null &&
+    activity.placeLng !== null
+      ? {
+          name: activity.placeName,
+          placeId: activity.placeId,
+          location: { lat: activity.placeLat, lng: activity.placeLng },
+        }
+      : undefined;
+  return {
+    day: activity.day,
+    ...(activity.time !== null && { time: activity.time }),
+    name: activity.name,
+    ...(place && { place }),
+    type: activity.type,
+    isPlanB: activity.isPlanB,
   };
 }

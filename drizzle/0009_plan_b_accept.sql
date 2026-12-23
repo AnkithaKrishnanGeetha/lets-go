@@ -1,0 +1,3 @@
+ALTER TABLE "plan_b_requests" ADD COLUMN "affected_activity_id" uuid;--> statement-breakpoint
+ALTER TABLE "plan_b_requests" ADD COLUMN "accepted_option_id" uuid;--> statement-breakpoint
+ALTER TABLE "plan_b_requests" ADD CONSTRAINT "plan_b_requests_affected_activity_id_activities_id_fk" FOREIGN KEY ("affected_activity_id") REFERENCES "public"."activities"("id") ON DELETE set null ON UPDATE no action;

@@ -1,0 +1,108 @@
+import "server-only";
+import {
+  commitAccept,
+  findOptionOfRequest,
+  findRequestForAccept,
+} from "@/server/db/acceptQueries";
+import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
+import { log } from "@/server/logging/log";
+import { traced } from "@/server/logging/traced";
+import { hashToken } from "@/server/tokens/hashToken";
+import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
+import type { Activity } from "@/shared/activity";
+import { dayNumber } from "@/shared/common";
+import type { Option } from "@/shared/option";
+import type { AcceptPlanBRequest } from "@/shared/planBApi";
+import { activityTypeForCategory } from "./activityTypeForCategory";
+import { isOfferedFor } from "./restrictedCategories";
+
+/** What the route turns into a response. Expected problems are results, not exceptions. */
+export type AcceptPlanBResult =
+  | { kind: "ok"; activity: Activity }
+  | { kind: "not_found" }
+  | { kind: "outside_trip_dates" }
+  | { kind: "invalid"; path: string; message: string };
+
+const unknownRequest: AcceptPlanBResult = {
+  kind: "invalid",
+  path: "requestId",
+  message: "We couldn't find those options. Please start again.",
+};
+const unknownOption: AcceptPlanBResult = {
+  kind: "invalid",
+  path: "optionId",
+  message: "That option isn't one of the options shown. Please start again.",
+};
+
+/** The activity the plan gets for an option, at the caller's day and time (REQ-2.6). */
+function activityFor(option: Option, now: AcceptPlanBRequest["now"]): Activity {
+  return {
+    day: now.day,
+    time: now.time,
+    name: option.name,
+    place: {
+      name: option.name,
+      placeId: option.placeId,
+      location: option.location,
+    },
+    type: activityTypeForCategory(option.category),
+    isPlanB: true,
+  };
+}
+
+/**
+ * Accepts one option of a saved Plan B request for the trip behind an owner token (REQ-2.6):
+ * the affected activity is replaced by the option, or the option is added when there was none.
+ * The option is read from what was saved for the request, never from the caller. The traveller can
+ * change their choice within a Plan B session: choosing another option of the session changes the
+ * activity of the earlier choice (it is not added twice); the same option again (a double tap)
+ * gets the same answer and changes nothing. The route runs this inside `withRequestId`. Nothing about the trip is logged.
+ */
+export const acceptPlanB = traced(
+  "planb/acceptPlanB.ts",
+  "acceptPlanB",
+  async (
+    ownerToken: string,
+    requestId: string,
+    input: AcceptPlanBRequest,
+  ): Promise<AcceptPlanBResult> => {
+    if (!isWellFormedToken(ownerToken)) return { kind: "not_found" };
+    const stored = await findTripByOwnerTokenHash(hashToken(ownerToken));
+    if (!stored) return { kind: "not_found" };
+    const { trip } = stored;
+
+    // Like Plan B itself, accepting only works on a trip day (REQ-2.1, decision #37).
+    const today = dayNumber(input.now.day);
+    if (today < dayNumber(trip.startDate) || today > dayNumber(trip.endDate)) {
+      return { kind: "outside_trip_dates" };
+    }
+
+    // Trip ownership: a request of another trip is "unknown", exactly like a made-up ID.
+    const request = await findRequestForAccept(trip.id, requestId);
+    if (!request) return unknownRequest;
+    const option = await findOptionOfRequest(requestId, input.optionId);
+    if (!option) return unknownOption;
+    // F11: a clinic must not reach other reasons.
+    if (!isOfferedFor(option.category, request.disruptionType)) {
+      return unknownOption;
+    }
+
+    const result = await commitAccept({
+      tripId: trip.id,
+      anonymousTripId: trip.anonymousTripId,
+      requestId,
+      option,
+      activity: activityFor(option, input.now),
+    });
+    if (result.kind === "gone") return { kind: "not_found" };
+    if (result.kind === "unchanged") {
+      return { kind: "ok", activity: result.activity };
+    }
+
+    log("info", "plan_b.accept", {
+      disruption: request.disruptionType,
+      ok: true,
+    });
+    return { kind: "ok", activity: result.activity };
+  },
+);

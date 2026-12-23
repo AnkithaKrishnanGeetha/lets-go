@@ -17,6 +17,8 @@ export type NewPlanBRequest = {
   disruptionType: DisruptionType;
   /** The activity being replaced, or null. The caller's location and text are never stored. */
   affectedActivity: Activity | null;
+  /** The row of that activity, so accept can update exactly that row. */
+  affectedActivityId: string | null;
   options: Option[];
 };
 
@@ -36,6 +38,7 @@ export async function insertPlanBRequest(
         refreshCount: request.refreshCount,
         disruptionType: request.disruptionType,
         affectedActivity: request.affectedActivity,
+        affectedActivityId: request.affectedActivityId,
       })
       .returning({ id: planBRequests.id });
     if (request.options.length > 0) {
