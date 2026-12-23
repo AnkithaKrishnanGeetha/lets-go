@@ -20,6 +20,16 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-7 | Re-review of task 11c | Plan B accept: a missing request in the chain splits the session | open |
 | B-8 | PR #33 review (task 11c) | Refresh-chain walk and Postgres error unwrap are copied | open |
 | B-9 | Owner idea (23 Dec 2026) | Open decision: containerisation in Docker (for learning) | open (decision) |
+| B-10 | PR #30 review (was F25) | Plan B: unknown weather counts as "no rain" for parks (Tired) | open |
+| B-11 | PR #30 review (was F26) | Plan B: duplicate activities both skipped in the deadline | open |
+| B-12 | Task 11b grilling (was F29) | Rate limits loosened for the review/demo period | open |
+| B-13 | Task 11b (was F30) | Countdown for the Plan B rate limit | open |
+| B-14 | Error handling review (23 Dec 2026) (was F31) | One shared wrapper for route error handling | open |
+| B-15 | Task 10b (was F20) | Daily view: "Today" uses the device's local date | open |
+| B-16 | Task 10d (was F21) | Daily view: opening hours, "walk to next" and photos on activity cards | open |
+| B-17 | PR #31 review (was F28) | Plan B: 60-second limit and end-to-end cancellation | open |
+| B-18 | Task 9c1 (was F17) | Place search returns only the top match for a bare city name | open |
+| B-19 | Task 10d review (was F24) | Daily view: "Free slot (moved to [day])" | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -93,3 +103,63 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Trade-offs to weigh:** a learning gain and a reproducible local setup, against extra files to maintain, slower local development than plain `npm run dev`, and no benefit for the Vercel deployment.
 - **Decision needed from:** the owner, after the MVP demo. No code until it is decided and, if yes, added to the stack in CLAUDE.md first.
 - **Status:** open (decision). Not scheduled.
+
+## B-10: Plan B: unknown weather counts as "no rain" for parks (Tired)
+
+- **Moved from:** follow-up F25 in `docs/implementationplan.md` (found in: PR #30 review).
+- **Description:** **Unknown weather is treated as "no rain" when ranking parks for Tired** (`src/server/planb/pickOptions.ts`): when an option has no weather, `?? 0` makes rain unlikely, so a park stays preferred. Missing data should not confirm that a park suits the rain. Fix: treat unknown weather as "unknown" and do not prefer a park; propose the REQ-2.3 wording first if the requirement is silent (§14.7)
+- **Status:** open. Target: a later release.
+
+## B-11: Plan B: duplicate activities both skipped in the deadline
+
+- **Moved from:** follow-up F26 in `docs/implementationplan.md` (found in: PR #30 review).
+- **Description:** **Duplicate activities are both skipped when the deadline is worked out** (`src/server/planb/getDeadline.ts`): the affected activity is matched by day, time and name, so two identical activities are both skipped and the deadline can fall back to 22:00 while one is still planned. Fix: skip only one match; cleaner: give activities an ID (touches `src/shared/`, with F14)
+- **Status:** open. Target: a later release.
+
+## B-12: Rate limits loosened for the review/demo period
+
+- **Moved from:** follow-up F29 in `docs/implementationplan.md` (found in: Task 11b grilling).
+- **Description:** **Rate limits for the review/demo period may be loosened with `RATE_LIMIT_PLAN_B_MAX` / `RATE_LIMIT_PLACES_MAX` in Vercel (11b).** In a later release go back to the recommended defaults (10 per trip per 10 min, 60 per caller per min), unset the variables and, if no longer needed, remove the override code
+- **Status:** open. Target: a later release.
+
+## B-13: Countdown for the Plan B rate limit
+
+- **Moved from:** follow-up F30 in `docs/implementationplan.md` (found in: Task 11b).
+- **Description:** **Countdown for the Plan B rate limit (later release).** The server already sends `Retry-After` (seconds until the window ends) with the 429, but `ApiClientError` does not carry it. To show "try again in about N minutes" or disable "Try again" for that time: read the header in `apiClient.ts` (positive whole number only, else none), put it on `ApiClientError` as `retryAfterSeconds`, add tests, then use it in the Plan B sheet. The places search in the trip form could use it too. Until then the sheet shows the message only. Related: the place box only searches again when the typed text changes, so after a rate-limit message the user has to edit the text to search again (a retry button or automatic retry after the wait is part of this follow-up)
+- **Status:** open. Target: a later release.
+
+## B-14: One shared wrapper for route error handling
+
+- **Moved from:** follow-up F31 in `docs/implementationplan.md` (found in: Error handling review (23 Dec 2026)).
+- **Description:** **One shared wrapper for route error handling (later release, its own small task).** Today each of the 5 Route Handlers repeats `withRequestId(newRequestId(), …)`, a `try/catch` that calls `failedRouteResponse`, and a hand-typed file path string; nothing enforces it. A route that forgets it loses the `route_failed` log line and the request ID, and returns a framework error instead of the `apiErrorSchema` body. Plan: (1) add `handleRoute(file, handlerName, fn)` in `src/app/api/v1/_lib/` that sets the request ID, catches unexpected errors and returns `failedRouteResponse`; (2) move the 5 existing routes onto it, behaviour unchanged (existing route tests must pass untouched); (3) add a test in `src/architectureRules.test.ts` that scans `src/app/api/v1/**/route.ts` and fails when an exported handler (GET, POST, PATCH, DELETE) is not wrapped; (4) update `src/app/api/v1/README.md`. No requirement change and no new package. Do it as its own pull request, not inside a feature task; best before the routes for 11c `accept`, `extract`, `shared`, PATCH and DELETE multiply the copies
+- **Status:** open. Target: a later release.
+
+## B-15: Daily view: "Today" uses the device's local date
+
+- **Moved from:** follow-up F20 in `docs/implementationplan.md` (found in: Task 10b).
+- **Description:** "Today" uses the device's local date (REQ-1.7, 3.1). A traveller planning from another time zone, or crossing midnight at the destination, can see the wrong day as Today. Fix: derive today from the destination's time zone (needs the zone per destination from the places provider). The limitation is also written in the comment of `src/lib/tripTabs.ts`
+- **Status:** open. Target: a future release.
+
+## B-16: Daily view: opening hours, "walk to next" and photos on activity cards
+
+- **Moved from:** follow-up F21 in `docs/implementationplan.md` (found in: Task 10d).
+- **Description:** **Opening hours, "walk to next" and place photos on the daily view's activity cards.** The card keeps empty slots for them (task 10d). Each needs a Places or Routes call per activity, so it is a new outside data flow: requirement and disclosure (§5.9) first
+- **Status:** open. Target: a future release.
+
+## B-17: Plan B: 60-second limit and end-to-end cancellation
+
+- **Moved from:** follow-up F28 in `docs/implementationplan.md` (found in: PR #31 review).
+- **Description:** **60-second limit for a Plan B request (REQ-2.3: "Request exceeds 60 seconds → cancelled, with an error and Try again") and end-to-end cancellation.** Decided 23 Dec 2026: not for the MVP, a goal for a future release. Today only the per-provider timeouts apply; the route does not follow the client's disconnect, so work can still finish and be saved after the caller has gone. Later: an overall deadline in `requestPlanB`, the abort signal passed into `places.ts`, `routes.ts` and `weather.ts`, nothing saved after an abort, a `timeout` error code. **Requirement change approved and made 23 Dec 2026 (requirements v1.19, decision #38):** the edge case and the "90 % within 60 seconds" measure are marked later release in REQ-2.3
+- **Status:** open. Target: a future release.
+
+## B-18: Place search returns only the top match for a bare city name
+
+- **Moved from:** follow-up F17 in `docs/implementationplan.md` (found in: Task 9c1).
+- **Description:** Place search uses Google Text Search, which returns only the top match for a bare city name ("Frankfurt" gives only Frankfurt am Main). Google Autocomplete (New) would list several; it changes only `providers/places.ts` but adds a call for coordinates (cost) and needs a proposal first
+- **Status:** open. Target: MVP 2 or earlier if testers complain.
+
+## B-19: Daily view: "Free slot (moved to [day])"
+
+- **Moved from:** follow-up F24 in `docs/implementationplan.md` (found in: Task 10d review).
+- **Description:** **"Free slot (moved to [day])" on the daily view (REQ-3.1).** Not built in 10d: it needs activities moved to another day by Plan B (REQ-2.6, plan row C1). Requirement text stays in REQ-3.1, marked as a later release
+- **Status:** open. Target: Task C1 / REQ-2.6.
