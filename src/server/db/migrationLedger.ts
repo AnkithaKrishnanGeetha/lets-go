@@ -80,6 +80,15 @@ export function compareLedger(
   };
 }
 
+/**
+ * True when the database has no ledger yet: the table (42P01) or the drizzle schema (3F000)
+ * does not exist. That is a brand-new database where every migration is pending; Drizzle
+ * creates the ledger on its first run.
+ */
+export function isLedgerMissing(code: unknown): boolean {
+  return code === "42P01" || code === "3F000";
+}
+
 /** The ledger rows, oldest first (the order Drizzle applies them). No trip data. */
 export async function readLedger(sql: postgres.Sql): Promise<LedgerRow[]> {
   return sql<LedgerRow[]>`

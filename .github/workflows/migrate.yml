@@ -3,10 +3,10 @@ name: Migrate databases
 # Continuous deployment for the database (task 12f). Vercel deploys the app by itself; this
 # workflow applies the Drizzle migrations to the two Supabase cloud databases after a merge:
 # first the preview database (lets-go-preview), then, only if that fully worked, production
-# (lets-go). Around each migrate, the ledger check compares the database's migration ledger with
-# the committed drizzle/ folder: before, every row already applied must match (the rest is
-# pending); after, the ledger must match exactly. The two-PR rule keeps the order safe: a migration is merged in its
-# own PR, and code that uses it is merged only after this workflow succeeded.
+# (lets-go). Each job: check the connection settings, check the ledger before migrating (every
+# row already applied must match the committed drizzle/ folder, the rest is pending), migrate,
+# then check the ledger exactly. The two-PR rule keeps the order safe: a migration is merged in
+# its own PR, and code that uses it is merged only after this workflow succeeded.
 on:
   push:
     branches: [main]
@@ -42,22 +42,14 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      # drizzle-kit reads the CA from a file (sslrootcert), the app from the variable. The file goes
-      # into the runner's temp folder, never the project. The URL's only option must be
-      # sslmode=verify-full (certificate AND host name checked), so it cannot name its own CA file
-      # or weaken the check, and it must not contain "#" (the driver would ignore the options).
-      # EXPECTED_PROJECT_REF (a plain variable of the environment, not a secret) catches swapped
-      # or copied secrets: the URL's user must be postgres.<that project>.
-      # Drizzle only looks at the newest ledger row. This step first proves every row already in
-      # the ledger matches the repo (the rest is pending), so a drifted database is never migrated.
-      - name: Check the preview database's ledger before migrating
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
-          EXPECTED_PROJECT_REF: ${{ vars.EXPECTED_PROJECT_REF }}
-          LEDGER_CHECK: before
-        run: npm run db:check-ledger
-      - name: Apply migrations to the preview database
+      # Runs before anything connects. The URL's only option must be sslmode=verify-full
+      # (certificate AND host name checked), so it cannot name its own CA file or weaken the check,
+      # and it must not contain "#" (the driver would ignore the options). EXPECTED_PROJECT_REF (a
+      # plain variable of the environment, not a secret) catches swapped or copied secrets: the
+      # URL's user must be postgres.<that project>. drizzle-kit reads the CA from a file
+      # (sslrootcert), the ledger check from the variable; the file goes into the runner's temp
+      # folder, never the project.
+      - name: Check the preview database's connection settings
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
@@ -71,6 +63,21 @@ jobs:
           fi
           if [ -z "$DATABASE_CA_CERT" ]; then echo "DATABASE_CA_CERT is not set"; exit 1; fi
           printf '%s\n' "$DATABASE_CA_CERT" > "$RUNNER_TEMP/supabase-ca.crt"
+      # Drizzle only looks at the newest ledger row. This step proves every row already in the
+      # ledger matches the repo (the rest is pending), so a drifted database is never migrated.
+      # A brand-new database without a ledger counts as empty (everything pending).
+      - name: Check the preview database's ledger before migrating
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+          EXPECTED_PROJECT_REF: ${{ vars.EXPECTED_PROJECT_REF }}
+          LEDGER_CHECK: before
+        run: npm run db:check-ledger
+      # The CA file from the first step; sslrootcert is added for this one command only.
+      - name: Apply migrations to the preview database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
           DATABASE_URL="$DATABASE_URL&sslrootcert=$RUNNER_TEMP/supabase-ca.crt" \
             node --conditions=react-server node_modules/drizzle-kit/bin.cjs migrate
       # Exact check after migrating. Fails on any difference, so production is never migrated after
@@ -95,14 +102,7 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - name: Check the production database's ledger before migrating
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
-          EXPECTED_PROJECT_REF: ${{ vars.EXPECTED_PROJECT_REF }}
-          LEDGER_CHECK: before
-        run: npm run db:check-ledger
-      - name: Apply migrations to the production database
+      - name: Check the production database's connection settings
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
@@ -116,6 +116,17 @@ jobs:
           fi
           if [ -z "$DATABASE_CA_CERT" ]; then echo "DATABASE_CA_CERT is not set"; exit 1; fi
           printf '%s\n' "$DATABASE_CA_CERT" > "$RUNNER_TEMP/supabase-ca.crt"
+      - name: Check the production database's ledger before migrating
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+          EXPECTED_PROJECT_REF: ${{ vars.EXPECTED_PROJECT_REF }}
+          LEDGER_CHECK: before
+        run: npm run db:check-ledger
+      - name: Apply migrations to the production database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
           DATABASE_URL="$DATABASE_URL&sslrootcert=$RUNNER_TEMP/supabase-ca.crt" \
             node --conditions=react-server node_modules/drizzle-kit/bin.cjs migrate
       - name: Check the production database's migration ledger

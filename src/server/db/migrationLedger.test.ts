@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareLedger,
+  isLedgerMissing,
   projectRef,
   readCommittedMigrations,
   type CommittedMigration,
@@ -147,6 +148,27 @@ describe("compareLedger before migrating", () => {
       row: 4,
       reason: "extra",
     });
+  });
+});
+
+describe("isLedgerMissing", () => {
+  it("is true when the ledger table or the drizzle schema does not exist (a brand-new database)", () => {
+    expect(isLedgerMissing("42P01")).toBe(true);
+    expect(isLedgerMissing("3F000")).toBe(true);
+  });
+
+  it("is false for any other failure, so it is never mistaken for an empty ledger", () => {
+    for (const code of [
+      "ECONNREFUSED",
+      "28P01",
+      "3D000",
+      "42501",
+      "",
+      undefined,
+      42,
+    ]) {
+      expect(isLedgerMissing(code)).toBe(false);
+    }
   });
 });
 

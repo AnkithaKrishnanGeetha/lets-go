@@ -4,9 +4,11 @@ import { expect, it } from "vitest";
 import { connectionOptions } from "./connectionOptions";
 import {
   compareLedger,
+  isLedgerMissing,
   projectRef,
   readCommittedMigrations,
   readLedger,
+  type LedgerRow,
 } from "./migrationLedger";
 
 // Ledger check (npm run db:check-ledger), run by the migration workflow after each migrate
@@ -35,15 +37,21 @@ it("the database's migration ledger matches the committed drizzle folder", async
     ...connectionOptions(url, process.env.DATABASE_CA_CERT),
     max: 1,
   });
-  let ledger;
+  let ledger: LedgerRow[];
   try {
     ledger = await readLedger(sql);
   } catch (error) {
     // Keep only a fixed code (e.g. ECONNREFUSED, 28P01, SELF_SIGNED_CERT_IN_CHAIN), never the message.
     const code = (error as { code?: unknown }).code;
-    throw new Error(
-      `cannot read the migration ledger on ${ref} (${typeof code === "string" ? code : "no code"})`,
-    );
+    // Before migrating, a brand-new database without a ledger is empty: everything is pending.
+    // After migrating, a missing ledger is always a failure.
+    if (mode === "before" && isLedgerMissing(code)) {
+      ledger = [];
+    } else {
+      throw new Error(
+        `cannot read the migration ledger on ${ref} (${typeof code === "string" ? code : "no code"})`,
+      );
+    }
   } finally {
     await sql.end();
   }
