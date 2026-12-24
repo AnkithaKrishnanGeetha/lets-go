@@ -14,12 +14,16 @@ import {
 // DATABASE_CA_CERT and EXPECTED_PROJECT_REF from the environment (never from .env.local) and
 // connects with the app's own TLS rules (connectionOptions: verify-full with Supabase's CA for
 // any database that is not local).
-// Prints only the project ref, the row count or the first mismatch: never the URL, host or rows.
+// LEDGER_CHECK=before (set by the workflow before each migrate): the ledger must be the start of
+// the committed list, so a drifted database is stopped before anything new is applied. Otherwise
+// the exact check: the ledger holds every committed migration, nothing more.
+// Prints only the project ref, the row counts or the first mismatch: never the URL, host or rows.
 // A mismatch or a connection failure fails the run (exit code 1).
 it("the database's migration ledger matches the committed drizzle folder", async () => {
   const url = process.env.DATABASE_URL ?? "";
   if (url === "") throw new Error("DATABASE_URL is not set");
   const ref = projectRef(url);
+  const mode = process.env.LEDGER_CHECK === "before" ? "before" : "exact";
   // Set by the migration workflow (a plain variable of each GitHub environment): catches swapped
   // or copied DATABASE_URL secrets. Not set for a hand check against the local database.
   const expected = process.env.EXPECTED_PROJECT_REF ?? "";
@@ -44,12 +48,16 @@ it("the database's migration ledger matches the committed drizzle folder", async
     await sql.end();
   }
 
-  const result = compareLedger(readCommittedMigrations(), ledger);
+  const result = compareLedger(readCommittedMigrations(), ledger, mode);
+  const when = mode === "before" ? " before migrating" : "";
   if (result.ok) {
-    console.log(`ledger ok on ${ref}: ${result.rows} rows`);
+    console.log(
+      `ledger ok${when} on ${ref}: ${result.rows} rows` +
+        (mode === "before" ? `, ${result.pending} pending` : ""),
+    );
   } else {
     console.log(
-      `ledger mismatch on ${ref} at row ${result.row} (${result.reason})`,
+      `ledger mismatch${when} on ${ref} at row ${result.row} (${result.reason})`,
     );
   }
   expect(result.ok).toBe(true);

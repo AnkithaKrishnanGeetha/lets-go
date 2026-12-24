@@ -31,6 +31,7 @@ describe.skipIf(!isLocalDatabase(url))(
       expect(compareLedger(committed, ledger)).toEqual({
         ok: true,
         rows: committed.length,
+        pending: 0,
       });
     });
   },

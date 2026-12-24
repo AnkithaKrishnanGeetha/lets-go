@@ -20,8 +20,14 @@ export type CommittedMigration = { hash: string; folderMillis: number };
 // created_at is a bigint column; postgres.js returns it as text.
 export type LedgerRow = { hash: string; created_at: string | number };
 
+// exact: after migrating, the ledger must hold every committed migration, nothing more.
+// before: before migrating, the ledger must be the start of the committed list (the rest is
+// pending). Drizzle itself only looks at the newest row, so without this check it would apply new
+// migrations on top of a database whose earlier rows differ from the repo.
+export type LedgerMode = "exact" | "before";
+
 export type LedgerResult =
-  | { ok: true; rows: number }
+  | { ok: true; rows: number; pending: number }
   | {
       ok: false;
       // 1-based, like the migration numbers people read (row 1 = 0000_...).
@@ -42,16 +48,23 @@ export function readCommittedMigrations(
   }));
 }
 
-/** Compares the two lists row by row and reports the first difference only. */
+/**
+ * Compares the two lists row by row and reports the first difference only.
+ * In "before" mode, committed migrations not yet in the ledger are pending, not missing.
+ */
 export function compareLedger(
   committed: CommittedMigration[],
   ledger: LedgerRow[],
+  mode: LedgerMode = "exact",
 ): LedgerResult {
   const length = Math.max(committed.length, ledger.length);
   for (let i = 0; i < length; i++) {
     const expected = committed[i];
     const actual = ledger[i];
-    if (!actual) return { ok: false, row: i + 1, reason: "missing" };
+    if (!actual) {
+      if (mode === "before") break;
+      return { ok: false, row: i + 1, reason: "missing" };
+    }
     if (!expected) return { ok: false, row: i + 1, reason: "extra" };
     if (actual.hash !== expected.hash) {
       return { ok: false, row: i + 1, reason: "hash" };
@@ -60,7 +73,11 @@ export function compareLedger(
       return { ok: false, row: i + 1, reason: "created_at" };
     }
   }
-  return { ok: true, rows: committed.length };
+  return {
+    ok: true,
+    rows: ledger.length,
+    pending: committed.length - ledger.length,
+  };
 }
 
 /** The ledger rows, oldest first (the order Drizzle applies them). No trip data. */

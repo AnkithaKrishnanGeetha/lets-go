@@ -21,7 +21,11 @@ const LEDGER = COMMITTED.map((m) => ({
 
 describe("compareLedger", () => {
   it("is ok when every committed migration is in the ledger, in order", () => {
-    expect(compareLedger(COMMITTED, LEDGER)).toEqual({ ok: true, rows: 3 });
+    expect(compareLedger(COMMITTED, LEDGER)).toEqual({
+      ok: true,
+      rows: 3,
+      pending: 0,
+    });
   });
 
   it("accepts created_at as a number too", () => {
@@ -29,7 +33,11 @@ describe("compareLedger", () => {
       hash: m.hash,
       created_at: m.folderMillis,
     }));
-    expect(compareLedger(COMMITTED, numbers)).toEqual({ ok: true, rows: 3 });
+    expect(compareLedger(COMMITTED, numbers)).toEqual({
+      ok: true,
+      rows: 3,
+      pending: 0,
+    });
   });
 
   it("reports a migration that was not applied as missing, with its row number", () => {
@@ -85,7 +93,60 @@ describe("compareLedger", () => {
   });
 
   it("is ok for an empty repo and an empty ledger", () => {
-    expect(compareLedger([], [])).toEqual({ ok: true, rows: 0 });
+    expect(compareLedger([], [])).toEqual({ ok: true, rows: 0, pending: 0 });
+  });
+});
+
+describe("compareLedger before migrating", () => {
+  it("is ok when the ledger is the start of the committed list, and counts the pending migrations", () => {
+    expect(compareLedger(COMMITTED, LEDGER.slice(0, 2), "before")).toEqual({
+      ok: true,
+      rows: 2,
+      pending: 1,
+    });
+  });
+
+  it("is ok with nothing pending when the ledger already holds everything", () => {
+    expect(compareLedger(COMMITTED, LEDGER, "before")).toEqual({
+      ok: true,
+      rows: 3,
+      pending: 0,
+    });
+  });
+
+  it("is ok for an empty ledger table (every migration pending)", () => {
+    expect(compareLedger(COMMITTED, [], "before")).toEqual({
+      ok: true,
+      rows: 0,
+      pending: 3,
+    });
+  });
+
+  it("stops on an earlier row that differs, even though newer migrations are pending (drift)", () => {
+    const drifted = [LEDGER[0], { ...LEDGER[1], hash: "e".repeat(64) }];
+    expect(compareLedger(COMMITTED, drifted, "before")).toEqual({
+      ok: false,
+      row: 2,
+      reason: "hash",
+    });
+  });
+
+  it("stops on a row with a different time (a migration applied out of order)", () => {
+    const moved = [{ ...LEDGER[0], created_at: "999" }];
+    expect(compareLedger(COMMITTED, moved, "before")).toEqual({
+      ok: false,
+      row: 1,
+      reason: "created_at",
+    });
+  });
+
+  it("stops on a ledger row that has no committed migration", () => {
+    const extra = [...LEDGER, { hash: "d".repeat(64), created_at: "4000" }];
+    expect(compareLedger(COMMITTED, extra, "before")).toEqual({
+      ok: false,
+      row: 4,
+      reason: "extra",
+    });
   });
 });
 

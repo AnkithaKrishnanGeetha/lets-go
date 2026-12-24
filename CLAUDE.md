@@ -232,7 +232,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | `npm run build`                           | Production build                                          |
 | `npm run e2e:install` | Once: download the Chromium browser for the browser tests (about 150 MB, outside the repo) |
 | `npm run e2e` | Browser tests with Playwright (folder `e2e/`, phone and laptop width; needs `supabase start`; own dev server on port 3200, so stop `npm run dev` first; refuses to run unless `DATABASE_URL` is a plain local URL (a tunnel to a remote database looks local and cannot be detected); deletes the test trips it created; not part of `npm run check`, not in CI yet) |
-| `npm run db:check-ledger` | Check that the database in `DATABASE_URL` (+ `DATABASE_CA_CERT` for the cloud) has exactly the committed migrations; run by the migration workflow, or by hand against the local database |
+| `npm run db:check-ledger` | Check that the database in `DATABASE_URL` (+ `DATABASE_CA_CERT` for the cloud) has exactly the committed migrations (with `LEDGER_CHECK=before`: that every applied migration matches, the rest pending); run by the migration workflow before and after each migrate, or by hand against the local database |
 | `npm run try:planb` / `try:planb:google`  | Manual Plan B check with fake data / real Google (needs `GOOGLE_MAPS_API_KEY` in `.env.local`; costs money) |
 
 Before saying a task is done, run `npm run check` (test with coverage, lint, typecheck, format check).
