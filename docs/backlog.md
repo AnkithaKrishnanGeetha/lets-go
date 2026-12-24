@@ -45,6 +45,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
 | B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
+| B-35 | Task 12b grilling | Database connection pool on Vercel can exceed the Supabase Free session pooler | open |
+| B-36 | Task 12b grilling | Preview deployments share the production database and keys | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -298,3 +300,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** a custom Drizzle migration that revokes all privileges on the app tables (and the default privileges in `public`) from `anon` and `authenticated`, guarded so it does nothing where those roles do not exist (CI's plain Postgres). The app connects as `postgres` and is not affected.
 - **Where:** `drizzle/` (new custom migration), the 12a access check.
 - **Status:** open. Owner's decision (24 Dec 2026): keep it simple now, document it.
+
+## B-35: Database connection pool on Vercel can exceed the Supabase Free session pooler
+
+- **Problem:** the app's database driver (postgres.js) keeps up to 10 connections per server instance and never closes idle ones (`src/server/db/client.ts`, driver defaults). The Supabase Free session pooler gives about 15 database connections in total, and in session mode every open client connection holds one. Two busy Vercel instances (10 + 10), or idle connections kept by sleeping instances, can use them up; further requests then fail with "max clients reached".
+- **Likelihood and impact:** low for the demo (little traffic, usually one instance); higher with real users. Impact: database requests fail (saving or opening trips) until connections are released.
+- **Proposed fix:** pass `max: 3` and `idle_timeout: 20` (seconds) in `src/server/db/connectionOptions.ts`, with a unit test; or switch to the transaction pooler (port 6543) with `prepare: false`. Check the pooler limit in the Supabase dashboard first.
+- **Where:** `src/server/db/connectionOptions.ts`, `src/server/db/client.ts`.
+- **Status:** open. Owner's decision in the task 12b grilling (24 Dec 2026): keep the default for now.
+
+## B-36: Preview deployments share the production database and keys
+
+- **Problem:** until the demo, Vercel Preview deployments use the same `DATABASE_URL`, `DATABASE_CA_CERT`, `GOOGLE_MAPS_API_KEY` and `SHARE_TOKEN_SECRET` as Production. A preview runs the code of an unmerged pull request (also Dependabot's) with production secrets against the production database, and test trips made on a preview land in production.
+- **Likelihood and impact:** low while only the owner opens previews: Vercel Authentication blocks signed-out visitors and Git Fork Protection stops pull requests from forks of the public repo from deploying with these secrets. Impact if a preview's code is wrong: production trips can be changed or lost; Google costs count against the production key (no daily quota cap).
+- **Proposed fix:** a second Free Supabase project `lets-go-preview` (Frankfurt, same settings as 12a: Data API off, Enforce SSL, RLS), migrated and ledger-checked like 12a; Preview-only `DATABASE_URL`, `SHARE_TOKEN_SECRET` and Google key (restricted to Places API (New) + Routes API, with a daily quota cap); the runbook (12c) and the migration job (12f) then cover both databases.
+- **Where:** Vercel Preview variables, Supabase, `docs/deploy.md`, `.github/workflows/` (12f).
+- **Status:** open. Owner's decision in the task 12b grilling (24 Dec 2026): share until the demo; target before real users.
