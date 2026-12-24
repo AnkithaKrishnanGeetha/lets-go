@@ -47,6 +47,9 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
 | B-35 | Task 12b grilling | Database connection pool on Vercel can exceed the Supabase Free session pooler | open |
 | B-36 | Task 12b review | Preview deployments share the Google key with Production | open |
+| B-37 | Task 12f review | Migration workflow trusts action tags and npm install scripts while it holds production credentials | open |
+| B-38 | Task 12f review | Ledger check before migrating treats a missing ledger as an empty database, even when app tables exist | open |
+| B-39 | Task 12f review | Ledger checks accept two migrations with the same timestamp | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -316,3 +319,27 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** a Preview-only Google key, restricted to Places API (New) + Routes API, with a low daily quota cap; revoke it on its own if it leaks.
 - **Where:** Google Cloud console, Vercel Preview variables.
 - **Status:** open. Recorded in task 12b (24 Dec 2026); target before real users.
+
+## B-37: Migration workflow trusts action tags and npm install scripts while it holds production credentials
+
+- **Problem:** `.github/workflows/migrate.yml` uses `actions/checkout@v7` and `actions/setup-node@v7` pinned by tag, not by commit SHA, and `npm ci` runs the dependencies' install scripts in the same job that later receives the production `DATABASE_URL`. A hijacked action tag or a compromised package could read the secret in a later step of that job. `ci.yml` does the same, but it holds no real secret.
+- **Likelihood and impact:** low (needs a supply-chain compromise of a GitHub action or an npm package); impact high (production database credentials).
+- **Proposed fix:** pin both actions by commit SHA in `migrate.yml` (Dependabot keeps SHA pins updated), and try `npm ci --ignore-scripts` there; first check that drizzle-kit and its esbuild still work without their install scripts, and that the ledger check still runs.
+- **Where:** `.github/workflows/migrate.yml`.
+- **Status:** open. Found in the task 12f review (24 Dec 2026); owner's decision: backlog, not fixed in 12f.
+
+## B-38: Ledger check before migrating treats a missing ledger as an empty database, even when app tables exist
+
+- **Problem:** before migrating, `npm run db:check-ledger` (with `LEDGER_CHECK=before`) counts a missing ledger (`42P01` / `3F000`) as a brand-new database: "0 rows, 11 pending". If the ledger was deleted or hidden on a database that still has the app tables, the workflow then runs Drizzle anyway. Drizzle first creates a new, empty ledger (outside its transaction), then tries migration 0000, which fails because the tables already exist, and the transaction rolls back. Reproduced by the reviewer on a disposable Postgres.
+- **Likelihood and impact:** very low: someone would have to delete `drizzle.__drizzle_migrations` on a cloud database by hand. No data is changed (the failed migration is rolled back), but an empty ledger table is left behind and every later run fails the same way until someone repairs the ledger by hand.
+- **Proposed fix:** allow the "empty database" case only when no app-owned objects exist (for example, none of the tables in `src/server/db/schema.ts` in `public`); if the ledger is missing or empty on a database that has them, stop before running Drizzle with a clear message. Unit test for the decision plus a local throwaway-database test.
+- **Where:** `src/server/db/checkMigrationLedger.try.ts`, `src/server/db/migrationLedger.ts`.
+- **Status:** open. Found in the task 12f review (24 Dec 2026); owner's decision: backlog, nothing breaks today (both cloud ledgers exist and match).
+
+## B-39: Ledger checks accept two migrations with the same timestamp
+
+- **Problem:** Drizzle applies a pending migration only when its journal time (`when`) is newer than the last applied one. If two migrations had the same time, the second would be skipped without an error while later ones still run (verified by the reviewer). The test of the committed journal only checks sorted order, which allows ties, and the ledger check before migrating does not look for them; the exact check after migrating would catch it, but only after other migrations were applied.
+- **Likelihood and impact:** very low: `drizzle-kit generate` takes the time in milliseconds when the file is made, so a tie needs a hand-edited journal. Today all 11 times are strictly increasing (checked 24 Dec 2026). Impact: one migration silently missing on the cloud databases until the exact check turns the run red.
+- **Proposed fix:** require strictly increasing journal times, in the unit test of the committed `drizzle/` folder (so CI fails on the PR) and in the ledger check before migrating (so the workflow stops before anything is applied).
+- **Where:** `src/server/db/migrationLedger.ts`, `src/server/db/migrationLedger.test.ts`.
+- **Status:** open. Found in the task 12f review (24 Dec 2026); owner's decision: backlog, nothing breaks today.
