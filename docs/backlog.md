@@ -44,6 +44,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | open |
 | B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
 | B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
+| B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -289,3 +290,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** a small guard before `drizzle-kit migrate` in the npm script that refuses any URL that is not local, reusing the rule in `src/server/db/localDatabase.ts`.
 - **Where:** `package.json` (`db:migrate`), `src/server/db/localDatabase.ts`.
 - **Status:** open. Recorded only (owner's decision in the task 12a grilling, 24 Dec 2026).
+
+## B-34: Supabase gives `anon` and `authenticated` full rights on our tables
+
+- **Problem:** in the cloud project (and the local Supabase database), the Supabase API roles `anon` and `authenticated` have every privilege (select, insert, update, delete, truncate, references, trigger) on all six app tables. None of our migrations grants or revokes them; the project was created with "Grant API access to new tables automatically" unticked, and the grants still appeared. Found in the 12a access check (24 Dec 2026).
+- **Likelihood and impact:** low today. For reading and writing rows two locks block these roles: row-level security with no policies on every table (checked in 12a: as `anon` a select returns no rows and an insert is refused), and the Data API switched off. Row-level security does **not** cover `TRUNCATE`, `REFERENCES` and `TRIGGER`; for those only the Data API being off protects, and the Data API offers no way to send them anyway. A leak of rows would need both locks to fail (a new table without RLS **and** the Data API switched back on).
+- **Proposed fix:** a custom Drizzle migration that revokes all privileges on the app tables (and the default privileges in `public`) from `anon` and `authenticated`, guarded so it does nothing where those roles do not exist (CI's plain Postgres). The app connects as `postgres` and is not affected.
+- **Where:** `drizzle/` (new custom migration), the 12a access check.
+- **Status:** open. Owner's decision (24 Dec 2026): keep it simple now, document it.
