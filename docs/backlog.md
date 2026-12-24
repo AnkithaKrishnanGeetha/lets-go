@@ -45,6 +45,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
 | B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
+| B-35 | Task 12b grilling | Database connection pool on Vercel can exceed the Supabase Free session pooler | open |
+| B-36 | Task 12b review | Preview deployments share the Google key with Production | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -298,3 +300,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** a custom Drizzle migration that revokes all privileges on the app tables (and the default privileges in `public`) from `anon` and `authenticated`, guarded so it does nothing where those roles do not exist (CI's plain Postgres). The app connects as `postgres` and is not affected.
 - **Where:** `drizzle/` (new custom migration), the 12a access check.
 - **Status:** open. Owner's decision (24 Dec 2026): keep it simple now, document it.
+
+## B-35: Database connection pool on Vercel can exceed the Supabase Free session pooler
+
+- **Problem:** the app's database driver (postgres.js) keeps up to 10 connections per server instance and never closes idle ones (`src/server/db/client.ts`, driver defaults). The Supabase Free session pooler gives about 15 database connections in total, and in session mode every open client connection holds one. Two busy Vercel instances (10 + 10), or idle connections kept by sleeping instances, can use them up; further requests then fail with "max clients reached".
+- **Likelihood and impact:** low for the demo (little traffic, usually one instance); higher with real users. Impact: database requests fail (saving or opening trips) until connections are released.
+- **Proposed fix:** pass `max: 3` and `idle_timeout: 20` (seconds) in `src/server/db/connectionOptions.ts`, with a unit test; or switch to the transaction pooler (port 6543) with `prepare: false`. Check the pooler limit in the Supabase dashboard first.
+- **Where:** `src/server/db/connectionOptions.ts`, `src/server/db/client.ts`.
+- **Status:** open. Owner's decision in the task 12b grilling (24 Dec 2026): keep the default for now.
+
+## B-36: Preview deployments share the Google key with Production
+
+- **Problem:** Preview deployments use the same `GOOGLE_MAPS_API_KEY` as Production. Every branch pushed to the repo (also Dependabot's) is built and run with the Preview variables before review, so unreviewed code can use the production key. (The database and the other secrets are already separate: `lets-go-preview` with its own `DATABASE_URL`, `SHARE_TOKEN_SECRET` and `RATE_LIMIT_SECRET`, decided after the PR #40 review.)
+- **Likelihood and impact:** low. The key gives no access to trip data; a misuse costs money (no daily quota cap) and counts against the production budget. Vercel Authentication and Git Fork Protection do not stop code on a pushed branch from reading it.
+- **Proposed fix:** a Preview-only Google key, restricted to Places API (New) + Routes API, with a low daily quota cap; revoke it on its own if it leaks.
+- **Where:** Google Cloud console, Vercel Preview variables.
+- **Status:** open. Recorded in task 12b (24 Dec 2026); target before real users.

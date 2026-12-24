@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withRequestId } from "./requestContext";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { errorCodeOf, traced } from "./traced";
 
 let lines: string[];
@@ -89,5 +90,25 @@ describe("errorCodeOf", () => {
     ).toBe("google_http_403");
     expect(errorCodeOf(new TypeError("x"))).toBe("TypeError");
     expect(errorCodeOf("text")).toBe("unknown_error");
+  });
+
+  it("uses the code of the wrapped error (cause) when the outer error has none, as with Drizzle's query errors", () => {
+    const tls = Object.assign(new Error("self-signed certificate in chain"), {
+      code: "SELF_SIGNED_CERT_IN_CHAIN",
+    });
+    const wrapped = new DrizzleQueryError("select 1", [], tls);
+    expect(errorCodeOf(wrapped)).toBe("SELF_SIGNED_CERT_IN_CHAIN");
+  });
+
+  it("keeps the outer code when both have one, and falls back to the class name when the cause has no code", () => {
+    const outer = Object.assign(new Error("x"), {
+      code: "google_timeout",
+      cause: Object.assign(new Error("y"), { code: "ECONNRESET" }),
+    });
+    expect(errorCodeOf(outer)).toBe("google_timeout");
+    expect(errorCodeOf(new Error("x", { cause: new Error("no code") }))).toBe(
+      "Error",
+    );
+    expect(errorCodeOf(new Error("x", { cause: "text" }))).toBe("Error");
   });
 });

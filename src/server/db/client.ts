@@ -1,12 +1,17 @@
 import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { connectionOptions } from "./connectionOptions";
 import * as schema from "./schema";
 
 type Database = ReturnType<typeof createDatabase>;
 
 function createDatabase(url: string) {
-  return drizzle(postgres(url), { schema });
+  // A cloud database needs DATABASE_CA_CERT: the driver then verifies Supabase's certificate.
+  return drizzle(
+    postgres(url, connectionOptions(url, process.env.DATABASE_CA_CERT)),
+    { schema },
+  );
 }
 
 // One client for the whole server process. Created on first use, so importing

@@ -49,9 +49,23 @@ function minimumLevel(): LogLevel {
 }
 
 const MAX_TEXT_LENGTH = 64;
-// Only codes we know: our own provider codes, Node error numbers (ECONNRESET) and standard error class names.
-const SAFE_ERROR_CODE =
-  /^((google|weather)_[a-z0-9_]{1,56}|E[A-Z0-9]{2,20}|(Error|TypeError|RangeError|SyntaxError|ReferenceError|ZodError|ProviderError|TimeoutError|AbortError)|unknown_error)$/;
+// Only codes we know: our own provider codes, Node error numbers (ECONNRESET), standard error class
+// names, the two database certificate setup codes (src/server/db/connectionOptions.ts), the TLS
+// certificate failures a wrong or missing CA causes, and Postgres SQLSTATE codes (5 characters
+// with at least one digit, e.g. 23505, 28P01, so a word can never pass).
+const TLS_CERTIFICATE_CODES = [
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "CERT_HAS_EXPIRED",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+];
+const SAFE_ERROR_CODE = new RegExp(
+  "^((google|weather)_[a-z0-9_]{1,56}|E[A-Z0-9]{2,20}|(Error|TypeError|RangeError|SyntaxError|ReferenceError|ZodError|ProviderError|TimeoutError|AbortError)|database_ca_missing|database_ca_invalid|" +
+    TLS_CERTIFICATE_CODES.join("|") +
+    "|(?=[A-Z]*[0-9])[0-9A-Z]{5}|unknown_error)$",
+);
 
 /** Text values are cut short, and an error code must look like a code, so content can't slip in. */
 function cleanValue(key: string, value: string | number | boolean) {

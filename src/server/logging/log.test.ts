@@ -65,11 +65,14 @@ describe("log", () => {
     expect(lines[1]).not.toContain("Zoo");
   });
 
-  it("only lets known error codes through: google_*, weather_*, Node codes, standard class names", () => {
+  it("only lets known error codes through: google_*, weather_*, Node codes, standard class names, the two database CA codes, TLS certificate codes, SQLSTATE", () => {
     for (const code of [
       "Hotel-Adler_Heidelberg",
       "John_Smith_phone_0151",
       "google-places",
+      "database_ca_other",
+      "HOTEL",
+      "CERT_OTHER_THING",
     ]) {
       log("error", "x", { errorCode: code });
     }
@@ -79,6 +82,16 @@ describe("log", () => {
       "ECONNRESET",
       "TypeError",
       "TimeoutError",
+      "database_ca_missing",
+      "database_ca_invalid",
+      "SELF_SIGNED_CERT_IN_CHAIN",
+      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+      "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "DEPTH_ZERO_SELF_SIGNED_CERT",
+      "CERT_HAS_EXPIRED",
+      "ERR_TLS_CERT_ALTNAME_INVALID",
+      "23505",
+      "28P01",
     ]) {
       log("error", "x", { errorCode: code });
     }
@@ -87,11 +100,24 @@ describe("log", () => {
       "invalid_code",
       "invalid_code",
       "invalid_code",
+      "invalid_code",
+      "invalid_code",
+      "invalid_code",
       "google_timeout",
       "weather_timeout",
       "ECONNRESET",
       "TypeError",
       "TimeoutError",
+      "database_ca_missing",
+      "database_ca_invalid",
+      "SELF_SIGNED_CERT_IN_CHAIN",
+      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+      "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "DEPTH_ZERO_SELF_SIGNED_CERT",
+      "CERT_HAS_EXPIRED",
+      "ERR_TLS_CERT_ALTNAME_INVALID",
+      "23505",
+      "28P01",
     ]);
   });
 
