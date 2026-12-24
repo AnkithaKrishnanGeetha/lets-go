@@ -21,6 +21,7 @@
     "try:planb:google": "vitest run --config vitest.try.config.mts --disableConsoleIntercept tryPlanBGoogle.try.ts",
     "db:generate": "node --conditions=react-server --env-file=.env.local node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "node --conditions=react-server --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "db:check-ledger": "vitest run --config vitest.try.config.mts --disableConsoleIntercept checkMigrationLedger.try.ts",
     "prepare": "husky"
   },
   "dependencies": {

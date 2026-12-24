@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.11 · 23 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.12 · 24 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -110,7 +110,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 3. **`jsonb`** only for data you store as a record and read back, or whose shape is still changing (Situation snapshot, raw AI extraction).
 4. Activities are a proper table, never `jsonb`.
 5. Use standard Postgres in application code. Supabase-specific SQL (row-level security, Supabase Cron) is allowed only in migrations, never in application code.
-6. Table changes go through **Drizzle Kit migrations only**: edit `schema.ts` → `npx drizzle-kit generate` → apply to the local database first → then to Supabase cloud. Commit every migration file.
+6. Table changes go through **Drizzle Kit migrations only**: edit `schema.ts` → `npx drizzle-kit generate` → apply to the local database first → merge it in its own pull request. **The cloud databases are migrated only by the migration workflow** (`.github/workflows/migrate.yml`) after the merge: preview first, then production, each followed by the ledger check. Never migrate a cloud database by hand from a laptop, except the documented emergency path in the deploy runbook. Commit every migration file.
 7. Supabase-specific SQL (row-level security on every table, the Supabase Cron deletion job) goes into Drizzle **custom migrations**, so it's in Git too.
 8. **Connections:** use the Supabase **session pooler** connection string (`DATABASE_URL`) for the app, migrations and CI. Never use the direct connection string (IPv6 only; Vercel and GitHub Actions can't reach it). Locally, use the Supabase CLI's local connection string.
 9. Create one database client in `src/server/db/` and reuse it; don't open new connections per query.
@@ -162,7 +162,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 1. Write tests (Vitest) for every check function, token logic and engine behaviour. Run tests after every change.
 2. Keep the F1 50-scenario quality test as a runnable script.
 3. ESLint + Prettier must pass. TypeScript strict mode, no `any` unless explained.
-4. GitHub Actions runs on every pull request and every push to `main`: lint, format check, type check, database migrations, tests with coverage (the database tests must really run), the production build, the secret scan and the audit gate. Older runs on a pull request are cancelled by a newer push.
+4. GitHub Actions runs on every pull request and every push to `main`: lint, format check, type check, database migrations, tests with coverage (the database tests must really run), the production build, the secret scan and the audit gate. Older runs on a pull request are cancelled by a newer push. A separate workflow, `migrate.yml`, applies the migrations to the preview and then the production database after a merge to `main` that changes `drizzle/` (or by the "Run workflow" button); its secrets (and the variable `EXPECTED_PROJECT_REF`) are in the GitHub environments `db-preview` and `db-production`, which only `main` can use.
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
 7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead. If gitleaks is installed locally (`brew install gitleaks`, optional), pre-commit also scans the staged changes for secrets.
@@ -232,6 +232,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 | `npm run build`                           | Production build                                          |
 | `npm run e2e:install` | Once: download the Chromium browser for the browser tests (about 150 MB, outside the repo) |
 | `npm run e2e` | Browser tests with Playwright (folder `e2e/`, phone and laptop width; needs `supabase start`; own dev server on port 3200, so stop `npm run dev` first; refuses to run unless `DATABASE_URL` is a plain local URL (a tunnel to a remote database looks local and cannot be detected); deletes the test trips it created; not part of `npm run check`, not in CI yet) |
+| `npm run db:check-ledger` | Check that the database in `DATABASE_URL` (+ `DATABASE_CA_CERT` for the cloud) has exactly the committed migrations; run by the migration workflow, or by hand against the local database |
 | `npm run try:planb` / `try:planb:google`  | Manual Plan B check with fake data / real Google (needs `GOOGLE_MAPS_API_KEY` in `.env.local`; costs money) |
 
 Before saying a task is done, run `npm run check` (test with coverage, lint, typecheck, format check).
@@ -288,6 +289,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 21 Dec 2026 | v2.9: rule 10.4 lists the CI triggers and gates; rule 10.8 says the 80 % is overall and the exclusions are listed by file name; CI fails when the database tests would be skipped (`REQUIRE_DB`) |
 | 22 Dec 2026 | v2.10: browser tests with Playwright (`npm run e2e`, folder `e2e/`), kept out of `npm run check`, the coverage number and CI for now (follow-up F16); task loop and definition of done ask for specs and `npm run e2e` on tasks with a screen |
 | 23 Dec 2026 | v2.11: backlog `docs/backlog.md` (items `B-<number>`) as the issue tracker, rule 14.8 (findings not fixed now go to the backlog); `docs/agents/issue-tracker.md` updated |
+| 24 Dec 2026 | v2.12: rule 6.6, cloud databases are migrated only by the migration workflow `migrate.yml` (preview, then production, ledger check after each; task 12f); rule 10.4 names it; `npm run db:check-ledger` in §16 |
 
 
 ## Agent skills

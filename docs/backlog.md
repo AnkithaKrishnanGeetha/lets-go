@@ -47,6 +47,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
 | B-35 | Task 12b grilling | Database connection pool on Vercel can exceed the Supabase Free session pooler | open |
 | B-36 | Task 12b review | Preview deployments share the Google key with Production | open |
+| B-37 | Task 12f review | Migration workflow trusts action tags and npm install scripts while it holds production credentials | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -316,3 +317,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** a Preview-only Google key, restricted to Places API (New) + Routes API, with a low daily quota cap; revoke it on its own if it leaks.
 - **Where:** Google Cloud console, Vercel Preview variables.
 - **Status:** open. Recorded in task 12b (24 Dec 2026); target before real users.
+
+## B-37: Migration workflow trusts action tags and npm install scripts while it holds production credentials
+
+- **Problem:** `.github/workflows/migrate.yml` uses `actions/checkout@v7` and `actions/setup-node@v7` pinned by tag, not by commit SHA, and `npm ci` runs the dependencies' install scripts in the same job that later receives the production `DATABASE_URL`. A hijacked action tag or a compromised package could read the secret in a later step of that job. `ci.yml` does the same, but it holds no real secret.
+- **Likelihood and impact:** low (needs a supply-chain compromise of a GitHub action or an npm package); impact high (production database credentials).
+- **Proposed fix:** pin both actions by commit SHA in `migrate.yml` (Dependabot keeps SHA pins updated), and try `npm ci --ignore-scripts` there; first check that drizzle-kit and its esbuild still work without their install scripts, and that the ledger check still runs.
+- **Where:** `.github/workflows/migrate.yml`.
+- **Status:** open. Found in the task 12f review (24 Dec 2026); owner's decision: backlog, not fixed in 12f.

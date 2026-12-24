@@ -1,6 +1,6 @@
 # Let's Go? - Tech Stack Decisions
 
-Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explanations and the options compared are in `LetsGo_Technical_Handoff.md`.
+Version 2.1 · 24 Dec 2026 · Final decisions and trade-offs. Background, explanations and the options compared are in `LetsGo_Technical_Handoff.md`.
 
 ---
 
@@ -201,6 +201,7 @@ Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explan
 - **pre-commit** (Husky + lint-staged): lint + format changed files
 - **pre-push:** type check + tests
 - **GitHub Actions:** everything again on every pull request and every push to `main`, plus the database tests, the build, the secret scan and the audit gate
+- **Database deploys (task 12f):** after a merge to `main` that changes a migration, a second workflow applies it to the preview and then the production database and checks each ledger (Vercel deploys the app by itself)
 
 - ➕ Mistakes caught before they leave the laptop; CI as a safety net that can't be skipped
 - ➖ Small setup (hooks, lint-staged config, one workflow file)
@@ -253,3 +254,4 @@ Version 2.0 · 15 Dec 2026 · Final decisions and trade-offs. Background, explan
 | 14 Dec 2026 | v1.2: backend = Next.js Route Handlers; database hosting reopened; analytics and npm added |
 | 15 Dec 2026 | v1.3: stack finalised |
 | 15 Dec 2026 | v2.0: trimmed to final decisions and trade-offs; explanations and compared options remain in the Technical Handoff |
+| 24 Dec 2026 | v2.1: §17 names the migration workflow (task 12f) |
