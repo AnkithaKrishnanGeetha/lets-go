@@ -50,6 +50,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-37 | Task 12f review | Migration workflow trusts action tags and npm install scripts while it holds production credentials | open |
 | B-38 | Task 12f review | Ledger check before migrating treats a missing ledger as an empty database, even when app tables exist | open |
 | B-39 | Task 12f review | Ledger checks accept two migrations with the same timestamp | open |
+| B-40 | Task 12c grilling | Vercel Authentication is switched off for previews during the mentor period | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -140,7 +141,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 
 - **Moved from:** follow-up F29 in `docs/implementationplan.md` (found in: Task 11b grilling).
 - **Description:** **Rate limits for the review/demo period may be loosened with `RATE_LIMIT_PLAN_B_MAX` / `RATE_LIMIT_PLACES_MAX` in Vercel (11b).** In a later release go back to the recommended defaults (10 per trip per 10 min, 60 per caller per min), unset the variables and, if no longer needed, remove the override code
-- **Status:** open. Target: a later release.
+- **Now (task 12c, 24 Dec 2026):** `RATE_LIMIT_PLAN_B_MAX=50` (Plan B requests per trip per 10 minutes) and `RATE_LIMIT_PLACES_MAX=300` (places searches per caller per minute) in **both** Production and Preview, because mentors try the app on both and several of them may share one trip or one network (one IP). Cost guard: the Google key's restrictions, daily quotas and budget alert (set by the owner).
+- **Status:** open. Target: after the mentor period (date picked by the owner; reminder in task 16). Undo steps: `docs/deploy.md` section 8.
 
 ## B-13: Countdown for the Plan B rate limit
 
@@ -343,3 +345,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** require strictly increasing journal times, in the unit test of the committed `drizzle/` folder (so CI fails on the PR) and in the ledger check before migrating (so the workflow stops before anything is applied).
 - **Where:** `src/server/db/migrationLedger.ts`, `src/server/db/migrationLedger.test.ts`.
 - **Status:** open. Found in the task 12f review (24 Dec 2026); owner's decision: backlog, nothing breaks today.
+
+## B-40: Vercel Authentication is switched off for previews during the mentor period
+
+- **Problem:** so that mentors can try previews without a Vercel login, Vercel Authentication is off for preview deployments (owner's decision in the task 12c grilling, 24 Dec 2026). Anyone with a preview URL can open it. Previews run the code of every pushed branch before review, with the Preview variables: the `lets-go-preview` database (test data only), its own share-token and rate-limit secrets, Plan B switched on, and the Google key shared with Production (B-36).
+- **Likelihood and impact:** low. Treat previews as public: the URL pattern is in `docs/deploy.md` and Vercel posts preview links on public pull requests. A stranger gets the same surface as production (create trips, open trips whose links they have, places search, Plan B), but against the preview database with test data only; trips cannot be listed without their links. Git Fork Protection stays on, so code from someone else's fork is not built without approval. Google costs are capped by the key's quotas, the budget alert and the rate limits. Worst case: a stranger spends some of the Google quota through a preview.
+- **Proposed fix:** switch Vercel Authentication back on for previews after the mentor period (Vercel → Settings → Deployment Protection), then check that a preview asks for a login. Steps: `docs/deploy.md` section 8.
+- **Where:** Vercel project settings.
+- **Status:** open. Target: after the mentor period (date picked by the owner; reminder in task 16).
