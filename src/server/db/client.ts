@@ -7,9 +7,9 @@ import * as schema from "./schema";
 type Database = ReturnType<typeof createDatabase>;
 
 function createDatabase(url: string) {
-  // In the cloud, DATABASE_CA_CERT makes the driver verify Supabase's certificate.
+  // A cloud database needs DATABASE_CA_CERT: the driver then verifies Supabase's certificate.
   return drizzle(
-    postgres(url, connectionOptions(process.env.DATABASE_CA_CERT)),
+    postgres(url, connectionOptions(url, process.env.DATABASE_CA_CERT)),
     { schema },
   );
 }

@@ -46,7 +46,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
 | B-35 | Task 12b grilling | Database connection pool on Vercel can exceed the Supabase Free session pooler | open |
-| B-36 | Task 12b grilling | Preview deployments share the production database and keys | open |
+| B-36 | Task 12b review | Preview deployments share the Google key with Production | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -309,10 +309,10 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Where:** `src/server/db/connectionOptions.ts`, `src/server/db/client.ts`.
 - **Status:** open. Owner's decision in the task 12b grilling (24 Dec 2026): keep the default for now.
 
-## B-36: Preview deployments share the production database and keys
+## B-36: Preview deployments share the Google key with Production
 
-- **Problem:** until the demo, Vercel Preview deployments use the same `DATABASE_URL`, `DATABASE_CA_CERT`, `GOOGLE_MAPS_API_KEY` and `SHARE_TOKEN_SECRET` as Production. A preview runs the code of an unmerged pull request (also Dependabot's) with production secrets against the production database, and test trips made on a preview land in production.
-- **Likelihood and impact:** low while only the owner opens previews: Vercel Authentication blocks signed-out visitors and Git Fork Protection stops pull requests from forks of the public repo from deploying with these secrets. Impact if a preview's code is wrong: production trips can be changed or lost; Google costs count against the production key (no daily quota cap).
-- **Proposed fix:** a second Free Supabase project `lets-go-preview` (Frankfurt, same settings as 12a: Data API off, Enforce SSL, RLS), migrated and ledger-checked like 12a; Preview-only `DATABASE_URL`, `SHARE_TOKEN_SECRET` and Google key (restricted to Places API (New) + Routes API, with a daily quota cap); the runbook (12c) and the migration job (12f) then cover both databases.
-- **Where:** Vercel Preview variables, Supabase, `docs/deploy.md`, `.github/workflows/` (12f).
-- **Status:** open. Owner's decision in the task 12b grilling (24 Dec 2026): share until the demo; target before real users.
+- **Problem:** Preview deployments use the same `GOOGLE_MAPS_API_KEY` as Production. Every branch pushed to the repo (also Dependabot's) is built and run with the Preview variables before review, so unreviewed code can use the production key. (The database and the other secrets are already separate: `lets-go-preview` with its own `DATABASE_URL`, `SHARE_TOKEN_SECRET` and `RATE_LIMIT_SECRET`, decided after the PR #40 review.)
+- **Likelihood and impact:** low. The key gives no access to trip data; a misuse costs money (no daily quota cap) and counts against the production budget. Vercel Authentication and Git Fork Protection do not stop code on a pushed branch from reading it.
+- **Proposed fix:** a Preview-only Google key, restricted to Places API (New) + Routes API, with a low daily quota cap; revoke it on its own if it leaks.
+- **Where:** Google Cloud console, Vercel Preview variables.
+- **Status:** open. Recorded in task 12b (24 Dec 2026); target before real users.
