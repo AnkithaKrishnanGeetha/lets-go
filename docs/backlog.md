@@ -43,6 +43,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-30 | Code review of task 11e | Trips made in the form have no outdoor activities, so "Plan B for rain" never shows | open |
 | B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | open |
 | B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
+| B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
+| B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -280,3 +282,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** when the engine finds candidates but every one fails the time window or the opening check (or the deadline is less than about 30 minutes away), answer with a reason (for example `too_late`) and show "It's late: most places close soon. Try again tomorrow." instead. Needs a requirement change first (REQ-2.3 empty-state wording, CLAUDE.md 14.7), a field in the shared response schema (CLAUDE.md 2.12, owner approval) and tests at 21:30 and 21:59.
 - **Where:** `src/server/planb/` (engine, `getDeadline.ts`), `src/shared/planBApi.ts`, `src/components/plan-b/options-step.tsx`, `docs/requirements.md` REQ-2.3.
 - **Status:** open. Target: a later Plan B task.
+
+## B-33: `npm run db:migrate` does not check that the database is local
+
+- **Problem:** the script loads `.env.local` and migrates whatever `DATABASE_URL` it finds. If `DATABASE_URL` is already set in the shell (Node gives the shell value priority over the file), or `.env.local` points somewhere else, it migrates that database instead, possibly the cloud one, without any warning. Cloud migrations are meant to run only through the separate command in the deploy runbook (task 12a/12c) and later the migration job (12f).
+- **Likelihood and impact:** low; needs a cloud string in the shell or in `.env.local`. Migrations are add-only, so the damage is an unplanned migration of the cloud database, not data loss.
+- **Proposed fix:** a small guard before `drizzle-kit migrate` in the npm script that refuses any URL that is not local, reusing the rule in `src/server/db/localDatabase.ts`.
+- **Where:** `package.json` (`db:migrate`), `src/server/db/localDatabase.ts`.
+- **Status:** open. Recorded only (owner's decision in the task 12a grilling, 24 Dec 2026).
+
+## B-34: Supabase gives `anon` and `authenticated` full rights on our tables
+
+- **Problem:** in the cloud project (and the local Supabase database), the Supabase API roles `anon` and `authenticated` have every privilege (select, insert, update, delete, truncate, references, trigger) on all six app tables. None of our migrations grants or revokes them; the project was created with "Grant API access to new tables automatically" unticked, and the grants still appeared. Found in the 12a access check (24 Dec 2026).
+- **Likelihood and impact:** low today. For reading and writing rows two locks block these roles: row-level security with no policies on every table (checked in 12a: as `anon` a select returns no rows and an insert is refused), and the Data API switched off. Row-level security does **not** cover `TRUNCATE`, `REFERENCES` and `TRIGGER`; for those only the Data API being off protects, and the Data API offers no way to send them anyway. A leak of rows would need both locks to fail (a new table without RLS **and** the Data API switched back on).
+- **Proposed fix:** a custom Drizzle migration that revokes all privileges on the app tables (and the default privileges in `public`) from `anon` and `authenticated`, guarded so it does nothing where those roles do not exist (CI's plain Postgres). The app connects as `postgres` and is not affected.
+- **Where:** `drizzle/` (new custom migration), the 12a access check.
+- **Status:** open. Owner's decision (24 Dec 2026): keep it simple now, document it.
