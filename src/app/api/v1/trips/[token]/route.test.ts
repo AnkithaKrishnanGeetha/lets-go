@@ -7,6 +7,8 @@ vi.mock("@/server/trips/getTripByOwnerToken", () => ({ getTripByOwnerToken }));
 const { log } = vi.hoisted(() => ({ log: vi.fn() }));
 vi.mock("@/server/logging/log", () => ({ log }));
 
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import { DatabaseCaError } from "@/server/db/connectionOptions";
 import { currentRequestId } from "@/server/logging/requestContext";
 import { apiErrorSchema } from "@/shared/apiError";
 import { getTripResponseSchema } from "@/shared/tripApi";
@@ -95,6 +97,51 @@ describe("GET /api/v1/trips/{token}", () => {
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain("SHARE_TOKEN_SECRET");
     expect(JSON.stringify(log.mock.calls)).not.toContain(token);
+  });
+
+  it.each(["database_ca_missing", "database_ca_invalid"] as const)(
+    "logs the stable code %s for a database certificate problem, while the answer stays the generic 500",
+    async (code) => {
+      getTripByOwnerToken.mockRejectedValue(
+        new DatabaseCaError(code, "DATABASE_CA_CERT problem"),
+      );
+
+      const response = await get(token);
+
+      expect(response.status).toBe(500);
+      const text = JSON.stringify(await response.json());
+      expect(apiErrorSchema.safeParse(JSON.parse(text)).success).toBe(true);
+      expect(text).not.toContain("DATABASE_CA_CERT");
+      expect(text).not.toContain(code);
+      expect(log).toHaveBeenCalledWith("error", "route_failed", {
+        file: "app/api/v1/trips/[token]/route.ts",
+        function: "GET",
+        errorCode: code,
+      });
+      expect(JSON.stringify(log.mock.calls)).not.toContain("DATABASE_CA_CERT");
+    },
+  );
+
+  it("logs the TLS reason when the database certificate is refused (wrong CA), while the answer stays the generic 500", async () => {
+    getTripByOwnerToken.mockRejectedValue(
+      new DrizzleQueryError(
+        "select ...",
+        [],
+        Object.assign(new Error("self-signed certificate in chain"), {
+          code: "SELF_SIGNED_CERT_IN_CHAIN",
+        }),
+      ),
+    );
+
+    const response = await get(token);
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toContain("CERT");
+    expect(log).toHaveBeenCalledWith("error", "route_failed", {
+      file: "app/api/v1/trips/[token]/route.ts",
+      function: "GET",
+      errorCode: "SELF_SIGNED_CERT_IN_CHAIN",
+    });
   });
 
   it("refuses to send a field that is not in the response schema", async () => {

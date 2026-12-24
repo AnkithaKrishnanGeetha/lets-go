@@ -2,6 +2,21 @@ import "server-only";
 import { X509Certificate } from "node:crypto";
 import { isLocalDatabase } from "./localDatabase";
 
+/**
+ * A setup problem with the database certificate. `code` is a fixed, non-secret word
+ * that the server log keeps (errorCode), so a missing CA can be told apart from any
+ * other failure in the Vercel logs. The public API answer stays the generic 500.
+ */
+export class DatabaseCaError extends Error {
+  readonly code: "database_ca_missing" | "database_ca_invalid";
+
+  constructor(code: DatabaseCaError["code"], message: string) {
+    super(message);
+    this.name = "DatabaseCaError";
+    this.code = code;
+  }
+}
+
 type ConnectionOptions = {
   ssl?: { ca: string; rejectUnauthorized: true };
 };
@@ -37,10 +52,16 @@ export function connectionOptions(
   const pem = (caCert ?? "").replace(/\r\n/g, "\n").trim();
   if (pem === "") {
     if (isLocalDatabase(databaseUrl)) return {};
-    throw new Error("DATABASE_CA_CERT is required for a cloud database");
+    throw new DatabaseCaError(
+      "database_ca_missing",
+      "DATABASE_CA_CERT is required for a cloud database",
+    );
   }
   if (!PEM_CERTIFICATE.test(pem) || !isParsableCertificate(pem)) {
-    throw new Error("DATABASE_CA_CERT is not a PEM certificate");
+    throw new DatabaseCaError(
+      "database_ca_invalid",
+      "DATABASE_CA_CERT is not a PEM certificate",
+    );
   }
   return { ssl: { ca: pem, rejectUnauthorized: true } };
 }

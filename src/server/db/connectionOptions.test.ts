@@ -44,6 +44,15 @@ describe("connectionOptions", () => {
     },
   );
 
+  it("gives each certificate problem a stable, non-secret code for the server log", () => {
+    expect(() => connectionOptions(CLOUD, undefined)).toThrow(
+      expect.objectContaining({ code: "database_ca_missing" }),
+    );
+    expect(() => connectionOptions(CLOUD, "not-a-certificate")).toThrow(
+      expect.objectContaining({ code: "database_ca_invalid" }),
+    );
+  });
+
   it("never repeats the URL in the missing-CA message", () => {
     try {
       connectionOptions(CLOUD, undefined);

@@ -1,15 +1,28 @@
 import "server-only";
 import { log } from "./log";
 
-/** A short, content-free name for an error: its `code` if it has one, else its class name. */
+/**
+ * A short, content-free name for an error: its `code` if it has one; else the `code` of
+ * the error inside it (`cause`: Drizzle wraps every failed query, so a TLS certificate
+ * failure such as SELF_SIGNED_CERT_IN_CHAIN or a Postgres SQLSTATE sits there); else its
+ * class name. log() still replaces anything that is not a known code with invalid_code.
+ */
 export function errorCodeOf(error: unknown): string {
   if (typeof error === "object" && error !== null) {
-    const code = (error as { code?: unknown }).code;
-    if (typeof code === "string" && code) return code;
+    const code = codeOf(error);
+    if (code) return code;
+    const causeCode = codeOf((error as { cause?: unknown }).cause);
+    if (causeCode) return causeCode;
     const name = (error as { name?: unknown }).name;
     if (typeof name === "string" && name) return name;
   }
   return "unknown_error";
+}
+
+function codeOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && code ? code : undefined;
 }
 
 /**
