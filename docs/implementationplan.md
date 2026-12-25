@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.65 · 25 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.66 · 25 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -119,7 +119,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | C1 | "Already planned", move, free slot | REQ-2.3, 2.6, 3.1 | 5 | ⬜ |
 | C2 | "Plan B for rain" one-tap button (built in task 11e as follow-up F23; merged with PR #36) | REQ-2.1 | 2 | ✅ |
 | C3 | Automatic deletion (opt-in) + Supabase Cron (only the pg_cron job: `deleteAfter` is already stored by task 7). **The pg_cron migration needs a guard or a Supabase image in CI**, because CI uses plain Postgres without pg_cron (F13) | REQ-4.4 | 4 | ⬜ |
-| C4 | Edit trip. **Must update activities by ID** (change the existing rows, never delete and re-insert them), so stored Plan B requests keep valid activity IDs (`plan_b_requests.affected_activity_id`, `accepted_activity_id`; reminder from task 11e) | REQ-1.6 | 5 | ⬜ |
+| C4 | Edit trip. **Must update activities by ID** (change the existing rows, never delete and re-insert them), so stored Plan B requests keep valid activity IDs (`plan_b_requests.affected_activity_id`, `accepted_activity_id`; reminder from task 11e). Built in slices: **slice 1 (removed-days warning logic, `src/lib/tripForm/removedDays.ts`, built test-first) built**, not used by a screen yet; next: save endpoint, edit screen, destination note | REQ-1.6 | 5 | 🔄 |
 
 C3 (automatic deletion) is required before real travellers use the app, even if it's cut for the demo.
 
@@ -308,3 +308,4 @@ Moved to `docs/backlog.md`, section "Features (F-items)" (25 Dec 2026). The F nu
 | 24 Dec 2026 | v1.63: 12c done (PR #45, owner's decision): Plan B on in Production, runbook in place; preview protection switched off at the mentor testing time; task 12 done and its row shortened to one line (details in `docs/deploy.md` and the Git history) |
 | 25 Dec 2026 | v1.64: F33 health check + monitoring basics in progress (REQ-5.1, `GET /api/v1/health`, daily `uptime.yml`, runbook section 9, backlog B-41, B-42, B-43) |
 | 25 Dec 2026 | v1.65: follow-ups (section 9, F1–F33) moved to `docs/backlog.md` → Features, F33 done (PR #46), new F34 Plan B reasons dashboard and F35 System dashboard (in progress) |
+| 25 Dec 2026 | v1.66: C4 in progress: slice 1 (removed-days warning logic, REQ-1.6, built test-first RED → GREEN → REFACTOR; singular wording, requirements v1.29); F35 done (PR #47) in `docs/backlog.md` |
