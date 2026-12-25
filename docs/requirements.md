@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.28 · 25 December 2026 (see change log at the end)
+Version 1.29 · 25 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -206,7 +206,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I'm on the owner link **when** I tap "Edit trip" **then** I can change destination, dates, number of adults, children's ages, transport and activities (add, edit, delete).
 - **Given** I change something **when** I tap "Save trip" **then** the changes are saved, and the overview, daily views and share link show the updated trip.
 - **Given** a mandatory field is empty or invalid **when** I tap "Save trip" **then** the field is highlighted, and nothing is saved.
-- **Given** I shorten the dates and days with activities would be removed **when** I tap "Save trip" **then** I see "X activities on removed days will be deleted. Continue?" with "Continue" and "Cancel".
+- **Given** I shorten the dates and days with activities would be removed **when** I tap "Save trip" **then** I see "X activities on removed days will be deleted. Continue?" with "Continue" and "Cancel" (for one: "1 activity on removed days will be deleted. Continue?").
 - **Given** I change the destination **when** I tap "Save trip" **then** I see the note "Activity places may no longer match the new destination. Please check your activities."
 - **Given** I change the end date **when** the trip is saved **then** the deletion date is recalculated (REQ-4.4).
 - **Given** I tap "Cancel" **when** editing **then** nothing changes.
@@ -731,6 +731,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). The pop-up has no title or intro line: the reasons start it. The trip overview and the daily view use white cards with dark text like the Create trip screen; text on the photo is white and bold (task 11e, owner decision). |
 | 42 | Operations get their own epic (E5). REQ-5.1: a public health endpoint `GET /api/v1/health` checks the database (`select 1`, 5 s limit) and answers 200 or 503 with only a status, no rate limit; a daily GitHub Actions workflow checks production and emails the owner on failure. No new outside service; the preview environment stays a hand check (follow-up F33, owner decision). (25 Dec 2026) |
 | 43 | REQ-5.2: a system dashboard at `/system` for the owner, behind an owner key sent in the `Authorization: Bearer` header; the server keeps only its SHA-256 hash (`ADMIN_KEY_HASH`) and the dashboard is off when it is not set. Counts only, no trip content; the graph shows trips saved and Plan B requests per UTC day for 14 days; rate limits are shown as configured values. A dashboard of Plan B reasons is a later feature (backlog F34). (25 Dec 2026, owner decision, F35) It opens from a "System" link in the footer of every page, next to "Privacy" (REQ-1.1); without the key the page shows only the key field (owner decision, 25 Dec 2026). |
+| 44 | REQ-1.6: the removed-days warning uses the singular for one activity ("1 activity on removed days will be deleted. Continue?"), the plural otherwise. Nothing is counted when a trip date is missing or not a real date, or the end is before the start (the form's own checks report those); activities without a real day are never counted (C4 slice 1, owner decision, 25 Dec 2026). |
 
 ---
 
@@ -767,3 +768,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.26 | 23 Dec 2026 | Task 11e (owner decision): "Change of plan?" works on today's page only; disabled with "Plan B works on the day itself…" on a later trip day; not shown on a past day (REQ-2.1, REQ-3.1, decision log #37) |
 | 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |
 | 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |
+| 1.29 | 25 Dec 2026 | C4 slice 1 (owner decision): REQ-1.6 removed-days warning says "1 activity" for one; decision log #44 |

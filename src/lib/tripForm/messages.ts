@@ -10,4 +10,7 @@ export const formMessages = {
   activityPlace: "Choose a place from the list, or clear the box",
   googleNote: "What you type here is sent to Google to find places.",
   saveFailed: "We couldn't save your trip. Please try again.",
+  // REQ-1.6: asked before saving shorter trip dates. "1 activity", never "1 activities".
+  removedDays: (count: number) =>
+    `${count} ${count === 1 ? "activity" : "activities"} on removed days will be deleted. Continue?`,
 } as const;
