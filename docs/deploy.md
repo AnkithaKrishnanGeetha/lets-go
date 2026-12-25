@@ -97,6 +97,15 @@ Only when **all three** hold: a migration is merged, the workflow **cannot run**
 
 An invalid number (empty, `0`, text) falls back to the default, so a typo never switches a limit off.
 
+**System dashboard key** (`ADMIN_KEY_HASH`, REQ-5.2). Vercel keeps only the **hash** of the owner key; the key itself lives only in your password manager. In your own terminal:
+
+```zsh
+openssl rand -base64 32            # the owner key: save it in the password manager
+printf %s "<the key>" | shasum -a 256   # its hash: the first 64 characters go into ADMIN_KEY_HASH
+```
+
+Use a different key for Production and Preview. Not set (or not 64 hex characters) = the dashboard is off and `/api/v1/admin/system` answers 404. A new key = a new hash in Vercel + redeploy; the old key stops working at once.
+
 **Preview protection:** Vercel → project → **Settings** → **Deployment Protection** → **Vercel Authentication** (on = only you can open previews; **off** for previews since 12c, for the mentor period, B-40). **Git Fork Protection** stays on.
 
 **Google key:** Google Cloud console → **APIs & Services** → **Credentials** (key restrictions: only Places API (New) and Routes API), → each API → **Quotas** (daily caps), and **Billing** → **Budgets & alerts**. Usage: **APIs & Services** → **Metrics**. Production and Preview share the key for now (B-36).
@@ -178,3 +187,5 @@ What an `errorCode` means:
 | `database_ca_missing`, `database_ca_invalid` | `DATABASE_CA_CERT` missing or not one whole PEM certificate | paste the whole certificate again (section 6) |
 | `SELF_SIGNED_CERT_IN_CHAIN`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `ERR_TLS_CERT_ALTNAME_INVALID` and other TLS codes | the database certificate does not match `DATABASE_CA_CERT` or the host | check the CA is Supabase's root CA and the URL is the session pooler |
 | `google_…`, `weather_…` | an outside provider failed; the app still works without it where it can | check the Google key and quotas (section 6) or wait |
+
+**System dashboard.** Open `/system` on the live URL (or tap **System** in the footer of any page), enter the owner key (from the password manager), **Show**. It shows the database status and answer time ("Database unavailable" if the database does not answer within 5 seconds), migrations applied (with the creation date of the latest), trips stored and due for deletion within 7 days, a 14-day bar graph of trips saved and Plan B requests (UTC days), Plan B totals and the configured rate limits. Counts only, no trip content. "Wrong key" also appears when `ADMIN_KEY_HASH` is not set in that environment (section 6). The key stays only in the page's memory: a reload asks for it again. Failures are logged as `system_status_failed` with an `errorCode` (table above).

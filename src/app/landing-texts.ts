@@ -23,5 +23,7 @@ export const landingTexts = {
   privacyNote:
     "No account needed. Your trip is deleted at the latest 3 months after it ends.",
   privacyLink: "Privacy",
+  // Footer link to the owner's system dashboard (REQ-5.2); the page itself asks for the owner key.
+  systemLink: "System",
   noscript: "Please enable JavaScript to use Let's Go?",
 } as const;

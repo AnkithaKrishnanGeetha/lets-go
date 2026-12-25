@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.13 · 25 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.14 · 25 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -41,7 +41,7 @@ Never add a new library, service or provider without asking first and explaining
 8. **No hard-coded assumptions** like "there is exactly one booking". `fixedCommitments` is a list (empty in the MVP).
 9. **Small files with one job each.** Never put everything in one big file because it was faster to generate.
 10. **Only `app/` creates URLs.** Route Handlers in `src/app/api/v1/` are the only entry points; `src/server/` is reached by import only. Every file in `src/server/` starts with `import "server-only"`.
-11. **One folder per feature in `src/server/`** (`trips/`, `planb/` and `health/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
+11. **One folder per feature in `src/server/`** (`trips/`, `planb/`, `health/` and `system/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
 
 12. **Names come from `src/shared/`.** The Zod schemas there define every field and type name (`Trip`, `Group`, `Activity`, `Situation`, `Option`, `checks.open` / `reachable` / `groupFit` / `timeWindow`, and so on). Import and reuse them; never invent synonyms or rename. If a task needs a new field or a rename, stop and propose it first.
 
@@ -59,6 +59,7 @@ src/
     trips/          → feature: create, read, update, delete trips; read the pasted plan with AI; prompts, tests
     planb/          → feature: engine, check functions, prompts, tests
     health/         → feature: health check (database answers?) for GET /api/v1/health
+    system/         → feature: system dashboard figures + owner key check (REQ-5.2)
     providers/      → shared: places.ts, routes.ts, weather.ts, ai.ts
     db/             → shared: Drizzle schema.ts + queries + connection
     tokens/         → shared: token creation + hashing
@@ -82,6 +83,7 @@ supabase/           → Supabase CLI config for the local database
 | `POST /api/v1/trips/{token}/plan-b` | Situation in → options out |
 | `POST /api/v1/plan-b/{requestId}/accept` | Accept an option, update the day |
 | `GET /api/v1/places/search?q=` | Destination and activity place suggestions for the form (no token; needs rate limiting, F5) |
+| `GET /api/v1/admin/system` | System dashboard figures (REQ-5.2): owner key in the `Authorization: Bearer` header, the server keeps only `ADMIN_KEY_HASH`; 404 for a wrong key or when the hash is not set |
 | `GET /api/v1/health` | Health check (REQ-5.1): database `select 1`, 200 or 503 with only a status; no token, no rate limit (B-41) |
 
 The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside the database.
@@ -192,7 +194,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 ## 13. UX rules (from requirements)
 
 1. Mobile-first (390 px), touch targets at least 44 px. Every screen also works at **laptop width** (the demo is shown on a laptop).
-2. Navigation: tab bar Today / Trip / Share / Settings on the owner link, Today / Trip on the share link; no tab bar on the landing page, Create trip screen or privacy page (REQ-1.7).
+2. Navigation: tab bar Today / Trip / Share / Settings on the owner link, Today / Trip on the share link; no tab bar on the landing page, Create trip screen, privacy page or system dashboard `/system` (REQ-1.7, REQ-5.2).
 3. Every action shows a loading state and a clear error message on failure.
 4. Everything in English.
 
@@ -293,13 +295,14 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 23 Dec 2026 | v2.11: backlog `docs/backlog.md` (items `B-<number>`) as the issue tracker, rule 14.8 (findings not fixed now go to the backlog); `docs/agents/issue-tracker.md` updated |
 | 24 Dec 2026 | v2.12: rule 6.6, cloud databases are migrated only by the migration workflow `migrate.yml` (preview, then production, ledger check after each; task 12f); rule 10.4 names it; `npm run db:check-ledger` in §16 |
 | 25 Dec 2026 | v2.13: `GET /api/v1/health` in §4, `health/` feature folder (§3, rule 2.11), daily `uptime.yml` workflow in rule 10.4 (follow-up F33, REQ-5.1) |
+| 25 Dec 2026 | v2.14: `GET /api/v1/admin/system` in §4 and `system/` feature folder (§3, rule 2.11) for the system dashboard (REQ-5.2, F35); no tab bar on `/system` (§13.2); follow-ups now live in `docs/backlog.md` as feature items `F<number>` (Issue tracker) |
 
 
 ## Agent skills
 
 ### Issue tracker
 
-File-based backlog in `docs/backlog.md` (items `B-<number>`: findings that are not fixed in the current task). Tasks and follow-ups live in `docs/implementationplan.md`. See `docs/agents/issue-tracker.md`.
+File-based backlog in `docs/backlog.md`: feature items `F<number>` (planned features and follow-ups) and problem items `B-<number>` (findings that are not fixed in the current task). Tasks and their status live in `docs/implementationplan.md`. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
