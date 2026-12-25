@@ -667,6 +667,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Edge cases**
 - Database unavailable → "Database unavailable", and the other figures show as unavailable.
 - No activity in the last 14 days → empty bars with "No activity yet".
+- A key with characters a header cannot carry (emoji, spaces, accented letters) → "Wrong key" straight away; nothing is sent to the server (such a key can never be right: a generated key uses letters, digits and symbols only).
 - Trips deleted before today are not in "trips saved" (they are gone); Plan B requests come from the anonymous events, which stay after a trip is deleted (decision O1), so those bars stay complete.
 
 **Risks & assumptions**
@@ -765,4 +766,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.25 | 23 Dec 2026 | Task 11e code review: REQ-2.6 confirmation titled "Choose this place?" with the place name (owner decision); REQ-2.6 edge case: toast "Plan updated. Reload the page to see it." when the day cannot be reloaded; REQ-3.2 "Plan B for rain" on today's activities (matches REQ-2.1) |
 | 1.26 | 23 Dec 2026 | Task 11e (owner decision): "Change of plan?" works on today's page only; disabled with "Plan B works on the day itself…" on a later trip day; not shown on a past day (REQ-2.1, REQ-3.1, decision log #37) |
 | 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |
-| 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision) |
+| 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |

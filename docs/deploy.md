@@ -97,14 +97,36 @@ Only when **all three** hold: a migration is merged, the workflow **cannot run**
 
 An invalid number (empty, `0`, text) falls back to the default, so a typo never switches a limit off.
 
-**System dashboard key** (`ADMIN_KEY_HASH`, REQ-5.2). Vercel keeps only the **hash** of the owner key; the key itself lives only in your password manager. In your own terminal:
+**System dashboard key** (`ADMIN_KEY_HASH`, REQ-5.2). Vercel keeps only the **hash** of the owner key; the key itself lives only in your password manager.
+
+1. Create the key with the password manager's generator: at least 32 characters, letters, digits and symbols only (no spaces, no emoji), and save it there.
+2. Make its hash in your own terminal. The key is read by a hidden prompt, so it never lands in the shell history or on the screen:
 
 ```zsh
-openssl rand -base64 32            # the owner key: save it in the password manager
-printf %s "<the key>" | shasum -a 256   # its hash: the first 64 characters go into ADMIN_KEY_HASH
+(
+  read -rs "KEY?Owner key (paste from the password manager): "; echo
+  printf %s "$KEY" | shasum -a 256 | cut -c1-64
+)
 ```
 
-Use a different key for Production and Preview. Not set (or not 64 hex characters) = the dashboard is off and `/api/v1/admin/system` answers 404. A new key = a new hash in Vercel + redeploy; the old key stops working at once.
+3. Put the 64 characters into `ADMIN_KEY_HASH` (section 6, Vercel variables) and redeploy.
+
+Use a different key for Production and Preview. Not set (or not 64 hex characters) = the dashboard is off and `/api/v1/admin/system` answers 404.
+
+**Changing the key (rotation).** A new hash + redeploy makes the **new** deployment accept only the new key. But **every older deployment keeps the variables it was built with**: its own address (`lets-go-<id>-….vercel.app`, Deployments list, also old previews) still accepts the old key, and an **Instant Rollback** to such a deployment brings the old key back. To retire the old key:
+
+1. Vercel → **Deployments** → delete every deployment built before the rotation that you do not need as a rollback target (**⋯** → **Delete**). Previews you no longer need can go too.
+2. For older deployments you keep: switch **Vercel Authentication** on (Settings → **Deployment Protection**; it covers every deployment address except the production domain; off for previews during the mentor period, B-40), or accept that they still take the old key until you delete them.
+3. Check that the old key no longer works, on production and on each older address that is still reachable. It should answer **404**. The key is again read by a hidden prompt and sent through standard input, so it is not in the history or the process list:
+
+```zsh
+(
+  read -rs "KEY?OLD owner key: "; echo
+  read -r "URL?Address (https://…): "
+  printf 'Authorization: Bearer %s\n' "$KEY" |
+    curl -s -o /dev/null -w '%{http_code}\n' -H @- "$URL/api/v1/admin/system"
+)
+```
 
 **Preview protection:** Vercel → project → **Settings** → **Deployment Protection** → **Vercel Authentication** (on = only you can open previews; **off** for previews since 12c, for the mentor period, B-40). **Git Fork Protection** stays on.
 

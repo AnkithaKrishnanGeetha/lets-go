@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/apiClient";
 import type { SystemStatus } from "@/shared/systemApi";
-import { systemErrorMessage } from "./system-dashboard";
+import { isSendableKey, systemErrorMessage } from "./system-dashboard";
 import { SystemFigures } from "./system-figures";
 
 const OK: SystemStatus = {
@@ -68,6 +68,17 @@ describe("system figures (REQ-5.2)", () => {
     expect(html).not.toContain("Database ok");
     expect(html.match(/unavailable/g)?.length).toBeGreaterThanOrEqual(8);
     expect(html).toContain(">300<"); // configured limits are still known
+  });
+});
+
+describe("isSendableKey", () => {
+  it("accepts a generated key and refuses what a header cannot carry", () => {
+    expect(isSendableKey("Ab3+/=_-!~" + "k".repeat(30))).toBe(true);
+    expect(isSendableKey("")).toBe(false);
+    expect(isSendableKey("key😀" + "k".repeat(30))).toBe(false);
+    expect(isSendableKey("key with spaces")).toBe(false);
+    expect(isSendableKey("schlüssel" + "k".repeat(30))).toBe(false);
+    expect(isSendableKey("key\n" + "k".repeat(30))).toBe(false);
   });
 });
 

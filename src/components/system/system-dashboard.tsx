@@ -15,6 +15,15 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "shown"; status: SystemStatus };
 
+/**
+ * Can this key be sent in a header at all? Only visible ASCII characters (what a generated key
+ * contains). Anything else (emoji, spaces, accents) would make the browser refuse the request,
+ * which looks like a network error; such a key can never be right, so it is "Wrong key".
+ */
+export function isSendableKey(key: string): boolean {
+  return /^[\x21-\x7E]+$/.test(key);
+}
+
 /** The message for a failed "Show": a 404 means the key is wrong (or the dashboard is off). */
 export function systemErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -34,6 +43,10 @@ export function SystemDashboard() {
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (!isSendableKey(key)) {
+      setView({ kind: "error", message: "Wrong key" });
+      return;
+    }
     setView({ kind: "loading" });
     try {
       setView({ kind: "shown", status: await getSystemStatus(key) });

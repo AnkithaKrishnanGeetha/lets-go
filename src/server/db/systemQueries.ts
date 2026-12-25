@@ -6,17 +6,23 @@ import { events, trips } from "./schema";
 /** Counts per UTC day ("YYYY-MM-DD"), only the days that have rows. */
 export type DayCount = { day: string; count: number };
 
-/** Trips stored now, and those whose deletion date is on or before `until` ("YYYY-MM-DD"). */
+/**
+ * Trips stored now, and those whose deletion date is on or before `until` ("YYYY-MM-DD"). One query,
+ * so both numbers come from the same moment, even while a trip is being saved.
+ */
 export async function countTrips(
   until: string,
 ): Promise<{ stored: number; dueForDeletion7d: number }> {
-  const db = getDb();
-  const [stored] = await db.select({ n: count() }).from(trips);
-  const [due] = await db
-    .select({ n: count() })
-    .from(trips)
-    .where(lte(trips.deleteAfter, until));
-  return { stored: stored.n, dueForDeletion7d: due.n };
+  const [row] = await getDb()
+    .select({
+      stored: count(),
+      dueForDeletion7d:
+        sql<number>`count(*) filter (where ${lte(trips.deleteAfter, until)})`.mapWith(
+          Number,
+        ),
+    })
+    .from(trips);
+  return { stored: row.stored, dueForDeletion7d: row.dueForDeletion7d };
 }
 
 /** Trips saved per UTC day since `since` (trips deleted already are not counted). */

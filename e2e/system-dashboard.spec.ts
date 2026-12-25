@@ -33,6 +33,23 @@ test.describe("system dashboard (REQ-5.2)", () => {
     await expect(page.getByText("Trips stored")).toHaveCount(0);
   });
 
+  test("a key with an emoji shows 'Wrong key', not a network error, and sends nothing", async ({
+    page,
+  }) => {
+    let sent = 0;
+    page.on("request", (r) => {
+      if (r.url().includes("/api/v1/admin/system")) sent++;
+    });
+    await page.goto("/system");
+    await page.getByLabel("Owner key").fill("key-😀-" + "k".repeat(40));
+    await page.getByRole("button", { name: "Show" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Wrong key" }),
+    ).toBeVisible();
+    await expect(page.getByText("couldn't reach the server")).toHaveCount(0);
+    expect(sent).toBe(0);
+  });
+
   test("the right key shows the figures and 14 days of bars, with no tab bar", async ({
     page,
   }) => {
