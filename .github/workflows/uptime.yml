@@ -1,8 +1,9 @@
 name: Uptime check
 
 # Daily health check of production (REQ-5.1, follow-up F33). Calls GET /api/v1/health, which runs
-# `select 1` on the production database and answers 200 {"status":"ok",...} or 503. The run fails
-# unless the answer is 200 AND says "status":"ok"; GitHub then emails a failed scheduled run to the
+# `select 1` on the production database and answers 200 {"status":"ok","database":"ok"} or 503.
+# The run fails unless the answer is HTTP 200 AND its body is JSON with both fields equal to "ok"
+# (parsed with jq, which GitHub's runners have); GitHub then emails a failed scheduled run to the
 # person who last changed the cron line below. No secrets, no checkout, no third-party actions.
 # GitHub pauses scheduled workflows in a public repo after 60 days without repository activity
 # (it warns by email first);
@@ -30,7 +31,8 @@ jobs:
           status=$(curl -sS --max-time 30 --retry 2 --retry-all-errors \
             -o body.json -w '%{http_code}' "$HEALTH_URL") || status="no answer"
           echo "HTTP status: $status"
-          if [ "$status" = "200" ] && grep -q '"status":"ok"' body.json; then
+          # Parse the body as JSON: text that only contains "status":"ok", or a failed database, never passes.
+          if [ "$status" = "200" ] && jq -e '.status == "ok" and .database == "ok"' body.json > /dev/null 2>&1; then
             echo "Production is healthy."
           else
             echo "::error::Production health check failed (HTTP $status). See docs/deploy.md section 9."

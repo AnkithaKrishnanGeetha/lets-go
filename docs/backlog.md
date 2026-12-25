@@ -53,6 +53,7 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-40 | Task 12c grilling | Vercel Authentication is switched off for previews during the mentor period | open |
 | B-41 | F33 planning (25 Dec 2026, owner decision) | Health endpoint has no rate limit | open (accepted for now) |
 | B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
+| B-43 | F33 PR review (25 Dec 2026) | Health check: a timed-out probe keeps waiting or running in the shared pool | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -371,3 +372,11 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** watch whether production stays active over a week with only the daily check (Supabase dashboard → project → usage). If it pauses anyway, or for preview, add a second scheduled step that runs `select 1` directly on each database with the existing `db-preview` / `db-production` secrets, or find the activity rule in Supabase's documentation.
 - **Where:** `.github/workflows/uptime.yml`, Supabase projects.
 - **Status:** open.
+
+## B-43: Health check: a timed-out probe keeps waiting or running in the shared pool
+
+- **Problem:** `checkHealth` (`src/server/health/checkHealth.ts`) stops waiting after 5 seconds with `Promise.race` and answers 503, but the `select 1` itself is not cancelled. It stays queued for a connection, or keeps running, in the same pool of 10 connections that trip requests use (B-35). During a database slowdown, every further health call adds one more waiting query while the app is already struggling.
+- **Likelihood and impact:** low. Production gets one scheduled call a day; it only matters when someone calls `/health` often during a slowdown (no rate limit, B-41). Then trip requests wait longer for a connection.
+- **Proposed fix:** cancel the probe at the driver level, for this query only: run it on the shared pool's postgres.js client (`getDb().$client`) with `.signal(AbortSignal.timeout(5000))`. A queued probe is then removed from the queue, a running one gets a Postgres cancel request (log code `57014`, update `docs/deploy.md` section 9). Trip query timeouts stay unchanged. Let concurrent health calls share one probe (at most one per server instance). Tests: the signal is passed and fires at 5 s; against the local database, a `pg_sleep(30)` through the same cancellable helper is gone from `pg_stat_activity` after the limit; concurrent calls run one query.
+- **Where:** `src/server/health/checkHealth.ts`, `src/server/db/healthQueries.ts`.
+- **Status:** open (owner decision 25 Dec 2026: fix later).
