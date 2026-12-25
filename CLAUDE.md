@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.14 · 25 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.15 · 25 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -62,7 +62,7 @@ src/
     system/         → feature: system dashboard figures + owner key check (REQ-5.2)
     providers/      → shared: places.ts, routes.ts, weather.ts, ai.ts
     db/             → shared: Drizzle schema.ts + queries + connection
-    tokens/         → shared: token creation + hashing
+    tokens/         → shared: token creation + hashing + owner-token lookup (findTripByOwnerToken)
     logging/        → shared: log(), traced(), request IDs (structured logs, never content)
   shared/           → Zod schemas + derived types (Situation, Option, Trip, API requests and responses)
 drizzle/            → generated migration files (committed to Git)
@@ -296,6 +296,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 24 Dec 2026 | v2.12: rule 6.6, cloud databases are migrated only by the migration workflow `migrate.yml` (preview, then production, ledger check after each; task 12f); rule 10.4 names it; `npm run db:check-ledger` in §16 |
 | 25 Dec 2026 | v2.13: `GET /api/v1/health` in §4, `health/` feature folder (§3, rule 2.11), daily `uptime.yml` workflow in rule 10.4 (follow-up F33, REQ-5.1) |
 | 25 Dec 2026 | v2.14: `GET /api/v1/admin/system` in §4 and `system/` feature folder (§3, rule 2.11) for the system dashboard (REQ-5.2, F35); no tab bar on `/system` (§13.2); follow-ups now live in `docs/backlog.md` as feature items `F<number>` (Issue tracker) |
+| 25 Dec 2026 | v2.15: `tokens/` also holds the owner-token lookup `findTripByOwnerToken` (§3), shared by `trips/` and `planb/` (refactor, branch `task-refactor-authorization`) |
 
 
 ## Agent skills

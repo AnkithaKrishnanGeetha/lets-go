@@ -57,12 +57,19 @@ describe("GET /api/v1/admin/system", () => {
     expect(systemStatusSchema.parse(await response.json())).toEqual(STATUS);
   });
 
-  it("answers the same 404 without a header, with a wrong key or a lowercase scheme", async () => {
+  it("answers 200 for the right key with a lowercase scheme (HTTP scheme names ignore case, B-5)", async () => {
+    const response = await get({ authorization: `bearer ${KEY}` });
+    expect(response.status).toBe(200);
+  });
+
+  it("answers the same 404 without a header or with a wrong key", async () => {
     await expectGenericNotFound(await get());
     await expectGenericNotFound(
       await get({ authorization: `Bearer wrong-${KEY}` }),
     );
-    await expectGenericNotFound(await get({ authorization: `bearer ${KEY}` }));
+    await expectGenericNotFound(
+      await get({ authorization: `bearer wrong-${KEY}` }),
+    );
   });
 
   it("answers 404 for a key in the query string (only the header counts)", async () => {

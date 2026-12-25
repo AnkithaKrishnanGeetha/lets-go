@@ -3,6 +3,7 @@ Shared: token creation and hashing (Node `crypto`, only hashes are stored). Ever
 - `createToken()` returns `{ token, hash }`: 32 random bytes as base64url (43 characters). The token is shown to the user once; only the hash is stored.
 - `hashToken(token)` returns the SHA-256 hash (64 hex characters). Used on create and whenever a link is opened.
 - `isWellFormedToken(value)` is true only for a string shaped like a token we create. Routes check it first and answer "not found" without a database lookup.
+- `findTripByOwnerToken(ownerToken)` returns the stored trip behind an owner token, or null. The one place that does shape check → hash → lookup; `trips/` and `planb/` use it instead of hashing and querying themselves.
 
 Tokens are never logged.
 

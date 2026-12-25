@@ -60,7 +60,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-2 | PR #32 review (task 11b) | Rate-limit retention | open |
 | B-3 | Review of task 11c | Plan B accept: repeat returns the wrong activity | fixed (task 11c rework) |
 | B-4 | Review of task 11c | Plan B accept: `now.day` not tied to the request's day | open |
-| B-5 | Re-review of task 11c | Plan B accept: `Bearer` scheme is case-sensitive | open |
+| B-5 | Re-review of task 11c | Plan B accept: `Bearer` scheme is case-sensitive | fixed (branch `task-refactor-authorization`) |
 | B-6 | Re-review of task 11c | Plan B accept: session-state queries not scoped by trip ID | open |
 | B-7 | Re-review of task 11c | Plan B accept: a missing request in the chain splits the session | open |
 | B-8 | PR #33 review (task 11c) | Refresh-chain walk and Postgres error unwrap are copied | open |
@@ -138,7 +138,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** very low. The only caller, `apiClient.ts`, always sends `Bearer`. It would only matter for another client (a script, a test tool).
 - **Proposed fix:** match case-insensitively (`/^bearer (\S+)$/i`) and add a route test for `bearer` and `BEARER`.
 - **Where:** `src/app/api/v1/plan-b/[requestId]/accept/route.ts`.
-- **Status:** open. Target: a later release.
+- **Status:** fixed (branch `task-refactor-authorization`, 25 Dec 2026): `bearerToken()` in `src/app/api/v1/_lib/` matches the scheme in any case, for both the accept and the admin route; unit test `bearerToken.test.ts`, admin route test now expects 200 for `bearer <key>`.
 
 ## B-6: The session-state queries are not scoped by trip ID
 

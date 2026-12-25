@@ -1,5 +1,4 @@
 import "server-only";
-import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import {
   findRefreshChild,
   findRefreshSource,
@@ -15,8 +14,7 @@ import { currentRequestId } from "@/server/logging/requestContext";
 import { traced } from "@/server/logging/traced";
 import { checkRateLimit } from "@/server/ratelimit/rateLimit";
 import { planBRule } from "@/server/ratelimit/rateLimitRules";
-import { hashToken } from "@/server/tokens/hashToken";
-import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
+import { findTripByOwnerToken } from "@/server/tokens/findTripByOwnerToken";
 import { dayNumber } from "@/shared/common";
 import type { Activity } from "@/shared/activity";
 import type { Option } from "@/shared/option";
@@ -66,8 +64,7 @@ export const requestPlanB = traced(
     request: PlanBRequest,
     providers: PlanBProviders = createGoogleProviders(currentRequestId()),
   ): Promise<RequestPlanBResult> => {
-    if (!isWellFormedToken(ownerToken)) return { kind: "not_found" };
-    const stored = await findTripByOwnerTokenHash(hashToken(ownerToken));
+    const stored = await findTripByOwnerToken(ownerToken);
     if (!stored) return { kind: "not_found" };
     const trip = rowToTrip(stored.trip, stored.activities);
 

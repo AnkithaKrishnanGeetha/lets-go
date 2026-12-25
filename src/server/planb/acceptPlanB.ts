@@ -5,11 +5,9 @@ import {
   findRequestForAccept,
   tripExists,
 } from "@/server/db/acceptQueries";
-import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import { log } from "@/server/logging/log";
 import { traced } from "@/server/logging/traced";
-import { hashToken } from "@/server/tokens/hashToken";
-import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
+import { findTripByOwnerToken } from "@/server/tokens/findTripByOwnerToken";
 import type { Activity } from "@/shared/activity";
 import { dayNumber } from "@/shared/common";
 import type { Option } from "@/shared/option";
@@ -78,8 +76,7 @@ export const acceptPlanB = traced(
     requestId: string,
     input: AcceptPlanBRequest,
   ): Promise<AcceptPlanBResult> => {
-    if (!isWellFormedToken(ownerToken)) return { kind: "not_found" };
-    const stored = await findTripByOwnerTokenHash(hashToken(ownerToken));
+    const stored = await findTripByOwnerToken(ownerToken);
     if (!stored) return { kind: "not_found" };
     const { trip } = stored;
 

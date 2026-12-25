@@ -75,6 +75,17 @@ describe("POST /api/v1/plan-b/{requestId}/accept", () => {
     expect(acceptPlanB).toHaveBeenCalledWith(token, requestId, body);
   });
 
+  it.each(["bearer", "BEARER"])(
+    "reads the token when the scheme is written %s (HTTP scheme names ignore case, B-5)",
+    async (scheme) => {
+      const response = await post(body, {
+        headers: { Authorization: `${scheme} ${token}` },
+      });
+      expect(response.status).toBe(200);
+      expect(acceptPlanB).toHaveBeenCalledWith(token, requestId, body);
+    },
+  );
+
   it("runs the service inside withRequestId (F8)", async () => {
     let seen: string | undefined;
     acceptPlanB.mockImplementation(async () => {

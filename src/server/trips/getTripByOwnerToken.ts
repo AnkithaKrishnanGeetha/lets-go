@@ -1,9 +1,9 @@
 import "server-only";
-import { findTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import { log } from "@/server/logging/log";
 import { traced } from "@/server/logging/traced";
 import { deriveShareToken } from "@/server/tokens/deriveShareToken";
 import { hashToken } from "@/server/tokens/hashToken";
+import { findTripByOwnerToken } from "@/server/tokens/findTripByOwnerToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import type { GetTripResponse } from "@/shared/tripApi";
 import { rowToTrip } from "@/server/db/rowToTrip";
@@ -25,7 +25,7 @@ export const getTripByOwnerToken = traced(
     // Derived first: a missing or too short SHARE_TOKEN_SECRET fails before any database work.
     const shareToken = deriveShareToken(ownerToken);
 
-    const stored = await findTripByOwnerTokenHash(hashToken(ownerToken));
+    const stored = await findTripByOwnerToken(ownerToken);
     if (!stored) return null;
 
     // The stored hash must be the hash of the share token we just derived. If not, the
