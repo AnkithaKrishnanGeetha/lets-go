@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { E2E_ADMIN_KEY_HASH } from "./e2e/support/adminKey";
 
 // Browser tests (follow-up F16). Not part of `npm run check`: run them with `npm run e2e`
 // (first `npm run e2e:install`). They need the local Supabase database (`supabase start`).
@@ -38,7 +39,12 @@ export default defineConfig({
     reuseExistingServer: false,
     // Next picks its env files by NODE_ENV. Fix it, so the server reads the same files as the
     // database guard in e2e/global-setup.ts, whatever the shell has exported.
-    env: { NODE_ENV: "development", PLAN_B_ENABLED: "true" },
+    // ADMIN_KEY_HASH: the hash of the fake owner key, for the system dashboard spec (REQ-5.2).
+    env: {
+      NODE_ENV: "development",
+      PLAN_B_ENABLED: "true",
+      ADMIN_KEY_HASH: E2E_ADMIN_KEY_HASH,
+    },
     timeout: 120_000,
   },
 });

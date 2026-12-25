@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.27 · 25 December 2026 (see change log at the end)
+Version 1.28 · 25 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -65,7 +65,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I open the app URL **when** the page loads **then** I see the umbrella line *"Your always-on travel companion"*, the headline **"Plans change. Your day doesn't have to."**, a 3-step "how it works" and one button: **"Start a trip"** with the note **"No account needed. Your trip is deleted at the latest 3 months after it ends."** below it.
 - **Given** I read "how it works" **when** the page loads **then** the 3 steps are: **1. Add your trip** (paste your plan or fill in a short form), **2. Follow your day** (your plan and the hourly weather in one place), **3. Plans change?** (get your Plan B in under a minute).
 - **Given** I'm on the landing page **when** I tap "Start a trip" **then** I go to the Create trip screen (REQ-1.2).
-- **Given** I'm on any page **when** I look at the footer **then** I see a "Privacy" link (REQ-4.3).
+- **Given** I'm on any page **when** I look at the footer **then** I see a "Privacy" link (REQ-4.3) and a "System" link (REQ-5.2).
 
 **Constraints**
 - Static content; loads in under 2 seconds on a mobile connection.
@@ -640,6 +640,42 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 ---
 
+### REQ-5.2 System dashboard
+
+**User story:** As the app owner, I want one page that shows how the live app is doing, so I can see at a glance whether it works and how much it is used.
+
+**Acceptance criteria**
+- **Given** I'm on any page **when** I tap "System" in the footer **then** the system dashboard `/system` opens.
+- **Given** I open `/system` **when** the page loads **then** I see a field for the owner key and a "Show" button, nothing else (no tab bar).
+- **Given** I enter the right owner key **when** I tap "Show" **then** I see:
+  - the database status ("Database ok" or "Database unavailable") and its answer time in milliseconds
+  - the number of migrations applied and the creation date of the latest (when its file was generated; "none" when none was applied)
+  - the number of trips stored and how many are due for deletion within 7 days (deletion date up to today + 6, because a trip is deleted once its date has passed, REQ-4.4)
+  - a bar graph of the last 14 days (UTC days): trips saved and Plan B requests per day
+  - the total number of Plan B requests and of accepted Plan B options
+  - the configured rate limits (Plan B requests per trip per 10 minutes, place searches per caller per minute)
+- **Given** I enter a wrong key, or none **when** I tap "Show" **then** I see "Wrong key" and no figures; the API answers 404.
+- **Given** the owner key is not set up on the server **when** anyone calls the dashboard API **then** it always answers 404 (the dashboard is off).
+- **Given** I reload the page **when** it loads again **then** I have to enter the key again.
+
+**Constraints**
+- Counts only: never trip content, destinations, place names, activity names or tokens (C-G8).
+- The key is sent in the `Authorization: Bearer` header, never in the URL. The server keeps only a hash of it (`ADMIN_KEY_HASH`), like the trip tokens (REQ-4.1). The page keeps the key only in memory.
+- `noindex` and `Referrer-Policy: no-referrer`. Works at 390 px and at laptop width. "Show" has a loading state and a clear error message on failure (C-G11).
+- No outside service is called; nothing leaves the app.
+
+**Edge cases**
+- Database unavailable → "Database unavailable", and the other figures show as unavailable.
+- No activity in the last 14 days → empty bars with "No activity yet".
+- A key with characters a header cannot carry (emoji, spaces, accented letters) → "Wrong key" straight away; nothing is sent to the server (such a key can never be right: a generated key uses letters, digits and symbols only).
+- Trips deleted before today are not in "trips saved" (they are gone); Plan B requests come from the anonymous events, which stay after a trip is deleted (decision O1), so those bars stay complete.
+
+**Risks & assumptions**
+- The page shows how much the app is used to anyone who has the key: keep it in the password manager.
+- A live "who is rate-limited right now" figure is not possible: the rate-limit counters do not record which limit they belong to (the limit's name is part of the hashed key).
+
+---
+
 ## Open questions
 
 | # | Question | Options | Status |
@@ -694,6 +730,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 40 | A place that is already in the trip at a time today that has already passed reads "You were here today at [time]" on the option card, not "Already planned today" (task 11d review): the visit is over, so it is not a plan. |
 | 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). The pop-up has no title or intro line: the reasons start it. The trip overview and the daily view use white cards with dark text like the Create trip screen; text on the photo is white and bold (task 11e, owner decision). |
 | 42 | Operations get their own epic (E5). REQ-5.1: a public health endpoint `GET /api/v1/health` checks the database (`select 1`, 5 s limit) and answers 200 or 503 with only a status, no rate limit; a daily GitHub Actions workflow checks production and emails the owner on failure. No new outside service; the preview environment stays a hand check (follow-up F33, owner decision). (25 Dec 2026) |
+| 43 | REQ-5.2: a system dashboard at `/system` for the owner, behind an owner key sent in the `Authorization: Bearer` header; the server keeps only its SHA-256 hash (`ADMIN_KEY_HASH`) and the dashboard is off when it is not set. Counts only, no trip content; the graph shows trips saved and Plan B requests per UTC day for 14 days; rate limits are shown as configured values. A dashboard of Plan B reasons is a later feature (backlog F34). (25 Dec 2026, owner decision, F35) It opens from a "System" link in the footer of every page, next to "Privacy" (REQ-1.1); without the key the page shows only the key field (owner decision, 25 Dec 2026). |
 
 ---
 
@@ -729,3 +766,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.25 | 23 Dec 2026 | Task 11e code review: REQ-2.6 confirmation titled "Choose this place?" with the place name (owner decision); REQ-2.6 edge case: toast "Plan updated. Reload the page to see it." when the day cannot be reloaded; REQ-3.2 "Plan B for rain" on today's activities (matches REQ-2.1) |
 | 1.26 | 23 Dec 2026 | Task 11e (owner decision): "Change of plan?" works on today's page only; disabled with "Plan B works on the day itself…" on a later trip day; not shown on a past day (REQ-2.1, REQ-3.1, decision log #37) |
 | 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |
+| 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |

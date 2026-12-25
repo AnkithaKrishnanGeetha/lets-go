@@ -55,6 +55,8 @@ export default defineConfig({
         "src/components/plan-b/plan-b-provider.tsx",
         "src/lib/planB/useAccept.ts",
         "src/lib/useToast.ts",
+        "src/components/system/system-dashboard.tsx",
+        "src/app/system/page.tsx",
       ],
       reporter: ["text-summary", "text", "html"],
       // The rule (CLAUDE.md §10.8): `npm run test:coverage` fails when any overall measure is under 80 % (not per file).

@@ -12,6 +12,7 @@ import {
   type PlanBRequest,
   type PlanBResponse,
 } from "@/shared/planBApi";
+import { systemStatusSchema, type SystemStatus } from "@/shared/systemApi";
 import type { Trip } from "@/shared/trip";
 import {
   createTripResponseSchema,
@@ -202,4 +203,20 @@ export async function acceptPlanB(
     },
   );
   return readJson(response, acceptPlanBResponseSchema);
+}
+
+/**
+ * The system dashboard figures (REQ-5.2). The owner key goes in the Authorization header, never in
+ * the URL. A wrong key (or a server where the dashboard is off) arrives as an ApiClientError with
+ * status 404.
+ */
+export async function getSystemStatus(
+  ownerKey: string,
+  signal?: AbortSignal,
+): Promise<SystemStatus> {
+  const response = await send("/admin/system", {
+    headers: { Authorization: `Bearer ${ownerKey}` },
+    signal,
+  });
+  return readJson(response, systemStatusSchema);
 }

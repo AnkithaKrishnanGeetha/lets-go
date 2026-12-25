@@ -85,6 +85,10 @@ describe("header, footer and noscript message", () => {
     const html = renderToStaticMarkup(<SiteFooter />);
     expect(html).toMatch(/<a [^>]*href="\/privacy"[^>]*>Privacy<\/a>/);
   });
+  it("footer links to the system dashboard (REQ-5.2)", () => {
+    const html = renderToStaticMarkup(<SiteFooter />);
+    expect(html).toMatch(/<a [^>]*href="\/system"[^>]*>System<\/a>/);
+  });
 
   it("noscript message has the REQ-1.1 wording", () => {
     const html = renderToStaticMarkup(<NoscriptNotice />);
@@ -108,8 +112,9 @@ describe("shell around every page", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it("has the Privacy link on any page and no tab bar", () => {
+  it("has the Privacy and System links on any page and no tab bar", () => {
     expect(html).toMatch(/<a [^>]*href="\/privacy"[^>]*>Privacy<\/a>/);
+    expect(html).toMatch(/<a [^>]*href="\/system"[^>]*>System<\/a>/);
     expect(html).not.toContain("<nav");
   });
 });

@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
         source: "/trips/:path*",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      // The system dashboard (REQ-5.2): owner-only figures, never indexed or sent on as a referrer.
+      {
+        source: "/system",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
     ];
   },
   turbopack: {

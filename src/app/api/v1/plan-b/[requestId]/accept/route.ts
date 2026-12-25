@@ -13,16 +13,9 @@ import {
   readJsonBody,
   validationErrorResponse,
 } from "../../../_lib/apiResponse";
+import { bearerToken } from "../../../_lib/bearerToken";
 
 const MAX_BODY_BYTES = 2 * 1024;
-
-/** The token of "Authorization: Bearer <token>", or "" when the header is missing or shaped differently. */
-function bearerToken(request: Request): string {
-  const match = /^Bearer (\S+)$/.exec(
-    request.headers.get("authorization") ?? "",
-  );
-  return match ? match[1] : "";
-}
 
 /**
  * POST /api/v1/plan-b/{requestId}/accept: accept one option of a Plan B request (REQ-2.6).
