@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.26 · 23 December 2026 (see change log at the end)
+Version 1.27 · 25 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -613,6 +613,33 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 ---
 
+## E5: Operations
+
+### REQ-5.1 Health check
+
+**User story:** As the app owner, I want to know when the live app or its database stops answering, so I can fix it before travellers notice.
+
+**Acceptance criteria**
+- **Given** the app and its database answer **when** `GET /api/v1/health` is called **then** the answer is 200 with `{"status":"ok","database":"ok"}`.
+- **Given** the database fails or does not answer within 5 seconds **when** `GET /api/v1/health` is called **then** the answer is 503 with `{"status":"unavailable","database":"failed"}`.
+- **Given** any answer **when** it is read **then** it holds nothing else: no trip data, tokens, error details or data from outside services, and it is never cached.
+- **Given** the daily scheduled check (GitHub Actions) does not get a 200 with `"status":"ok"` from production **when** it runs **then** the run fails and GitHub emails the owner.
+
+**Constraints**
+- No token and no rate limit (`select 1` is cheaper than a rate-limit check; backlog B-41). No Google, weather or AI call.
+- The reason for a failure (a short error code) goes only to the server log, never into the answer.
+- The daily check runs on GitHub Actions, which the project already uses: no new outside service. It checks production only; preview is checked by hand (backlog B-42).
+
+**Edge cases**
+- Supabase project paused or restoring → 503 after at most about 5 seconds; the runbook (`docs/deploy.md`) says how to restore it.
+- GitHub pauses scheduled workflows in a public repository after 60 days without repository activity and warns by email → re-enable the workflow in the Actions tab.
+
+**Risks & assumptions**
+- A scheduled run can start late (GitHub queues them), so an outage can go unnoticed for up to about a day.
+- It is not yet confirmed that a daily `select 1` counts as activity that keeps the Supabase Free project from pausing (backlog B-42).
+
+---
+
 ## Open questions
 
 | # | Question | Options | Status |
@@ -666,6 +693,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 39 | Within a Plan B session the traveller can change their choice: choosing another option of the same session (any set shown) changes the activity of the earlier choice, no second activity is added, the original activity is not restored (undo is Later). "Show other options" keeps working after a choice. Each choice is logged as an anonymous accepted event with its option ID. (23 Dec 2026) Reopening the pop-up continues the session (also after a choice); "Change reason", "Change location" or a page reload start a new one (task 11e review, owner decision). |
 | 40 | A place that is already in the trip at a time today that has already passed reads "You were here today at [time]" on the option card, not "Already planned today" (task 11d review): the visit is over, so it is not a plan. |
 | 41 | The daily view's Plan B button is called **"Change of plan?"** (it was "Something changed?"), in teal and centred at the bottom of the screen. The Plan B sheet is a centred pop-up in the app's dark style, with the five reasons in two rows (three, then two), each with an icon and a word (task 11d, owner decision). The pop-up has no title or intro line: the reasons start it. The trip overview and the daily view use white cards with dark text like the Create trip screen; text on the photo is white and bold (task 11e, owner decision). |
+| 42 | Operations get their own epic (E5). REQ-5.1: a public health endpoint `GET /api/v1/health` checks the database (`select 1`, 5 s limit) and answers 200 or 503 with only a status, no rate limit; a daily GitHub Actions workflow checks production and emails the owner on failure. No new outside service; the preview environment stays a hand check (follow-up F33, owner decision). (25 Dec 2026) |
 
 ---
 
@@ -700,3 +728,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.24 | 23 Dec 2026 | Task 11e: REQ-2.1 "Plan B for rain" starts with no reason and no location step, results in the pop-up, device location only when already allowed, else the trip destination; a reason tap skips the location step when location is already allowed (backlog B-27); tap count constraint; REQ-3.2 "Plan B for rain" button on the owner link; decision log #24 waiting-state sentence, #41 pop-up without title, white cards; REQ-2.6 edge case and decision log #39: reopening the pop-up continues the session until Change reason, Change location or a reload |
 | 1.25 | 23 Dec 2026 | Task 11e code review: REQ-2.6 confirmation titled "Choose this place?" with the place name (owner decision); REQ-2.6 edge case: toast "Plan updated. Reload the page to see it." when the day cannot be reloaded; REQ-3.2 "Plan B for rain" on today's activities (matches REQ-2.1) |
 | 1.26 | 23 Dec 2026 | Task 11e (owner decision): "Change of plan?" works on today's page only; disabled with "Plan B works on the day itself…" on a later trip day; not shown on a past day (REQ-2.1, REQ-3.1, decision log #37) |
+| 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |

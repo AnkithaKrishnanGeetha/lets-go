@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.63 · 24 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.64 · 25 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -270,7 +270,7 @@ Things found in code and pull request reviews that were left for later on purpos
 | F30 | Moved to the backlog as B-13 (23 Dec 2026): Countdown for the Plan B rate limit | Task 11b | See `docs/backlog.md` |
 | F31 | Moved to the backlog as B-14 (23 Dec 2026): One shared wrapper for route error handling | Error handling review (23 Dec 2026) | See `docs/backlog.md` |
 | F32 | **Continuous deployment pipeline.** Decided 24 Dec 2026: Vercel auto-deploys the app (production from `main`, previews per PR); a GitHub Actions job applies the Drizzle migrations to the cloud database on push to `main`; the two-PR rule keeps the order safe. The Vercel CLI pipeline and Supabase's GitHub integration were considered and dropped (Drizzle stays) | Task 12 discussion | Planned as task 12f |
-| F33 | **Health check + monitoring basics (was task 12g).** `GET /api/v1/health` (database `select 1`, answers 200 or 503, no trip data; the requirement and CLAUDE.md §4 change first), how to read the Vercel logs, and an optional uptime check calling the health endpoint (a new outside service, needs approval; it would also count as activity for the Supabase Free project). Until then, a paused Supabase project is noticed only through the runbook step "project paused? restore it" (12c) and the check in task 16 | Task 12 scope (24 Dec 2026, owner's decision) | Open |
+| F33 | **Health check + monitoring basics (was task 12g).** REQ-5.1 (new epic E5, decision 42): `GET /api/v1/health` (database `select 1` with a 5 s limit, 200 or 503 with only a status, no rate limit B-41), the daily GitHub Actions workflow `uptime.yml` on production (emails the owner on failure; Supabase activity and preview unchecked, B-42), runbook `docs/deploy.md` section 9 (health, uptime check, reading the Vercel logs); timed-out probe not cancelled → B-43. Branch `task-f33-health-check` | Task 12 scope (24 Dec 2026, owner's decision) | 🔄 In progress |
 
 ---
 
@@ -341,3 +341,4 @@ Things found in code and pull request reviews that were left for later on purpos
 | 24 Dec 2026 | v1.61: 12e merged into 12c (runbook, smoke test with Plan B off, Plan B switched on, phone hand check with Plan B on); 12g moved to follow-up F33; task 12 is done when 12c is |
 | 24 Dec 2026 | v1.62: 12c grilled and planned: Plan B on in Production and Preview, rate limits 50/300 in both for the mentor period (B-12), preview protection off (B-40), rough check for 12c, detailed hand check and undo reminders in task 16; runbook `docs/deploy.md` written; documents list extended |
 | 24 Dec 2026 | v1.63: 12c done (PR #45, owner's decision): Plan B on in Production, runbook in place; preview protection switched off at the mentor testing time; task 12 done and its row shortened to one line (details in `docs/deploy.md` and the Git history) |
+| 25 Dec 2026 | v1.64: F33 health check + monitoring basics in progress (REQ-5.1, `GET /api/v1/health`, daily `uptime.yml`, runbook section 9, backlog B-41, B-42, B-43) |
