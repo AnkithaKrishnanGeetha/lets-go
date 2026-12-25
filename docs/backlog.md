@@ -51,6 +51,8 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 | B-38 | Task 12f review | Ledger check before migrating treats a missing ledger as an empty database, even when app tables exist | open |
 | B-39 | Task 12f review | Ledger checks accept two migrations with the same timestamp | open |
 | B-40 | Task 12c grilling | Vercel Authentication is switched off for previews during the mentor period | open |
+| B-41 | F33 planning (25 Dec 2026, owner decision) | Health endpoint has no rate limit | open (accepted for now) |
+| B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -353,3 +355,19 @@ Backlog items for things found in reviews that are real but not fixed now (rare,
 - **Proposed fix:** switch Vercel Authentication back on for previews after the mentor period (Vercel → Settings → Deployment Protection), then check that a preview asks for a login. Steps: `docs/deploy.md` section 8.
 - **Where:** Vercel project settings.
 - **Status:** open. Target: after the mentor period (date picked by the owner; reminder in task 16).
+
+## B-41: The health endpoint has no rate limit
+
+- **Problem:** `GET /api/v1/health` (REQ-5.1) is public, needs no token and runs `select 1` on the database on every call, without a rate limit (owner's decision in the F33 planning, 25 Dec 2026). A rate-limit check would itself write to the database on every call, so it would cost more than the health check.
+- **Likelihood and impact:** low. `select 1` is about the cheapest query there is and calls no outside service (no Google or AI cost). Someone calling it very often uses Vercel function time and database connections (pool of 10, B-35), and could slow other requests a little.
+- **Proposed fix:** if the Vercel logs show many health calls that are not the daily check, add the places-style limit (hashed IP, for example 60 per minute) or answer from a short in-memory cache (for example 10 seconds).
+- **Where:** `src/app/api/v1/health/route.ts`, `src/server/health/checkHealth.ts`.
+- **Status:** open (accepted for now).
+
+## B-42: Daily uptime check: Supabase activity unconfirmed, preview database unchecked
+
+- **Problem:** the daily `uptime.yml` run (F33) calls the production health endpoint, which runs `select 1` through the session pooler. It is not confirmed that this counts as activity that stops Supabase from pausing the Free project after about 7 idle days. The preview project `lets-go-preview` is not checked at all (preview URLs change with every deploy), so it can pause unnoticed.
+- **Likelihood and impact:** medium for preview (it is used only when a PR is open), unknown for production. A paused project makes the app fail to load trips until it is restored (`docs/deploy.md` section 4); production failures are at least reported by the daily check.
+- **Proposed fix:** watch whether production stays active over a week with only the daily check (Supabase dashboard → project → usage). If it pauses anyway, or for preview, add a second scheduled step that runs `select 1` directly on each database with the existing `db-preview` / `db-production` secrets, or find the activity rule in Supabase's documentation.
+- **Where:** `.github/workflows/uptime.yml`, Supabase projects.
+- **Status:** open.

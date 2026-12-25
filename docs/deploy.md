@@ -52,6 +52,8 @@ Never put a migration and the code that relies on it in one PR: its preview woul
 | Apply migrations | the SQL failed. **Nothing from this run was applied on that database**: Drizzle runs all pending migrations of a run in one transaction and rolls it back | **Failed on preview** (production untouched): correct the **failed migration file itself** in a new PR; never add a follow-up migration instead (it would never run, because the failed one is still pending and runs first). Then reset your local database (`supabase db reset`, which deletes all local data, then `npm run db:migrate`), merge, the workflow runs again. **Succeeded on preview, failed on production** (for example real data breaks a new constraint): stop. Do not edit the file (preview's ledger would no longer match). Decide by hand, for example fix the production data in the Supabase SQL editor, write a note in `docs/implementationplan.md`, then re-run |
 | Check … migration ledger (after) | the migration ran but the ledger does not match | Stop and investigate before merging anything else |
 
+**The daily uptime check is red** (email "Run failed: Uptime check"). Open `/api/v1/health` yourself: `ok` again → it was a short blip, nothing to do (re-run with **Run workflow** to be sure). `503` → the database does not answer: check "Supabase project paused" below, then the Vercel logs for `health_check_failed` and its `errorCode` (section 9). No answer or a Vercel error page → the app itself is down: check Vercel → **Deployments**, roll back if the last deploy broke it (below).
+
 **Supabase project paused.** The Free plan pauses a project after about 7 days without activity; the app then fails to load trips and the workflow cannot connect. Supabase dashboard → the project → **Restore project**, wait until it is active (a few minutes), reload the app, re-run the workflow if a run failed.
 
 **App broken after a deploy.** Vercel → project → **Deployments** → the last good production deployment → **⋯** → **Instant Rollback**. Production serves the old version within seconds. Then fix forward with a new PR; after it is merged, promote it: after an Instant Rollback Vercel **keeps serving the rolled-back deployment** and no longer switches production automatically, until you promote a new deployment (**⋯** → **Promote**) or click **Undo Rollback**. **The database is never rolled back**: migrations only add, so the older app version still works with the newer schema.
@@ -103,14 +105,15 @@ An invalid number (empty, `0`, text) falls back to the default, so a typo never 
 
 Run on the live URL after a deploy that matters, at phone width (390 px, browser device mode or a phone) and at laptop width.
 
-1. Landing page → **Create trip**: destination from the list, today within the trip dates, one activity with a time later today → **Save trip**.
-2. The **owner link** opens the trip; reload works. Region: browser dev tools → Network → the request to `/api/v1/trips/…` → response header `x-vercel-id`, for example `cdg1::fra1::abc12-…`: the part **just before the request ID** must be `fra1` (the first part is only the nearest edge location).
-3. **Share** tab → open the **share link** in a private window: read-only view, no Share/Settings tabs.
-4. **Plan B:** "Change of plan?" on today's page →
+1. Open `/api/v1/health` on the live URL → `{"status":"ok","database":"ok"}` (section 9).
+2. Landing page → **Create trip**: destination from the list, today within the trip dates, one activity with a time later today → **Save trip**.
+3. The **owner link** opens the trip; reload works. Region: browser dev tools → Network → the request to `/api/v1/trips/…` → response header `x-vercel-id`, for example `cdg1::fra1::abc12-…`: the part **just before the request ID** must be `fra1` (the first part is only the nearest edge location).
+4. **Share** tab → open the **share link** in a private window: read-only view, no Share/Settings tabs.
+5. **Plan B:** "Change of plan?" on today's page →
    - Plan B off: "Plan B is not available yet."
    - Plan B on: pick a reason → options appear (2–3 checked places). Test before about 20:00: later every place fails the "arrive before 22:00" check (B-32). The full flow (Choose this → Confirm → "Plan B" + toast, Cancel, Show other options) is part of the detailed hand check in task 16.
-5. **Preview** (when it matters, for example after changing Preview variables): open a preview URL in a private window. While preview protection is off (B-40) it opens **without a Vercel login**; repeat step 4 there. Its trips go to `lets-go-preview`, never to production.
-6. Copy each test trip's **owner link** for the cleanup.
+6. **Preview** (when it matters, for example after changing Preview variables): open a preview URL in a private window. While preview protection is off (B-40) it opens **without a Vercel login**; repeat step 5 there. Its trips go to `lets-go-preview`, never to production.
+7. Copy each test trip's **owner link** for the cleanup.
 
 **Removing test trips** (the app has no delete yet; task 15 adds it). In your own terminal, from the repo folder, once per environment:
 
@@ -144,3 +147,34 @@ Replace `<path to the Supabase CA file>` as in section 5. You may paste whole ow
 | Preview protection | Vercel Authentication off for previews | Deployment Protection → Vercel Authentication on (previews), check a preview asks for a login | B-40 |
 
 After undoing, set the backlog items to fixed.
+
+## 9. Monitoring: health check, uptime check, logs
+
+**Health endpoint.** `GET /api/v1/health` (REQ-5.1) asks the database `select 1` and answers within about 5 seconds:
+
+| Answer | Meaning |
+|---|---|
+| 200 `{"status":"ok","database":"ok"}` | the app runs and its database answers |
+| 503 `{"status":"unavailable","database":"failed"}` | the database failed or took longer than 5 seconds (paused project, wrong secret, certificate problem); the reason is only in the log |
+| no answer / Vercel error page | the app itself is down |
+
+It is public, needs no token and has no rate limit (B-41). It never shows trip data or error details.
+
+**Daily uptime check.** The workflow `.github/workflows/uptime.yml` calls the production health endpoint every day at about 06:17 UTC. If it does not get a 200 with `"status":"ok"`, the run fails and GitHub emails the owner (GitHub → Settings → Notifications → **Actions**: keep "Email" and "Only notify for failed workflows" on). Check by hand: GitHub → **Actions** → **Uptime check** → **Run workflow**. GitHub pauses scheduled workflows in a public repository after 60 days without repository activity (no push, pull request or issue) and warns by email first: **Actions** → **Uptime check** → **Enable workflow**. Only production is checked; the preview database `lets-go-preview` is checked by hand, and it is not yet confirmed that the daily check keeps the Supabase Free project from pausing (B-42).
+
+**Reading the Vercel logs.** Vercel → project → **Logs** (choose Production or Preview). Each line is one JSON event without trip content. Useful filters:
+
+- **Level: Error** shows only failures.
+- Search an event name: `route_failed` (a route answered 500; `file` and `function` name where), `health_check_failed` (the health check failed), `"ok":false` (an `exit` line of a provider or engine function that failed; `file` names it, for example `providers/places.ts`).
+- Search a `requestId` to see every line of one request (Plan B runs log their steps under one ID). For more detail set `LOG_LEVEL=debug` for a while (section 6) and redeploy.
+
+What an `errorCode` means:
+
+| errorCode | Meaning | Fix |
+|---|---|---|
+| `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`, `TimeoutError` | the database host does not answer: project paused or restoring, or a wrong host in `DATABASE_URL` | "Supabase project paused" (section 4); otherwise check the variable (section 6) |
+| `Error` | a required server variable is missing, for example `DATABASE_URL` | set it in Vercel (section 6) and redeploy |
+| `28P01` | wrong database password | paste `DATABASE_URL` again from the password manager (section 6) |
+| `database_ca_missing`, `database_ca_invalid` | `DATABASE_CA_CERT` missing or not one whole PEM certificate | paste the whole certificate again (section 6) |
+| `SELF_SIGNED_CERT_IN_CHAIN`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `ERR_TLS_CERT_ALTNAME_INVALID` and other TLS codes | the database certificate does not match `DATABASE_CA_CERT` or the host | check the CA is Supabase's root CA and the URL is the session pooler |
+| `google_…`, `weather_…` | an outside provider failed; the app still works without it where it can | check the Google key and quotas (section 6) or wait |

@@ -2,7 +2,7 @@
 
 # Let's Go? - Build Rules for the Coding Agent
 
-Version 2.12 · 24 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
+Version 2.13 · 25 Dec 2026 · Give this file to the coding agent (e.g. as `CLAUDE.md`) and follow it in every task.
 
 ## Project in one paragraph
 
@@ -41,7 +41,7 @@ Never add a new library, service or provider without asking first and explaining
 8. **No hard-coded assumptions** like "there is exactly one booking". `fixedCommitments` is a list (empty in the MVP).
 9. **Small files with one job each.** Never put everything in one big file because it was faster to generate.
 10. **Only `app/` creates URLs.** Route Handlers in `src/app/api/v1/` are the only entry points; `src/server/` is reached by import only. Every file in `src/server/` starts with `import "server-only"`.
-11. **One folder per feature in `src/server/`** (`trips/` and `planb/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
+11. **One folder per feature in `src/server/`** (`trips/`, `planb/` and `health/` now; `itinerary/`, `personalisation/`, `alerts/`, `suggestions/`, `users/` later). Features use the shared folders (`providers/`, `db/`, `tokens/`, `logging/`) and never import another feature's internals. If two features need the same logic, move it to a shared place.
 
 12. **Names come from `src/shared/`.** The Zod schemas there define every field and type name (`Trip`, `Group`, `Activity`, `Situation`, `Option`, `checks.open` / `reachable` / `groupFit` / `timeWindow`, and so on). Import and reuse them; never invent synonyms or rename. If a task needs a new field or a rename, stop and propose it first.
 
@@ -58,6 +58,7 @@ src/
   server/           → business logic, reached by import only ("server-only")
     trips/          → feature: create, read, update, delete trips; read the pasted plan with AI; prompts, tests
     planb/          → feature: engine, check functions, prompts, tests
+    health/         → feature: health check (database answers?) for GET /api/v1/health
     providers/      → shared: places.ts, routes.ts, weather.ts, ai.ts
     db/             → shared: Drizzle schema.ts + queries + connection
     tokens/         → shared: token creation + hashing
@@ -81,6 +82,7 @@ supabase/           → Supabase CLI config for the local database
 | `POST /api/v1/trips/{token}/plan-b` | Situation in → options out |
 | `POST /api/v1/plan-b/{requestId}/accept` | Accept an option, update the day |
 | `GET /api/v1/places/search?q=` | Destination and activity place suggestions for the form (no token; needs rate limiting, F5) |
+| `GET /api/v1/health` | Health check (REQ-5.1): database `select 1`, 200 or 503 with only a status; no token, no rate limit (B-41) |
 
 The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside the database.
 
@@ -162,7 +164,7 @@ The nightly deletion is not an endpoint: it runs as a Supabase Cron job inside t
 1. Write tests (Vitest) for every check function, token logic and engine behaviour. Run tests after every change.
 2. Keep the F1 50-scenario quality test as a runnable script.
 3. ESLint + Prettier must pass. TypeScript strict mode, no `any` unless explained.
-4. GitHub Actions runs on every pull request and every push to `main`: lint, format check, type check, database migrations, tests with coverage (the database tests must really run), the production build, the secret scan and the audit gate. Older runs on a pull request are cancelled by a newer push. A separate workflow, `migrate.yml`, applies the migrations to the preview and then the production database after a merge to `main` that changes `drizzle/` (or by the "Run workflow" button); its secrets (and the variable `EXPECTED_PROJECT_REF`) are in the GitHub environments `db-preview` and `db-production`, which only `main` can use.
+4. GitHub Actions runs on every pull request and every push to `main`: lint, format check, type check, database migrations, tests with coverage (the database tests must really run), the production build, the secret scan and the audit gate. Older runs on a pull request are cancelled by a newer push. A separate workflow, `migrate.yml`, applies the migrations to the preview and then the production database after a merge to `main` that changes `drizzle/` (or by the "Run workflow" button); its secrets (and the variable `EXPECTED_PROJECT_REF`) are in the GitHub environments `db-preview` and `db-production`, which only `main` can use. A third workflow, `uptime.yml`, calls the production `GET /api/v1/health` once a day (and by the "Run workflow" button); a failed run emails the owner (REQ-5.1).
 5. Keep types simple: plain types for data shapes, no clever generics. Derive types from Zod schemas.
 6. Code quality tools are ESLint, Prettier, TypeScript check and Vitest. Don't switch tools without asking.
 7. **Git hooks (Husky + lint-staged):** pre-commit runs lint + format on changed files; pre-push runs the type check and tests. Never bypass them with `--no-verify`; fix the problem instead. If gitleaks is installed locally (`brew install gitleaks`, optional), pre-commit also scans the staged changes for secrets.
@@ -290,6 +292,7 @@ The task list and status live in `docs/implementationplan.md`. Update the status
 | 22 Dec 2026 | v2.10: browser tests with Playwright (`npm run e2e`, folder `e2e/`), kept out of `npm run check`, the coverage number and CI for now (follow-up F16); task loop and definition of done ask for specs and `npm run e2e` on tasks with a screen |
 | 23 Dec 2026 | v2.11: backlog `docs/backlog.md` (items `B-<number>`) as the issue tracker, rule 14.8 (findings not fixed now go to the backlog); `docs/agents/issue-tracker.md` updated |
 | 24 Dec 2026 | v2.12: rule 6.6, cloud databases are migrated only by the migration workflow `migrate.yml` (preview, then production, ledger check after each; task 12f); rule 10.4 names it; `npm run db:check-ledger` in §16 |
+| 25 Dec 2026 | v2.13: `GET /api/v1/health` in §4, `health/` feature folder (§3, rule 2.11), daily `uptime.yml` workflow in rule 10.4 (follow-up F33, REQ-5.1) |
 
 
 ## Agent skills
