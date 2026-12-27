@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findTripByOwnerTokenHash } = vi.hoisted(() => ({
-  findTripByOwnerTokenHash: vi.fn(),
+const { findTripByOwnerTokenHash, editTripByOwnerTokenHash } = vi.hoisted(
+  () => ({
+    findTripByOwnerTokenHash: vi.fn(),
+    editTripByOwnerTokenHash: vi.fn(),
+  }),
+);
+vi.mock("@/server/db/tripQueries", () => ({
+  findTripByOwnerTokenHash,
+  editTripByOwnerTokenHash,
 }));
-vi.mock("@/server/db/tripQueries", () => ({ findTripByOwnerTokenHash }));
 
-import { findTripByOwnerToken } from "./findTripByOwnerToken";
+import {
+  editTripByOwnerToken,
+  findTripByOwnerToken,
+} from "./findTripByOwnerToken";
 import { hashToken } from "./hashToken";
 
 const WELL_FORMED = "A".repeat(43);
@@ -49,5 +58,27 @@ describe("findTripByOwnerToken", () => {
     findTripByOwnerTokenHash.mockResolvedValue(stored);
 
     expect(await findTripByOwnerToken(WELL_FORMED)).toBe(stored);
+  });
+});
+
+describe("editTripByOwnerToken", () => {
+  beforeEach(() => editTripByOwnerTokenHash.mockReset());
+  const decide = () => ({ kind: "refuse" as const, reason: "x" });
+
+  it("returns null for a malformed token without asking the database", async () => {
+    expect(await editTripByOwnerToken("abc", decide)).toBeNull();
+    expect(editTripByOwnerTokenHash).not.toHaveBeenCalled();
+  });
+
+  it("edits by the token's hash, never by the token itself", async () => {
+    editTripByOwnerTokenHash.mockResolvedValue({ kind: "applied" });
+
+    expect(await editTripByOwnerToken(WELL_FORMED, decide)).toEqual({
+      kind: "applied",
+    });
+    expect(editTripByOwnerTokenHash).toHaveBeenCalledWith(
+      hashToken(WELL_FORMED),
+      decide,
+    );
   });
 });

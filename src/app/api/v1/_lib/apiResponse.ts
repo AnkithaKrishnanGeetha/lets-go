@@ -32,11 +32,23 @@ export function rateLimitedResponse(
 
 /** 400 with one message per wrong field. Only paths and messages, never the submitted values. */
 export function validationErrorResponse(error: ZodError): Response {
-  const issues = error.issues.slice(0, MAX_ISSUES).map((issue) => ({
-    path: issue.path.join("."),
-    message: issue.message,
-  }));
-  return errorResponse(400, "invalid_request", issues[0].message, issues);
+  return issuesResponse(
+    error.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    })),
+  );
+}
+
+/**
+ * 400 with one message per field, at most 20 (MAX_ISSUES), for issues found by the server's own
+ * checks (for example Edit trip's past-days rule). The first message is the general one.
+ */
+export function issuesResponse(
+  issues: { path: string; message: string }[],
+): Response {
+  const shown = issues.slice(0, MAX_ISSUES);
+  return errorResponse(400, "invalid_request", shown[0].message, shown);
 }
 
 /**

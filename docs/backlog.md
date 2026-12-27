@@ -60,7 +60,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-2 | PR #32 review (task 11b) | Rate-limit retention | open |
 | B-3 | Review of task 11c | Plan B accept: repeat returns the wrong activity | fixed (task 11c rework) |
 | B-4 | Review of task 11c | Plan B accept: `now.day` not tied to the request's day | open |
-| B-5 | Re-review of task 11c | Plan B accept: `Bearer` scheme is case-sensitive | fixed (branch `task-refactor-authorization`) |
+| B-5 | Re-review of task 11c | Plan B accept: `Bearer` scheme is case-sensitive | fixed (PR #49) |
 | B-6 | Re-review of task 11c | Plan B accept: session-state queries not scoped by trip ID | open |
 | B-7 | Re-review of task 11c | Plan B accept: a missing request in the chain splits the session | open |
 | B-8 | PR #33 review (task 11c) | Refresh-chain walk and Postgres error unwrap are copied | open |
@@ -99,6 +99,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-41 | F33 planning (25 Dec 2026, owner decision) | Health endpoint has no rate limit | open (accepted for now) |
 | B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
 | B-43 | F33 PR review (25 Dec 2026) | Health check: a timed-out probe keeps waiting or running in the shared pool | open |
+| B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -138,7 +139,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** very low. The only caller, `apiClient.ts`, always sends `Bearer`. It would only matter for another client (a script, a test tool).
 - **Proposed fix:** match case-insensitively (`/^bearer (\S+)$/i`) and add a route test for `bearer` and `BEARER`.
 - **Where:** `src/app/api/v1/plan-b/[requestId]/accept/route.ts`.
-- **Status:** fixed (branch `task-refactor-authorization`, 25 Dec 2026): `bearerToken()` in `src/app/api/v1/_lib/` matches the scheme in any case, for both the accept and the admin route; unit test `bearerToken.test.ts`, admin route test now expects 200 for `bearer <key>`.
+- **Status:** fixed (PR #49, merged 25 Dec 2026): `bearerToken()` in `src/app/api/v1/_lib/` matches the scheme in any case, for both the accept and the admin route; unit test `bearerToken.test.ts`, admin route test now expects 200 for `bearer <key>`.
 
 ## B-6: The session-state queries are not scoped by trip ID
 
@@ -425,3 +426,11 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Proposed fix:** cancel the probe at the driver level, for this query only: run it on the shared pool's postgres.js client (`getDb().$client`) with `.signal(AbortSignal.timeout(5000))`. A queued probe is then removed from the queue, a running one gets a Postgres cancel request (log code `57014`, update `docs/deploy.md` section 9). Trip query timeouts stay unchanged. Let concurrent health calls share one probe (at most one per server instance). Tests: the signal is passed and fires at 5 s; against the local database, a `pg_sleep(30)` through the same cancellable helper is gone from `pg_stat_activity` after the limit; concurrent calls run one query.
 - **Where:** `src/server/health/checkHealth.ts`, `src/server/db/healthQueries.ts`.
 - **Status:** open (owner decision 25 Dec 2026: fix later).
+
+## B-44: Plan B: tapping the same choice again doesn't re-apply it after an edit undid it
+
+- **Problem:** `commitAccept` (`src/server/db/acceptQueries.ts`, the "unchanged" path) treats a repeated accept of the same option as already done whenever the session's accepted row still exists. Since C4 (Edit trip), a save from an outdated copy can change that row back ("the last save wins", today is editable). Example, trip 13–17 June, on 15 June: phone A accepts "Science museum" for today's 12:00 "Zoo"; phone B, opened before that, saves an edit with its old copy, so the row is "Zoo" again; Julia taps "Science museum" again in the same Plan B: the server answers "unchanged" with "Zoo" and doesn't apply the choice.
+- **Likelihood and impact:** low. It needs two devices editing the same day, one of them with a copy from before the Plan B. Julia can start a new Plan B, which works normally.
+- **Proposed fix:** reuse the "unchanged" answer only when the row still holds the chosen option (`isPlanB` and the option's `placeId`); otherwise apply the choice again to that same row by ID (no new row, no second "accepted" event, or a decision on counting it). Tests: accept, edit the row back by ID, accept the same option again → the row holds the option, still one row for today.
+- **Where:** `src/server/db/acceptQueries.ts`, `src/server/planb/acceptAfterEdit.db.test.ts`.
+- **Status:** open (owner decision 27 Dec 2026: fix later).

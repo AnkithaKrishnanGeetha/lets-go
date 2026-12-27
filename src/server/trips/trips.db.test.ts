@@ -27,6 +27,16 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       destination: { ...trip.destination, name: marker },
     });
 
+    // The trip as read back, minus the row IDs the database added (checked on their own below).
+    const withoutIds = (trip: Trip | undefined) =>
+      trip && {
+        ...trip,
+        activities: trip.activities.map(({ id, ...rest }) => {
+          expect(id).toMatch(/^[0-9a-f-]{36}$/);
+          return rest;
+        }),
+      };
+
     async function create(trip: Trip) {
       const result = await createTrip(tripNamed(trip));
       createdOwnerHashes.push(hashToken(result.ownerToken));
@@ -48,7 +58,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const found = await getTripByOwnerToken(ownerToken);
 
       expect(found).not.toBeNull();
-      expect(found?.trip).toEqual(tripNamed(sampleTrip));
+      expect(withoutIds(found?.trip)).toEqual(tripNamed(sampleTrip));
       expect(found?.deleteAfter).toBe("2030-09-16"); // end 16 Jun + 3 months
       expect(found?.shareToken).toBe(shareToken);
     });
@@ -110,7 +120,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       errorLog.mockRestore();
 
       expect(whileChanged?.shareToken).toBeNull();
-      expect(whileChanged?.trip).toEqual(tripNamed(sampleTrip)); // owner keeps the trip
+      expect(withoutIds(whileChanged?.trip)).toEqual(tripNamed(sampleTrip)); // owner keeps the trip
       expect(mismatchLines).toHaveLength(1);
       expect(await snapshot()).toEqual(before); // nothing was written
 

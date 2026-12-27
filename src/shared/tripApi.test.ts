@@ -3,6 +3,8 @@ import {
   createTripRequestSchema,
   createTripResponseSchema,
   getTripResponseSchema,
+  updateTripQuerySchema,
+  updateTripRequestSchema,
 } from "./tripApi";
 
 const trip = {
@@ -117,6 +119,67 @@ describe("getTripResponseSchema", () => {
     expect(
       getTripResponseSchema.safeParse({ ...valid, shareTokenHash: "abc" })
         .success,
+    ).toBe(false);
+  });
+});
+
+describe("updateTripRequestSchema and updateTripQuerySchema", () => {
+  const id1 = "11111111-1111-4111-8111-111111111111";
+  const id2 = "22222222-2222-4222-8222-222222222222";
+  const withActivities = (activities: object[]) => ({ ...trip, activities });
+
+  it("accepts a trip with and without activity ids", () => {
+    const parsed = updateTripRequestSchema.parse(
+      withActivities([
+        { id: id1, day: "2026-06-14", name: "Castle" },
+        { day: "2026-06-15", name: "Dinner" },
+      ]),
+    );
+    expect(parsed.activities[0].id).toBe(id1);
+    expect(parsed.activities[1].id).toBeUndefined();
+  });
+
+  it("refuses the same activity id twice, on the second one", () => {
+    const result = updateTripRequestSchema.safeParse(
+      withActivities([
+        { id: id1, day: "2026-06-14", name: "Castle" },
+        { id: id1, day: "2026-06-15", name: "Copy" },
+        { id: id2, day: "2026-06-15", name: "Other" },
+      ]),
+    );
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].path).toEqual(["activities", 1, "id"]);
+  });
+
+  it("refuses the same id twice even when one copy is in upper case", () => {
+    const result = updateTripRequestSchema.safeParse(
+      withActivities([
+        { id: id1, day: "2026-06-14", name: "Castle" },
+        { id: id1.toUpperCase(), day: "2026-06-15", name: "Copy" },
+      ]),
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it("refuses an id that is not a uuid, and keeps the trip rules", () => {
+    expect(
+      updateTripRequestSchema.safeParse(
+        withActivities([{ id: "row-1", day: "2026-06-14", name: "Castle" }]),
+      ).success,
+    ).toBe(false);
+    expect(
+      updateTripRequestSchema.safeParse({ ...trip, endDate: "2026-06-30" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("needs today as a real date", () => {
+    expect(
+      updateTripQuerySchema.safeParse({ today: "2026-06-15" }).success,
+    ).toBe(true);
+    expect(updateTripQuerySchema.safeParse({}).success).toBe(false);
+    expect(
+      updateTripQuerySchema.safeParse({ today: "15.06.2026" }).success,
     ).toBe(false);
   });
 });

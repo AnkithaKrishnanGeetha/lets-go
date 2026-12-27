@@ -76,6 +76,15 @@ describe("getTripByOwnerToken, share token check", () => {
     };
   }
 
+  // sampleTrip as read back: each activity with the ID of its row.
+  const sampleWithIds = {
+    ...sampleTrip,
+    activities: sampleTrip.activities.map((activity, index) => ({
+      id: `activity-${index}`,
+      ...activity,
+    })),
+  };
+
   const mismatchLogs = () =>
     log.mock.calls.filter(([, event]) => event === "share_token_mismatch");
 
@@ -119,7 +128,7 @@ describe("getTripByOwnerToken, share token check", () => {
     const result = await getTripByOwnerToken(owner.token);
 
     expect(result?.shareToken).toBe(share);
-    expect(result?.trip).toEqual(sampleTrip);
+    expect(result?.trip).toEqual(sampleWithIds);
     expect(result?.deleteAfter).toBe("2030-09-16");
     expect(mismatchLogs()).toHaveLength(0);
   });
@@ -137,7 +146,7 @@ describe("getTripByOwnerToken, share token check", () => {
     const result = await getTripByOwnerToken(owner.token);
 
     expect(result?.shareToken).toBeNull();
-    expect(result?.trip).toEqual(sampleTrip);
+    expect(result?.trip).toEqual(sampleWithIds);
     expect(result?.deleteAfter).toBe("2030-09-16");
     expect(mismatchLogs()).toHaveLength(1);
   });

@@ -7,6 +7,7 @@ import {
   getTrip,
   getWeather,
   searchPlaces,
+  updateTrip,
 } from "./apiClient";
 
 const fetchMock = vi.fn();
@@ -131,6 +132,70 @@ describe("createTrip", () => {
       ),
     );
     await expect(createTrip(trip)).rejects.toMatchObject({ issues });
+  });
+});
+
+describe("updateTrip", () => {
+  it("F1: sends PATCH with the trip as JSON and today in the query, and returns the saved trip", async () => {
+    const saved = {
+      trip,
+      deleteAfter: "2030-09-16",
+      shareToken: tokens.shareToken,
+    };
+    fetchMock.mockResolvedValue(json(saved));
+
+    expect(await updateTrip(tokens.ownerToken, trip, "2030-06-15")).toEqual(
+      saved,
+    );
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`/api/v1/trips/${tokens.ownerToken}?today=2030-06-15`);
+    expect(init.method).toBe("PATCH");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(init.body)).toMatchObject({ startDate: "2030-06-14" });
+  });
+
+  it("F2: keeps the field messages of a 400, like createTrip", async () => {
+    const issues = [
+      {
+        path: "activities.0.day",
+        message: "Activities on past days can't be changed",
+      },
+    ];
+    fetchMock.mockResolvedValue(
+      json(
+        {
+          error: {
+            code: "invalid_request",
+            message: issues[0].message,
+            issues,
+          },
+        },
+        400,
+      ),
+    );
+    await expect(
+      updateTrip(tokens.ownerToken, trip, "2030-06-15"),
+    ).rejects.toMatchObject({
+      status: 400,
+      issues,
+    });
+  });
+
+  it("F2: no connection gives the offline message; a 404 stays an error", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(
+      updateTrip(tokens.ownerToken, trip, "2030-06-15"),
+    ).rejects.toMatchObject({
+      status: 0,
+      message:
+        "We couldn't reach the server. Check your connection and try again.",
+    });
+    fetchMock.mockResolvedValue(
+      json({ error: { code: "not_found", message: "gone" } }, 404),
+    );
+    await expect(
+      updateTrip(tokens.ownerToken, trip, "2030-06-15"),
+    ).rejects.toBeInstanceOf(ApiClientError);
   });
 });
 

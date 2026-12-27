@@ -29,3 +29,31 @@ export const getTripResponseSchema = z.strictObject({
   shareToken: tokenSchema.nullable(),
 });
 export type GetTripResponse = z.infer<typeof getTripResponseSchema>;
+
+/**
+ * PATCH /api/v1/trips/{ownerToken}?today=YYYY-MM-DD (REQ-1.6): the body is the edited trip, the
+ * same shape as for create, so the server's field messages carry the same paths as the form's.
+ * An activity's `id` may appear only once. The answer is a GetTripResponse: the trip as saved,
+ * with every activity's id.
+ */
+export const updateTripRequestSchema = tripSchema.superRefine((trip, ctx) => {
+  const seen = new Set<string>();
+  trip.activities.forEach((activity, index) => {
+    if (activity.id === undefined) return;
+    if (seen.has(activity.id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["activities", index, "id"],
+        message: "An activity can appear only once",
+      });
+    }
+    seen.add(activity.id);
+  });
+});
+export type UpdateTripRequest = z.infer<typeof updateTripRequestSchema>;
+
+/**
+ * PATCH /api/v1/trips/{ownerToken}?today=: the device's date. It decides which days are in the
+ * past and so can't be changed (same limit as F20: the device's date, not the destination's).
+ */
+export const updateTripQuerySchema = z.strictObject({ today: isoDateSchema });

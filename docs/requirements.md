@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.29 · 25 December 2026 (see change log at the end)
+Version 1.30 · 27 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -183,7 +183,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** a day has no activities **when** it's shown **then** the card says "No plans yet".
 - **Given** I tap a day card **when** it opens **then** I go to the daily view for that day (REQ-3.1).
 - **Given** today is within the trip dates **when** the overview loads **then** today's card is highlighted.
-- **Given** I'm on the owner link **when** the overview loads **then** I see the buttons "Edit trip" (REQ-1.6) and, when today is within the trip dates, **"Open today"** (opens today's daily view). Sharing and deleting are on the Share and Settings tabs (REQ-1.7).
+- **Given** I'm on the owner link **when** the overview loads **then** I see the buttons "Edit trip" (REQ-1.6; only while the trip hasn't ended) and, when today is within the trip dates, **"Open today"** (opens today's daily view). Sharing and deleting are on the Share and Settings tabs (REQ-1.7).
 
 **Constraints**
 - A separate view from the daily view.
@@ -200,7 +200,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 ### REQ-1.6 Edit trip
 
-**User story:** As a traveller, I want to edit my trip at any time, so that it stays correct when details change.
+**User story:** As a traveller, I want to edit my trip before and during the trip, so that it stays correct when details change.
 
 **Acceptance criteria**
 - **Given** I'm on the owner link **when** I tap "Edit trip" **then** I can change destination, dates, number of adults, children's ages, transport and activities (add, edit, delete).
@@ -209,11 +209,18 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I shorten the dates and days with activities would be removed **when** I tap "Save trip" **then** I see "X activities on removed days will be deleted. Continue?" with "Continue" and "Cancel" (for one: "1 activity on removed days will be deleted. Continue?").
 - **Given** I change the destination **when** I tap "Save trip" **then** I see the note "Activity places may no longer match the new destination. Please check your activities."
 - **Given** I change the end date **when** the trip is saved **then** the deletion date is recalculated (REQ-4.4).
-- **Given** I tap "Cancel" **when** editing **then** nothing changes.
+- **Given** I tap "Cancel" **when** editing **then** nothing changes, and I'm back on the trip overview.
+- **Given** the trip has started **when** I edit it **then** the start date and the activities on days before today are shown but can't be changed, deleted or added to; today and later days can be edited as usual, and the end date can't be set before today. Destination, group and transport can still be changed.
+- **Given** the trip has ended (today is after the end date) **when** I open the trip **then** "Edit trip" isn't offered; the trip can still be viewed, shared and deleted.
+- **Given** the trip hasn't started **when** I edit it **then** the start date can't be set before today.
 
 **Constraints**
 - Owner link only.
-- Reuses the form and validation from REQ-1.4 (without the text box in the MVP); the same limits apply.
+- Reuses the form and validation from REQ-1.4 (without the text box in the MVP); the same limits apply, except that the rule "the start date can't be more than 14 days in the past" is replaced by the past-days rule above.
+- The edit screen has no tab bar (REQ-1.7): "Cancel" and "Save trip" leave it.
+- The server checks the past-days rule too and refuses a change to past days; "today" is the device's date (same limit as follow-up F20).
+- The automatic-deletion choice (Settings, REQ-4.4) and the accommodation aren't part of the edit; saving keeps them as they are.
+- Saving keeps each activity's identity: an unchanged or changed activity stays the same activity, so a Plan B made today still replaces the right activity after an edit.
 
 **Edge cases**
 - Two people edit on two devices at the same time → the last save wins.
@@ -235,7 +242,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 - **Given** I tap **Trip** **when** the tab opens **then** I see the trip overview (REQ-1.5).
 - **Given** I tap **Share** **when** the tab opens **then** I see the Share tab (REQ-4.2).
 - **Given** I tap **Settings** **when** the tab opens **then** I see the automatic-deletion switch with the deletion date (REQ-4.4), a link to the privacy notice (REQ-4.3) and "Delete trip" (REQ-4.5).
-- **Given** I'm on the landing page, the Create trip screen or the privacy page **when** it loads **then** there is no tab bar.
+- **Given** I'm on the landing page, the Create trip screen, the Edit trip screen or the privacy page **when** it loads **then** there is no tab bar.
 
 **Constraints**
 - Owner link: 4 tabs; share link: 2 tabs. The backend still enforces owner vs share access.
@@ -732,6 +739,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 42 | Operations get their own epic (E5). REQ-5.1: a public health endpoint `GET /api/v1/health` checks the database (`select 1`, 5 s limit) and answers 200 or 503 with only a status, no rate limit; a daily GitHub Actions workflow checks production and emails the owner on failure. No new outside service; the preview environment stays a hand check (follow-up F33, owner decision). (25 Dec 2026) |
 | 43 | REQ-5.2: a system dashboard at `/system` for the owner, behind an owner key sent in the `Authorization: Bearer` header; the server keeps only its SHA-256 hash (`ADMIN_KEY_HASH`) and the dashboard is off when it is not set. Counts only, no trip content; the graph shows trips saved and Plan B requests per UTC day for 14 days; rate limits are shown as configured values. A dashboard of Plan B reasons is a later feature (backlog F34). (25 Dec 2026, owner decision, F35) It opens from a "System" link in the footer of every page, next to "Privacy" (REQ-1.1); without the key the page shows only the key field (owner decision, 25 Dec 2026). |
 | 44 | REQ-1.6: the removed-days warning uses the singular for one activity ("1 activity on removed days will be deleted. Continue?"), the plural otherwise. Nothing is counted when a trip date is missing or not a real date, or the end is before the start (the form's own checks report those); activities without a real day are never counted (C4 slice 1, owner decision, 25 Dec 2026). |
+| 45 | REQ-1.6 (C4 slices 2 and 3, owner decisions, 27 Dec 2026): past days of a trip can't be edited; today and later days can. Once the trip has started, the start date and the activities before today are locked, and the end date can't be before today; destination, group and transport stay editable. An ended trip can't be edited. This replaces the 14-days-in-the-past rule for editing. The server checks the rule too, with the device's date sent as `today`. Activities carry an `id`; a save updates them by ID (changed rows are updated, new ones added, removed ones deleted) and never deletes and re-inserts them, so Plan B requests keep pointing at the right activity. The automatic-deletion choice and the accommodation aren't edited here and are kept. The Edit trip screen has no tab bar (REQ-1.7). |
 
 ---
 
@@ -769,3 +777,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |
 | 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |
 | 1.29 | 25 Dec 2026 | C4 slice 1 (owner decision): REQ-1.6 removed-days warning says "1 activity" for one; decision log #44 |
+| 1.30 | 27 Dec 2026 | C4 slices 2 and 3 (owner decisions): REQ-1.6 past days locked, today editable, ended trip not editable, start date not before today, Cancel returns to the overview, edits keep each activity's identity; REQ-1.5 "Edit trip" only until the trip ends; REQ-1.7 no tab bar on the Edit trip screen; decision log #45 |

@@ -207,7 +207,11 @@ export async function commitAccept(
         requestId: commit.requestId,
         optionId: option.id,
       });
-      return { kind: "accepted" as const, activity };
+      // With the row's ID, exactly as a repeat tap reads it back (rowToActivity), so both answers match.
+      return {
+        kind: "accepted" as const,
+        activity: { ...activity, id: row.id },
+      };
     });
   } catch (error) {
     if (isTripGone(error)) return { kind: "gone" };
