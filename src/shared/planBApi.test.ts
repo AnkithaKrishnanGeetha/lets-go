@@ -101,7 +101,33 @@ describe("planBRequestSchema", () => {
 });
 
 describe("planBResponseSchema", () => {
-  const response = { requestId, options: [option], refreshCount: 0 };
+  const response = {
+    requestId,
+    affectedActivity: null,
+    options: [option],
+    refreshCount: 0,
+  };
+
+  it("names the activity the options replace (with its id), or null; never leaves it out (decision #46)", () => {
+    const lunch = {
+      id: "11111111-1111-4111-8111-111111111111",
+      day: "2030-06-14",
+      time: "13:00",
+      name: "Lunch",
+      type: "unknown",
+      isPlanB: false,
+    };
+    expect(
+      planBResponseSchema.safeParse({ ...response, affectedActivity: lunch })
+        .success,
+    ).toBe(true);
+    expect(
+      planBResponseSchema.safeParse({
+        ...response,
+        affectedActivity: undefined,
+      }).success,
+    ).toBe(false);
+  });
 
   it("accepts 0 to 3 options, with the optional 'Already planned' note", () => {
     expect(planBResponseSchema.safeParse(response).success).toBe(true);
@@ -142,7 +168,29 @@ describe("acceptPlanBRequestSchema", () => {
   const accept = {
     optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
     now: { day: "2030-06-14", time: "10:30" },
+    affectedActivityId: null,
   };
+
+  it("needs the replacement the confirmation showed: an activity id or null (decision #46)", () => {
+    expect(
+      acceptPlanBRequestSchema.safeParse({
+        ...accept,
+        affectedActivityId: "11111111-1111-4111-8111-111111111111",
+      }).success,
+    ).toBe(true);
+    expect(
+      acceptPlanBRequestSchema.safeParse({
+        ...accept,
+        affectedActivityId: undefined,
+      }).success,
+    ).toBe(false);
+    expect(
+      acceptPlanBRequestSchema.safeParse({
+        ...accept,
+        affectedActivityId: "lunch",
+      }).success,
+    ).toBe(false);
+  });
 
   it("accepts an option ID and the device's day and time", () => {
     expect(acceptPlanBRequestSchema.safeParse(accept).success).toBe(true);

@@ -117,19 +117,34 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       );
       expect(result.kind).toBe("saved");
     }
-    const waitingOnLocks = async () =>
+    /**
+     * How many sessions wait, directly or through another waiter, on THIS test's blocker. Only
+     * those count: other test files running at the same time may wait on their own locks.
+     */
+    const waitingOn = async (blockerPid: number) =>
       Number(
         (
           await getDb().execute<{ n: string }>(
-            sql`select count(*) as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+            sql`with recursive waiting as (
+                  select pid from pg_stat_activity
+                  where ${blockerPid} = any(pg_blocking_pids(pid))
+                  union
+                  select a.pid from pg_stat_activity a
+                  join waiting w on w.pid = any(pg_blocking_pids(a.pid))
+                )
+                select count(*) as n from waiting`,
           )
         )[0].n,
       );
-    const waitUntilWaiting = async (count: number) => {
-      for (let i = 0; i < 200 && (await waitingOnLocks()) < count; i += 1) {
+    const waitUntilWaiting = async (blockerPid: number, count: number) => {
+      for (
+        let i = 0;
+        i < 300 && (await waitingOn(blockerPid)) < count;
+        i += 1
+      ) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      expect(await waitingOnLocks()).toBeGreaterThanOrEqual(count);
+      expect(await waitingOn(blockerPid)).toBeGreaterThanOrEqual(count);
     };
     const todaysRows = async (tripId: string) =>
       (
@@ -150,6 +165,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: first.id,
             now,
+            affectedActivityId: response.affectedActivity?.id ?? null,
           })
         ).kind,
       ).toBe("ok");
@@ -174,6 +190,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: second.id,
             now,
+            affectedActivityId: castle.id,
           })
         ).kind,
       ).toBe("ok");
@@ -197,6 +214,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: response.options[0].id,
             now,
+            affectedActivityId: response.affectedActivity?.id ?? null,
           })
         ).kind,
       ).toBe("ok");
@@ -209,9 +227,10 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       });
     });
 
-    it("C3: deleting the activity a Plan B points to empties the link; accepting then adds the place, without an error", async () => {
+    it("C3: the activity the options were shown for is deleted: Confirm is refused, nothing is added (decision #46)", async () => {
       const { ownerToken, tripId } = await newTrip();
       const response = await plan(ownerToken);
+      expect(response.affectedActivity?.name).toBe("Castle");
       const current = await getTripByOwnerToken(ownerToken);
       if (!current) throw new Error("trip gone");
 
@@ -232,21 +251,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .where(eq(planBRequests.id, response.requestId));
       expect(session.affectedActivityId).toBeNull();
 
-      expect(
-        (
-          await acceptPlanB(ownerToken, response.requestId, {
-            optionId: response.options[0].id,
-            now,
-          })
-        ).kind,
-      ).toBe("ok");
-      const rows = await todaysRows(tripId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        name: response.options[0].name,
-        isPlanB: true,
+      const result = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
       });
+      expect(result).toEqual({
+        kind: "invalid",
+        path: "affectedActivityId",
+        message:
+          "Your plan changed while you were choosing. Please look for Plan B again.",
+      });
+      expect(await todaysRows(tripId)).toHaveLength(0);
     });
+
     it("an edit that deletes the target while Plan B is searching gives a clear retry answer, not a crash", async () => {
       const { ownerToken, tripId } = await newTrip();
       // A provider that is slow on purpose: while it "searches", the owner deletes the Castle.
@@ -298,6 +316,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       let release = () => {};
       const released = new Promise<void>((resolve) => (release = resolve));
       let held = () => {};
+      let blockerPid = 0;
       const isHeld = new Promise<void>((resolve) => (held = resolve));
       const blocker = getDb().transaction(async (tx) => {
         await tx
@@ -305,6 +324,10 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           .from(activities)
           .where(eq(activities.id, castle.id))
           .for("update");
+        const [me] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        blockerPid = Number(me.pid);
         held();
         await released;
       });
@@ -320,26 +343,28 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         },
         today,
       );
-      await waitUntilWaiting(1);
+      await waitUntilWaiting(blockerPid, 1);
       const accept = acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
       });
-      await waitUntilWaiting(2);
+      await waitUntilWaiting(blockerPid, 2);
       release();
       await blocker;
 
       const [edited, accepted] = await Promise.all([edit, accept]);
       expect(edited.kind).toBe("saved");
-      expect(accepted.kind).toBe("ok");
-      // The edit came first (Castle deleted, link emptied), so the accept added its place as a new row.
-      const rows = await todaysRows(tripId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        name: response.options[0].name,
-        isPlanB: true,
+      // The edit came first (Castle deleted): the confirmation showed the Castle, so the accept is
+      // refused instead of failing (no deadlock) or adding something the screen didn't show.
+      expect(accepted).toEqual({
+        kind: "invalid",
+        path: "affectedActivityId",
+        message:
+          "Your plan changed while you were choosing. Please look for Plan B again.",
       });
-      expect(rows[0].id).not.toBe(castle.id);
+      expect(await todaysRows(tripId)).toHaveLength(0);
+      expect(castle.id).toBeTruthy();
     });
     it("an edit that moves the trip start past today while an accept waits: the accept is refused, the trip stays readable", async () => {
       const { ownerToken, tripId } = await newTrip();
@@ -353,6 +378,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       let release = () => {};
       const released = new Promise<void>((resolve) => (release = resolve));
       let held = () => {};
+      let blockerPid = 0;
       const isHeld = new Promise<void>((resolve) => (held = resolve));
       const blocker = getDb().transaction(async (tx) => {
         await tx
@@ -360,6 +386,10 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           .from(trips)
           .where(eq(trips.id, tripId))
           .for("no key update");
+        const [me] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        blockerPid = Number(me.pid);
         held();
         await released;
       });
@@ -374,12 +404,13 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         },
         today,
       );
-      await waitUntilWaiting(1);
+      await waitUntilWaiting(blockerPid, 1);
       const accept = acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
       });
-      await waitUntilWaiting(2);
+      await waitUntilWaiting(blockerPid, 2);
       release();
       await blocker;
 
@@ -409,7 +440,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     const allRows = (tripId: string) =>
       getDb().select().from(activities).where(eq(activities.tripId, tripId));
 
-    it("options shown, an edit moves the Castle to tomorrow, accept: tomorrow's Castle stays, the choice is added for today", async () => {
+    it("options shown, an edit moves the Castle to tomorrow, Confirm: refused, tomorrow's Castle stays untouched", async () => {
       const { ownerToken, tripId } = await newTrip();
       const response = await plan(ownerToken);
       await moveTo(ownerToken, "Castle", "2030-06-15");
@@ -417,9 +448,15 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const accepted = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
       });
 
-      expect(accepted.kind).toBe("ok");
+      expect(accepted).toEqual({
+        kind: "invalid",
+        path: "affectedActivityId",
+        message:
+          "Your plan changed while you were choosing. Please look for Plan B again.",
+      });
       const rows = await allRows(tripId);
       expect(rows).toContainEqual(
         expect.objectContaining({
@@ -428,12 +465,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           isPlanB: false,
         }),
       );
-      expect(rows.filter((r) => r.day === today)).toEqual([
-        expect.objectContaining({
-          name: response.options[0].name,
-          isPlanB: true,
-        }),
-      ]);
+      expect(rows.filter((r) => r.day === today)).toHaveLength(0);
     });
 
     it("an edit moves the Castle to tomorrow while Plan B searches: the request answers 'plan changed' and saves nothing", async () => {
@@ -461,36 +493,35 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       ).toHaveLength(0);
     });
 
-    it("accept, an edit moves that choice to the 16th, choose another card: the moved activity stays, the new choice is added for today", async () => {
+    it("accept, an edit moves that choice to the 16th, choose another card: refused, the moved activity stays", async () => {
       const { ownerToken, tripId } = await newTrip();
       const response = await plan(ownerToken);
       const [first, second] = response.options;
-      expect(
-        (
-          await acceptPlanB(ownerToken, response.requestId, {
-            optionId: first.id,
-            now,
-          })
-        ).kind,
-      ).toBe("ok");
+      const chosen = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: first.id,
+        now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
+      });
+      if (chosen.kind !== "ok") throw new Error(chosen.kind);
       await moveTo(ownerToken, first.name, "2030-06-16");
 
-      expect(
-        (
-          await acceptPlanB(ownerToken, response.requestId, {
-            optionId: second.id,
-            now,
-          })
-        ).kind,
-      ).toBe("ok");
+      const again = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: second.id,
+        now,
+        affectedActivityId: chosen.activity.id ?? null,
+      });
 
+      expect(again).toEqual({
+        kind: "invalid",
+        path: "affectedActivityId",
+        message:
+          "Your plan changed while you were choosing. Please look for Plan B again.",
+      });
       const rows = await allRows(tripId);
       expect(rows).toContainEqual(
         expect.objectContaining({ name: first.name, day: "2030-06-16" }),
       );
-      expect(rows.filter((r) => r.day === today)).toEqual([
-        expect.objectContaining({ name: second.name, isPlanB: true }),
-      ]);
+      expect(rows.filter((r) => r.day === today)).toHaveLength(0);
     });
 
     it("a refresh after a choice that an edit moved to another day names no activity (Plan B only replaces today's)", async () => {
@@ -502,6 +533,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: first.id,
             now,
+            affectedActivityId: response.affectedActivity?.id ?? null,
           })
         ).kind,
       ).toBe("ok");
@@ -522,17 +554,24 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(saved.affectedActivityId).toBeNull();
     });
 
-    it("a pop-up left open overnight: confirming the next morning never changes yesterday's activity", async () => {
+    it("a pop-up left open overnight: confirming the next morning is refused and never changes yesterday's activity", async () => {
       const { ownerToken, tripId } = await newTrip();
       const response = await plan(ownerToken); // on the 14th, for the Castle
+      const before = await allRows(tripId);
       const nextMorning = { day: "2030-06-15", time: "08:00" };
 
       const accepted = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now: nextMorning,
+        affectedActivityId: response.affectedActivity?.id ?? null,
       });
 
-      expect(accepted.kind).toBe("ok");
+      expect(accepted).toEqual({
+        kind: "invalid",
+        path: "affectedActivityId",
+        message:
+          "Your plan changed while you were choosing. Please look for Plan B again.",
+      });
       const rows = await allRows(tripId);
       expect(rows).toContainEqual(
         expect.objectContaining({
@@ -542,14 +581,9 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           isPlanB: false,
         }),
       );
-      expect(rows).toContainEqual(
-        expect.objectContaining({
-          name: response.options[0].name,
-          day: "2030-06-15",
-          isPlanB: true,
-        }),
-      );
+      expect(rows).toEqual(before); // nothing changed, nothing added
     });
+
     for (const change of ["moved to tomorrow", "deleted"] as const) {
       it(`the Castle is ${change}, the recovered search names today's next activity (Lunch): Confirm replaces Lunch, the Castle stays as the edit left it`, async () => {
         const lunch: Activity = {
@@ -605,6 +639,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           {
             optionId: recovered.response.options[0].id,
             now,
+            affectedActivityId: recovered.response.affectedActivity?.id ?? null,
           },
         );
 
@@ -639,6 +674,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           {
             optionId: recovered.response.options[1].id,
             now,
+            affectedActivityId: lunchRow.id,
           },
         );
         expect(changed.kind).toBe("ok");
@@ -650,5 +686,153 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         ]);
       });
     }
+    it("finding case 1: a search that names no activity says which one it chose (Lunch); a Confirm that showed anything else is refused", async () => {
+      const lunch: Activity = {
+        day: today,
+        time: "13:00",
+        name: "Lunch",
+        type: "unknown",
+        isPlanB: false,
+      };
+      const { ownerToken, tripId } = await newTrip([lunch]);
+      await moveTo(ownerToken, "Castle", "2030-06-15");
+      const lunchRow = (await todaysRows(tripId)).find(
+        (r) => r.name === "Lunch",
+      )!;
+
+      const response = await plan(ownerToken); // names no activity: the server takes the next one
+      expect(response.affectedActivity).toMatchObject({
+        id: lunchRow.id,
+        name: "Lunch",
+      });
+
+      // A screen that showed "Ideas for now" (null) is refused: it never said Lunch would change.
+      const silent = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivityId: null,
+      });
+      expect(silent).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivityId",
+      });
+      expect((await todaysRows(tripId)).map((r) => r.name)).toEqual(["Lunch"]);
+
+      // The screen that showed "This replaces Lunch (13:00)" gets exactly that.
+      const shown = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivityId: lunchRow.id,
+      });
+      expect(shown.kind).toBe("ok");
+      expect(await todaysRows(tripId)).toEqual([
+        expect.objectContaining({
+          id: lunchRow.id,
+          name: response.options[0].name,
+          isPlanB: true,
+        }),
+      ]);
+    });
+
+    it("finding case 2: after a recovered refresh about Lunch, an older card shown for the Castle can't replace Lunch", async () => {
+      const lunch: Activity = {
+        day: today,
+        time: "13:00",
+        name: "Lunch",
+        type: "unknown",
+        isPlanB: false,
+      };
+      const { ownerToken, tripId } = await newTrip([lunch]);
+      const first = await plan(ownerToken); // "Instead of: Castle"
+      expect(first.affectedActivity?.name).toBe("Castle");
+      await moveTo(ownerToken, "Castle", "2030-06-15");
+      const recovered = await requestPlanB(
+        ownerToken,
+        { ...request, refreshOfRequestId: first.requestId },
+        {
+          ...providers,
+          findCandidates: async () => [...places, place("p-museum2", "museum")],
+        },
+      );
+      if (recovered.kind !== "ok") throw new Error(recovered.kind);
+      expect(recovered.response.affectedActivity?.name).toBe("Lunch");
+
+      // "Earlier options": a card of the first set, which showed the Castle.
+      const older = await acceptPlanB(ownerToken, first.requestId, {
+        optionId: first.options[0].id,
+        now,
+        affectedActivityId: first.affectedActivity?.id ?? null,
+      });
+
+      expect(older).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivityId",
+      });
+      const rows = await allRows(tripId);
+      expect(rows).toContainEqual(
+        expect.objectContaining({ name: "Lunch", day: today, isPlanB: false }),
+      );
+      expect(rows).toContainEqual(
+        expect.objectContaining({ name: "Castle", day: "2030-06-15" }),
+      );
+    });
+    it("B-44: an outdated edit turns the chosen row back into the Castle; choosing the same option again applies it again (same row, no second accept event)", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      const response = await plan(ownerToken);
+      const option = response.options[0];
+      const chosen = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: option.id,
+        now,
+        affectedActivityId: response.affectedActivity?.id ?? null,
+      });
+      if (chosen.kind !== "ok") throw new Error(chosen.kind);
+      const chosenId = chosen.activity.id!;
+
+      // A save from an outdated copy: the row (same id) is the Castle again.
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+      const undone = await updateTrip(
+        ownerToken,
+        {
+          ...current.trip,
+          activities: current.trip.activities.map((a) =>
+            a.id === chosenId
+              ? {
+                  id: chosenId,
+                  day: today,
+                  time: "10:00",
+                  name: "Castle",
+                  type: "outdoor",
+                  isPlanB: false,
+                }
+              : a,
+          ),
+        },
+        today,
+      );
+      expect(undone.kind).toBe("saved");
+
+      const again = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: option.id,
+        now,
+        affectedActivityId: chosenId,
+      });
+
+      expect(again.kind).toBe("ok");
+      expect(await todaysRows(tripId)).toEqual([
+        expect.objectContaining({
+          id: chosenId,
+          name: option.name,
+          isPlanB: true,
+        }),
+      ]);
+      const accepted = await getDb()
+        .select()
+        .from(events)
+        .where(eq(events.requestId, response.requestId));
+      expect(accepted.filter((e) => e.type === "plan_b_accepted")).toHaveLength(
+        1,
+      );
+    });
   },
 );

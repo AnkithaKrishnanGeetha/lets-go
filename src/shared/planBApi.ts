@@ -47,6 +47,12 @@ export type PlanBOption = z.infer<typeof planBOptionSchema>;
 /** The new request's ID (used to accept an option or to refresh) and 0-3 checked options. */
 export const planBResponseSchema = z.strictObject({
   requestId: z.uuid(),
+  /**
+   * The activity these options would replace, with its id, or null: a choice is then added to
+   * today's plan. The screen shows exactly this ("Instead of: …" / "Ideas for now") and sends its
+   * id back when confirming (REQ-2.6, decision log #46).
+   */
+  affectedActivity: activitySchema.nullable(),
   options: z.array(planBOptionSchema).max(3),
   /** How many times "Show other options" was used in this session (0-3). */
   refreshCount: z.number().int().min(0).max(MAX_REFRESHES),
@@ -62,6 +68,12 @@ export type PlanBResponse = z.infer<typeof planBResponseSchema>;
 export const acceptPlanBRequestSchema = z.strictObject({
   optionId: z.uuid(),
   now: z.strictObject({ day: isoDateSchema, time: localTimeSchema }),
+  /**
+   * The activity the confirmation showed it would replace: the set's `affectedActivity`, or, after
+   * a choice in this session, that Plan B activity. Null: it showed "added to today's plan". The
+   * server refuses the save when its target is no longer this one (REQ-2.6, decision log #46).
+   */
+  affectedActivityId: z.uuid().nullable(),
 });
 export type AcceptPlanBRequest = z.infer<typeof acceptPlanBRequestSchema>;
 

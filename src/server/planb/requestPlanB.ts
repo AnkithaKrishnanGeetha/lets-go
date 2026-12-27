@@ -189,7 +189,14 @@ export const requestPlanB = traced(
 
     return {
       kind: "ok",
-      response: toResponse(requestId, refreshCount, found, trip, request),
+      response: toResponse(
+        requestId,
+        refreshCount,
+        found,
+        trip,
+        request,
+        affected.activity ?? null,
+      ),
     };
   },
 );
@@ -227,9 +234,11 @@ function toResponse(
   found: Option[],
   trip: Trip,
   request: PlanBRequest,
+  affected: Activity | null,
 ): PlanBResponse {
   return {
     requestId,
+    affectedActivity: affected,
     refreshCount,
     options: found.map((option) => {
       const alreadyPlanned = findAlreadyPlanned(
@@ -256,8 +265,18 @@ async function replaySavedRefresh(
 ): Promise<RequestPlanBResult> {
   if (saved.disruptionType !== request.disruption.type) return alreadyRefreshed;
   const found = await findStoredOptions(saved.id);
+  // The saved request's own target as it is now (null when it was deleted since).
+  const affected =
+    trip.activities.find((a) => a.id === saved.affectedActivityId) ?? null;
   return {
     kind: "ok",
-    response: toResponse(saved.id, saved.refreshCount, found, trip, request),
+    response: toResponse(
+      saved.id,
+      saved.refreshCount,
+      found,
+      trip,
+      request,
+      affected,
+    ),
   };
 }

@@ -1,6 +1,6 @@
 # Let's Go? – MVP Requirements
 
-Version 1.30 · 27 December 2026 (see change log at the end)
+Version 1.31 · 27 December 2026 (see change log at the end)
 Input: `LetsGo_MVP_Backlog.docx` ("Now" items)
 Scope: **what** must be built. Technical design (`design.md`) and implementation steps (`tasks.md`) are separate documents.
 
@@ -413,7 +413,9 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **User story:** As a traveller, I want to accept an option and have my plan updated, so that my trip stays accurate.
 
 **Acceptance criteria**
-- **Given** options are shown **when** I tap "Choose this" on an option **then** I see a confirmation titled "Choose this place?" with the place name and "Please check any booked activities yourself", with "Confirm" and "Cancel".
+- **Given** options are shown **when** they appear **then** each set of options says what a choice would replace: "Instead of: [activity]", or "Ideas for now" when it would be added. This is the activity the server chose for that set, not a guess of the screen.
+- **Given** options are shown **when** I tap "Choose this" on an option **then** I see a confirmation titled "Choose this place?" with the place name, what the choice does ("This replaces [activity] ([time])." or "This is added to today's plan.") and "Please check any booked activities yourself", with "Confirm" and "Cancel". Confirm does exactly what the confirmation said.
+- **Given** the plan changed after the options were shown (an edit moved, deleted or changed the activity the confirmation named, or the day changed) **when** I tap "Confirm" **then** nothing is saved and I see "Your plan changed while you were choosing. Please look for Plan B again."; the next search reloads the plan first.
 - **Given** I confirm **when** the Plan B was for an affected activity **then** that activity is **replaced** by the option, at the current time. **All other activities stay unchanged.**
 - **Given** I confirm **when** the day was empty or no activity was affected **then** the option is **added** as a new activity at the current time.
 - **Given** the update is saved **when** I return to the daily view **then** the new activity is shown and marked "Plan B", and the share link shows the same change.
@@ -432,7 +434,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 **Edge cases**
 - Trip deleted in the meantime → "This trip no longer exists."
 - The update is saved but the day cannot be reloaded (network gone right after Confirm) → the toast says "Plan updated. Reload the page to see it." instead.
-- Choosing the option that is already chosen changes nothing, as long as its activity is still in the plan. If the traveller deleted that activity, choosing the option again adds it again.
+- Choosing the option that is already chosen changes nothing, as long as its activity still holds that choice. If an edit changed that activity back, choosing the option again applies it again to the same activity (counted once). If the traveller deleted that activity, choosing the option again adds it again.
 - A Plan B session is the first options and every "Show other options" that followed from them. The session continues when the pop-up is closed and reopened with "Change of plan?" (also after a choice), until "Change reason", "Change location" or a page reload; a new session then starts, and if it affects the activity of the earlier choice, that activity is replaced as usual.
 - Choosing in an old tab of an earlier session overwrites a newer change to the same activity: the last choice wins.
 
@@ -741,6 +743,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 43 | REQ-5.2: a system dashboard at `/system` for the owner, behind an owner key sent in the `Authorization: Bearer` header; the server keeps only its SHA-256 hash (`ADMIN_KEY_HASH`) and the dashboard is off when it is not set. Counts only, no trip content; the graph shows trips saved and Plan B requests per UTC day for 14 days; rate limits are shown as configured values. A dashboard of Plan B reasons is a later feature (backlog F34). (25 Dec 2026, owner decision, F35) It opens from a "System" link in the footer of every page, next to "Privacy" (REQ-1.1); without the key the page shows only the key field (owner decision, 25 Dec 2026). |
 | 44 | REQ-1.6: the removed-days warning uses the singular for one activity ("1 activity on removed days will be deleted. Continue?"), the plural otherwise. Nothing is counted when a trip date is missing or not a real date, or the end is before the start (the form's own checks report those); activities without a real day are never counted (C4 slice 1, owner decision, 25 Dec 2026). |
 | 45 | REQ-1.6 (C4 slices 2 and 3, owner decisions, 27 Dec 2026): past days of a trip can't be edited; today and later days can. Once the trip has started, the start date and the activities before today are locked, and the end date can't be before today; destination, group and transport stay editable. An ended trip can't be edited. This replaces the 14-days-in-the-past rule for editing. The server checks the rule too, with the device's date sent as `today`. Activities carry an `id`; a save updates them by ID (changed rows are updated, new ones added, removed ones deleted) and never deletes and re-inserts them, so Plan B requests keep pointing at the right activity. The automatic-deletion choice and the accommodation aren't edited here and are kept. The Edit trip screen has no tab bar (REQ-1.7). |
+| 46 | REQ-2.6, task C4b (owner decision, 27 Dec 2026): Plan B never replaces an activity the traveller wasn't shown. Every Plan B answer names its target (`affectedActivity`, with its id, or null: a choice is added). Each option set keeps its own target; the pop-up shows it ("Instead of: …" / "Ideas for now") and the confirmation says "This replaces [activity] ([time])." or "This is added to today's plan.". Confirm sends the id it showed (`affectedActivityId`; after a choice in the session, that Plan B activity, so changing the choice still updates the same activity). The server saves only when its target is still that activity and still on today's plan; otherwise nothing is saved and the traveller is asked to look for Plan B again. This replaces "every card of a session replaces the session's activity" (decision #39) for the first choice. |
 
 ---
 
@@ -779,3 +782,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |
 | 1.29 | 25 Dec 2026 | C4 slice 1 (owner decision): REQ-1.6 removed-days warning says "1 activity" for one; decision log #44 |
 | 1.30 | 27 Dec 2026 | C4 slices 2 and 3 (owner decisions): REQ-1.6 past days locked, today editable, ended trip not editable, start date not before today, Cancel returns to the overview, edits keep each activity's identity; REQ-1.5 "Edit trip" only until the trip ends; REQ-1.7 no tab bar on the Edit trip screen; REQ-1.6 edge case: an edit during a running Plan B; decision log #45 |
+| 1.31 | 27 Dec 2026 | Task C4b (owner decision): REQ-2.6 every option set says what a choice replaces (from the server), the confirmation says "This replaces [activity] ([time])." or "This is added to today's plan.", a changed plan refuses Confirm with "Your plan changed while you were choosing. Please look for Plan B again."; edge case: the already chosen option is applied again when an edit changed its activity back (B-44); decision log #46 |

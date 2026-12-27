@@ -17,7 +17,12 @@ const body = {
   location: { lat: 49.4, lng: 8.69 },
   now: { day: "2030-06-14", time: "09:00" },
 };
-const okResponse = { requestId, options: [], refreshCount: 0 };
+const okResponse = {
+  requestId,
+  affectedActivity: null,
+  options: [],
+  refreshCount: 0,
+};
 
 function post(json: unknown, headers: Record<string, string> = {}) {
   return POST(

@@ -17,7 +17,12 @@ export type PlanBStep =
   | "all_found"
   | "error";
 
-export type OptionSet = { requestId: string; options: PlanBOption[] };
+export type OptionSet = {
+  requestId: string;
+  options: PlanBOption[];
+  /** The activity the server said these options replace (null: a choice is added). */
+  affected: Activity | null;
+};
 
 export type PlanBState = {
   step: PlanBStep;
@@ -30,6 +35,8 @@ export type PlanBState = {
   locating: boolean;
   /** What the pop-up showed as "Next up" when the session started. */
   affected: Activity | null;
+  /** The Plan B activity chosen in this session: another choice replaces this one (REQ-2.6). */
+  chosen: Activity | null;
   sets: OptionSet[];
   /** Index in `sets` of the set on screen. */
   shown: number;
@@ -55,6 +62,7 @@ export const initialPlanBState: PlanBState = {
   locationFailed: false,
   locating: false,
   affected: null,
+  chosen: null,
   sets: [],
   shown: 0,
   latestRequestId: null,
@@ -94,6 +102,7 @@ export type PlanBAction =
       requestId: string;
       options: PlanBOption[];
       refreshCount: number;
+      affected: Activity | null;
     }
   | { type: "failed"; error: PlanBError }
   /** "Try again" reloaded the plan: the session is now about this activity (or none). */
@@ -120,6 +129,7 @@ export function hasFewOptions(state: PlanBState): boolean {
 function newSession(state: PlanBState): PlanBState {
   return {
     ...state,
+    chosen: null,
     sets: [],
     shown: 0,
     latestRequestId: null,
@@ -172,7 +182,7 @@ export function planBReducer(
     case "accepted":
       // The replaced activity is gone from the plan: a new session started with Change location
       // must name the activity that took its place, or the server refuses it (review of PR #36).
-      return { ...state, affected: action.activity };
+      return { ...state, affected: action.activity, chosen: action.activity };
     case "direct_failed":
       // The device did not give its position: fall back to the location step with its message.
       return {
@@ -248,7 +258,13 @@ export function planBReducer(
           : {
               ...base,
               step: "none",
-              sets: [{ requestId: action.requestId, options: [] }],
+              sets: [
+                {
+                  requestId: action.requestId,
+                  options: [],
+                  affected: action.affected,
+                },
+              ],
               shown: 0,
               latestRequestId: action.requestId,
               refreshCount: action.refreshCount,
@@ -256,7 +272,11 @@ export function planBReducer(
       }
       const sets = [
         ...(wasRefresh ? state.sets : []),
-        { requestId: action.requestId, options: action.options },
+        {
+          requestId: action.requestId,
+          options: action.options,
+          affected: action.affected,
+        },
       ];
       return {
         ...base,
@@ -296,4 +316,17 @@ export function planBReducer(
         error: null,
       };
   }
+}
+
+/**
+ * What choosing a card of `set` replaces (REQ-2.6, decision log #46): the Plan B activity already
+ * chosen in this session (another choice updates that same activity), else the activity the
+ * server named for that set. Null: the choice is added to today's plan. The header, the
+ * confirmation and the accept request all use this, so what is shown is what is saved.
+ */
+export function replacementFor(
+  state: Pick<PlanBState, "chosen">,
+  set: Pick<OptionSet, "affected"> | undefined,
+): Activity | null {
+  return state.chosen ?? set?.affected ?? null;
 }

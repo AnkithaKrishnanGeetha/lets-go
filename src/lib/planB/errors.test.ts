@@ -93,6 +93,21 @@ describe("planBErrorFrom", () => {
 });
 
 describe("acceptErrorFrom (REQ-2.6)", () => {
+  it("a 400 about the shown replacement means the plan changed while choosing (decision #46)", () => {
+    const message =
+      "Your plan changed while you were choosing. Please look for Plan B again.";
+    const error = new ApiClientError(
+      message,
+      400,
+      [{ path: "affectedActivityId", message }],
+      "invalid_request",
+    );
+    expect(acceptErrorFrom(error)).toEqual({
+      kind: "plan_changed",
+      message: planBErrorTexts.planChangedWhileChoosing,
+    });
+  });
+
   it("says you are offline", () => {
     expect(acceptErrorFrom(new ApiClientError("x", 0))).toMatchObject({
       kind: "offline",

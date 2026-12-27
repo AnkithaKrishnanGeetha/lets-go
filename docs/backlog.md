@@ -99,9 +99,9 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-41 | F33 planning (25 Dec 2026, owner decision) | Health endpoint has no rate limit | open (accepted for now) |
 | B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
 | B-43 | F33 PR review (25 Dec 2026) | Health check: a timed-out probe keeps waiting or running in the shared pool | open |
-| B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | open |
+| B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | fixed (C4b) |
 | B-45 | C4 slice 2 adversarial review (27 Dec 2026) | Edit trip: two refusal messages reach the form only as the general "couldn't save" message | open (slice 3) |
-| B-46 | C4 slice 2 adversarial review (27 Dec 2026) | Plan B: a choice refused after an edit moved the trip dates shows the old dates | open (slice 3) |
+| B-46 | C4 slice 2 adversarial review (27 Dec 2026) | Plan B: a choice refused after an edit moved the trip dates shows the old dates | fixed (C4b) |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -435,7 +435,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** low. It needs two devices editing the same day, one of them with a copy from before the Plan B. Julia can start a new Plan B, which works normally.
 - **Proposed fix:** reuse the "unchanged" answer only when the row still holds the chosen option (`isPlanB` and the option's `placeId`); otherwise apply the choice again to that same row by ID (no new row, no second "accepted" event, or a decision on counting it). Tests: accept, edit the row back by ID, accept the same option again → the row holds the option, still one row for today.
 - **Where:** `src/server/db/acceptQueries.ts`, `src/server/planb/acceptAfterEdit.db.test.ts`.
-- **Status:** open (owner decision 27 Dec 2026: fix later).
+- **Status:** fixed in task C4b (branch `task-c4b-plan-b-safety`, 27 Dec 2026): "already done" only while the row still holds the choice (Plan B, same place, today); otherwise it is applied again to the same row, without a second accept event. Test: `acceptAfterEdit.db.test.ts` "B-44".
 
 ## B-45: Edit trip: two refusal messages reach the form only as the general "couldn't save" message
 
@@ -451,4 +451,4 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** low (two devices, an edit of the dates at the moment of a choice); confusing, nothing is saved wrongly.
 - **Proposed fix:** after an `outside_trip_dates` refusal of a choice, reload the trip (refreshTrip) and show the message with the new dates; test in Playwright.
 - **Where:** `src/lib/planB/useAccept.ts`, `src/components/plan-b/plan-b-provider.tsx`.
-- **Status:** open (owner decision 27 Dec 2026: fix in C4 slice 3).
+- **Status:** fixed in task C4b (branch `task-c4b-plan-b-safety`, 27 Dec 2026): after an `outside_trip_dates` refusal the trip is reloaded and handed to the day view (which then shows the new start), and the message uses the new dates. Test: Playwright "B-46".

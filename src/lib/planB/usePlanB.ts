@@ -134,6 +134,7 @@ export function usePlanB({
           requestId: answer.requestId,
           options: answer.options,
           refreshCount: answer.refreshCount,
+          affected: answer.affectedActivity,
         });
       } catch (error) {
         if (isAbort(error) || controller.signal.aborted) return;
@@ -300,6 +301,10 @@ export function usePlanB({
 
   return {
     state,
+    /** A choice was refused because the plan changed: the next search reloads the plan first. */
+    planChanged: () => {
+      planStaleRef.current = true;
+    },
     chooseReason,
     chooseLocation,
     requestDeviceLocation,

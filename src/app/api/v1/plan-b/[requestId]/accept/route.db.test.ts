@@ -66,6 +66,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     const acceptRequest = (
       requestId: string,
       optionId: string,
+      affectedActivityId: string | null,
       token = ownerToken,
     ) =>
       accept(
@@ -75,7 +76,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ optionId, now }),
+          body: JSON.stringify({ optionId, now, affectedActivityId }),
         }),
         { params: Promise.resolve({ requestId }) },
       );
@@ -96,7 +97,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const planned = planBResponseSchema.parse(await planResponse.json());
       const [first, second] = planned.options;
 
-      const ok = await acceptRequest(planned.requestId, first.id);
+      // What the confirmation showed: the set's target, then (after the choice) that Plan B activity.
+      const ok = await acceptRequest(
+        planned.requestId,
+        first.id,
+        planned.affectedActivity?.id ?? null,
+      );
       expect(ok.status).toBe(200);
       const saved = acceptPlanBResponseSchema.parse(await ok.json());
       expect(saved.activity).toMatchObject({ name: first.name, isPlanB: true });
@@ -109,13 +115,21 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         rows.filter((row) => row.isPlanB && row.name === first.name),
       ).toHaveLength(1);
 
-      const again = await acceptRequest(planned.requestId, first.id);
+      const again = await acceptRequest(
+        planned.requestId,
+        first.id,
+        saved.activity.id ?? null,
+      );
       expect(again.status).toBe(200);
       expect(acceptPlanBResponseSchema.parse(await again.json())).toEqual(
         saved,
       );
 
-      const changed = await acceptRequest(planned.requestId, second.id);
+      const changed = await acceptRequest(
+        planned.requestId,
+        second.id,
+        saved.activity.id ?? null,
+      );
       expect(changed.status).toBe(200);
       const rows2 = await getDb()
         .select()
@@ -131,6 +145,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const wrong = await acceptRequest(
         planned.requestId,
         first.id,
+        null,
         "B".repeat(43),
       );
       expect(wrong.status).toBe(404);

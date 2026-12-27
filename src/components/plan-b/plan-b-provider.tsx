@@ -71,7 +71,13 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
     },
     [accepted, refreshTrip, showToast],
   );
-  const accept = useAccept({ token, tripDates, onAccepted });
+  const accept = useAccept({
+    token,
+    tripDates,
+    onAccepted,
+    onPlanChanged: planB.planChanged,
+    onTripReloaded: showTrip,
+  });
 
   const { startRain } = planB;
   const actions = useMemo<PlanBActions>(

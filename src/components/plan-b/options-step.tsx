@@ -4,7 +4,11 @@ import { PlanBMessage } from "@/components/plan-b/plan-b-messages";
 import { planBErrorTexts, type PlanBError } from "@/lib/planB/errors";
 import type { PendingChoice } from "@/lib/planB/useAccept";
 import { optionCardView, travelNote } from "@/lib/planB/optionView";
-import { hasFewOptions, type PlanBState } from "@/lib/planB/session";
+import {
+  hasFewOptions,
+  replacementFor,
+  type PlanBState,
+} from "@/lib/planB/session";
 import type { Transport } from "@/shared/common";
 
 type Props = {
@@ -44,6 +48,8 @@ export function OptionsStep({
   onChoose,
 }: Props) {
   const set = state.sets[state.shown];
+  // What a choice on this set replaces: shown in the header and in the confirmation (REQ-2.6).
+  const replaced = replacementFor(state, set);
   const showingCards = state.step === "options" && !!set;
   const note = travelNote(transport);
   const canGoEarlier = state.sets.length >= 2 && state.shown > 0;
@@ -56,9 +62,7 @@ export function OptionsStep({
       {showingCards ? (
         <>
           <h3 className="text-lg font-bold text-white">
-            {state.affected
-              ? planBTexts.insteadOf(state.affected.name)
-              : planBTexts.ideas}
+            {replaced ? planBTexts.insteadOf(replaced.name) : planBTexts.ideas}
           </h3>
           {state.error ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -88,6 +92,7 @@ export function OptionsStep({
                       requestId: set.requestId,
                       optionId: option.id,
                       name: option.name,
+                      replaces: replacementFor(state, set),
                     },
                     trigger,
                   )

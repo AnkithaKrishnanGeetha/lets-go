@@ -117,6 +117,8 @@ export type StoredRefresh = {
   id: string;
   refreshCount: number;
   disruptionType: DisruptionType;
+  /** The row its options would replace (null: none, or it was deleted since). */
+  affectedActivityId: string | null;
 };
 
 /** The refresh of a request, or null when it was not refreshed (or the request is not this trip's). */
@@ -129,6 +131,7 @@ export async function findRefreshChild(
       id: planBRequests.id,
       refreshCount: planBRequests.refreshCount,
       disruptionType: planBRequests.disruptionType,
+      affectedActivityId: planBRequests.affectedActivityId,
     })
     .from(planBRequests)
     .where(

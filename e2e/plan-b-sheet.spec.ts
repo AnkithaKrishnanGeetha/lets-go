@@ -42,8 +42,14 @@ function option(name: string, over: object = {}) {
     ...over,
   };
 }
-const answer = (names: string[], refreshCount = 0) => ({
+/** A Plan B answer as the server sends it; `affectedActivity` is what the options replace (or null). */
+const answer = (
+  names: string[],
+  refreshCount = 0,
+  affectedActivity: Record<string, unknown> | null = null,
+) => ({
   requestId: uuid(),
+  affectedActivity,
   options: names.map((name) => option(name)),
   refreshCount,
 });
@@ -65,7 +71,24 @@ async function mockPlanB(
         json: (next as { body: object }).body,
       });
     }
-    return route.fulfill({ json: next });
+    // Like the real server: when the request names an activity and the answer sets no target of its
+    // own, the answer names that same activity (decision #46: the screen shows the server's target).
+    const named = (request.postDataJSON() as { affectedActivity?: object })
+      .affectedActivity;
+    const json =
+      named &&
+      (next as { affectedActivity?: unknown }).affectedActivity === null
+        ? {
+            ...next,
+            affectedActivity: {
+              id: uuid(),
+              type: "unknown",
+              isPlanB: false,
+              ...named,
+            },
+          }
+        : next;
+    return route.fulfill({ json });
   });
   return { bodies: () => bodies };
 }
@@ -367,6 +390,7 @@ test.describe("option cards (REQ-2.3)", () => {
     await mockPlanB(page, [
       {
         requestId: uuid(),
+        affectedActivity: null,
         options: [
           option("Museum A", {
             alreadyPlanned: { day: dayFromToday(1), time: "11:00" },
@@ -548,6 +572,7 @@ test.describe("more states", () => {
     await mockPlanB(page, [
       {
         requestId: uuid(),
+        affectedActivity: null,
         options: [
           option("Visited", {
             alreadyPlanned: { day: today(), time: "00:00" },

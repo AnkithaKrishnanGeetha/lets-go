@@ -8,7 +8,12 @@ import {
   type SeededRequest,
 } from "./support/planBData";
 import { E2E_PLACE_ID } from "./support/localDatabase";
-import { createTrip, dayFromToday, freezeClock } from "./support/trips";
+import {
+  createTrip,
+  dayAndMonth,
+  dayFromToday,
+  freezeClock,
+} from "./support/trips";
 
 // The whole Plan B flow (task 11e, REQ-2.1, 2.5, 2.6, F23). The Plan B REQUEST is mocked in the
 // browser (no Google call); the request and its options are saved in the local database first,
@@ -1040,5 +1045,159 @@ test.describe("the plan changed while Plan B was looking (C4 review)", () => {
     releaseReload();
     await page.waitForTimeout(500);
     expect(bodies).toHaveLength(1);
+  });
+});
+
+test.describe("the confirmation says exactly what changes (REQ-2.6, decision #46)", () => {
+  test("a set for the Zoo: the confirmation says 'This replaces Zoo (15:00).' and Confirm replaces exactly the Zoo", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+
+    await chooseButtons(page).first().click();
+    await expect(page.getByText("This replaces Zoo (15:00).")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const activities = await activitiesOfTrip(token);
+    expect(activities.map((a) => [a.name, a.is_plan_b])).toEqual([
+      ["Museum A", true],
+    ]);
+  });
+
+  test("a set without a target: 'Ideas for now', the confirmation says it is added, and the Zoo stays", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"]);
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText("Ideas for now")).toBeVisible();
+
+    await chooseButtons(page).first().click();
+    await expect(
+      page.getByText("This is added to today's plan."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const names = (await activitiesOfTrip(token)).map((a) => a.name).sort();
+    expect(names).toEqual(["Museum A", "Zoo"]);
+  });
+
+  test("an edit moves the Zoo while the confirmation is open: Confirm is refused, nothing changes, and the next search reloads the plan first", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const first = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    const second = await seedPlanBRequest(token, ["Museum C"], {
+      refreshOf: first.requestId,
+    });
+    await mockPlanB(page, [first, second]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+    await expect(page.getByText("This replaces Zoo (15:00).")).toBeVisible();
+
+    // Meanwhile the partner moves the Zoo to tomorrow (Edit trip, by ID).
+    const current = await (await request.get(`/api/v1/trips/${token}`)).json();
+    const moved = await request.patch(
+      `/api/v1/trips/${token}?today=${today()}`,
+      {
+        data: {
+          ...current.trip,
+          activities: current.trip.activities.map(
+            (a: { name: string; day: string }) =>
+              a.name === "Zoo" ? { ...a, day: dayFromToday(1) } : a,
+          ),
+        },
+      },
+    );
+    expect(moved.ok()).toBe(true);
+
+    await page.getByRole("button", { name: "Confirm" }).click(); // the real accept
+    await expect(
+      page.getByText(
+        "Your plan changed while you were choosing. Please look for Plan B again.",
+      ),
+    ).toBeVisible();
+    const after = await activitiesOfTrip(token);
+    // The helper's day comes back as a Date: compare its date part.
+    const dayOf = (day: unknown) =>
+      new Date(String(day)).toISOString().slice(0, 10);
+    expect(after.map((a) => [a.name, dayOf(a.day), a.is_plan_b])).toEqual([
+      ["Zoo", dayFromToday(1), false],
+    ]);
+
+    // The next search reloads the plan before it asks for options.
+    const order: string[] = [];
+    page.on("request", (r) => {
+      if (/\/api\/v1\/trips\/[^/?]+$/.test(r.url()) && r.method() === "GET")
+        order.push("trip");
+      if (PLAN_B_API.test(r.url())) order.push("plan-b");
+    });
+    await page.getByRole("button", { name: "Show other options" }).click();
+    await expect(card(page, "Museum C")).toBeVisible();
+    expect(order).toEqual(["trip", "plan-b"]);
+  });
+});
+
+test.describe("a choice refused because an edit moved the trip dates (B-46)", () => {
+  test("the trip now starts tomorrow: Confirm is refused with the NEW trip days, and the day reloads", async ({
+    page,
+    request,
+  }) => {
+    await freezeClock(page, "10:00");
+    await mockWeather(page);
+    const token = await createTrip(request, 0, 2, [
+      { day: today(), name: "Zoo", time: "15:00", type: "outdoor" },
+    ]);
+    const set = await seedPlanBRequest(token, ["Museum A"], {
+      affectedName: "Zoo",
+    });
+    await mockPlanB(page, [set]);
+    await open(page, token);
+    await startRainWithSkip(page);
+    await chooseButtons(page).first().click();
+
+    // Meanwhile the partner moves the start to tomorrow (allowed: the trip hasn't started).
+    const current = await (await request.get(`/api/v1/trips/${token}`)).json();
+    const moved = await request.patch(
+      `/api/v1/trips/${token}?today=${today()}`,
+      {
+        data: {
+          ...current.trip,
+          startDate: dayFromToday(1),
+          activities: current.trip.activities.filter(
+            (a: { day: string }) => a.day !== today(),
+          ),
+        },
+      },
+    );
+    expect(moved.ok()).toBe(true);
+
+    await page.getByRole("button", { name: "Confirm" }).click();
+    // The refusal reloads the trip and hands it to the day view: today is no longer a trip day, so
+    // the page says when the trip starts now (the new date), and no message with the old dates.
+    await expect(
+      page.getByText(`Your trip starts on ${dayAndMonth(dayFromToday(1))}`),
+    ).toBeVisible();
+    await expect(page.getByText(/Plan B works on your trip days/)).toHaveCount(
+      0,
+    );
+    expect(await activitiesOfTrip(token)).toEqual([]);
   });
 });
