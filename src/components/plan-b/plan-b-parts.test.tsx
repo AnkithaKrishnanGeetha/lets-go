@@ -524,3 +524,18 @@ describe("rain badge (F23)", () => {
     expect(html).not.toContain("<button");
   });
 });
+
+describe("confirmation text (REQ-2.6, decision #46)", () => {
+  it("names the time and the place of what is replaced, or says it is added", () => {
+    expect(
+      planBTexts.confirmReplaces("Morning walk", "10:00", "Botanical Garden"),
+    ).toBe("This replaces Morning walk (10:00, Botanical Garden).");
+    expect(planBTexts.confirmReplaces("Castle", "10:00")).toBe(
+      "This replaces Castle (10:00).",
+    );
+    expect(planBTexts.confirmReplaces("Souvenirs")).toBe(
+      "This replaces Souvenirs.",
+    );
+    expect(planBTexts.confirmAdds).toBe("This is added to today's plan.");
+  });
+});

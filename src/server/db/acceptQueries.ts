@@ -238,7 +238,9 @@ export async function commitAccept(
           current.day === activity.day &&
           current.day === shown.day &&
           (current.time ?? undefined) === shown.time &&
-          current.name === shown.name;
+          current.name === shown.name &&
+          // The venue counts too: a place-only edit is a different plan (C4b review).
+          (current.placeId ?? undefined) === shown.place?.placeId;
         if (!stillShown) return { kind: "plan_changed" as const };
       }
       const [changed] = targetId

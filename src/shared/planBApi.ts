@@ -24,8 +24,10 @@ export const planBRequestSchema = z.strictObject({
    * option; after a choice it is ignored, because the server then keeps that activity by ID (the
    * choice renamed it, so the caller's copy would no longer match).
    */
+  // With the activity's `id` the server finds exactly that activity, also when two share a name
+  // and time (B-31); without it, day, time and name are matched as before.
   affectedActivity: activitySchema
-    .pick({ day: true, time: true, name: true })
+    .pick({ id: true, day: true, time: true, name: true })
     .optional(),
   /** Set when this is "Show other options": the request whose options were shown last. */
   refreshOfRequestId: z.uuid().optional(),
@@ -69,13 +71,13 @@ export const acceptPlanBRequestSchema = z.strictObject({
   optionId: z.uuid(),
   now: z.strictObject({ day: isoDateSchema, time: localTimeSchema }),
   /**
-   * What the confirmation showed it would replace (id, day, time, name): the set's
+   * What the confirmation showed it would replace (id, day, time, name, place): the set's
    * `affectedActivity`, or, after a choice in this session, that Plan B activity. Null: it showed
    * "added to today's plan". The server saves only when its target is still exactly this (an edit
    * keeps ids, so the content is compared too) and still on today's plan (REQ-2.6, decision #46).
    */
   affectedActivity: activitySchema
-    .pick({ id: true, day: true, time: true, name: true })
+    .pick({ id: true, day: true, time: true, name: true, place: true })
     .required({ id: true })
     .nullable(),
 });

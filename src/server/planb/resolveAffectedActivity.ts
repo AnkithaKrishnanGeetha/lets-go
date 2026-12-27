@@ -16,6 +16,11 @@ export function resolveAffectedActivity(
 ): { ok: true; activity: Activity | undefined } | { ok: false } {
   const today = tripActivities.filter((activity) => activity.day === now.day);
 
+  if (requested?.id) {
+    // By its id: exactly the activity the caller named, also among same-named ones (B-31).
+    const byId = today.find((activity) => activity.id === requested.id);
+    return byId ? { ok: true, activity: byId } : { ok: false };
+  }
   if (requested) {
     const match = today.find(
       (activity) =>

@@ -1201,3 +1201,53 @@ test.describe("a choice refused because an edit moved the trip dates (B-46)", ()
     expect(await activitiesOfTrip(token)).toEqual([]);
   });
 });
+
+test.describe("two activities with the same name and time (B-31)", () => {
+  test("'Plan B for rain' on the Botanical Garden walk sends that walk's id, and the confirmation names its place", async ({
+    page,
+    request,
+  }) => {
+    await freezeClock(page, "08:00");
+    await mockWeather(page, [{ name: "Morning walk", time: "10:00" }]);
+    const token = await createTrip(request, -1, 2, [
+      {
+        day: today(),
+        name: "Morning walk",
+        time: "10:00",
+        type: "outdoor",
+        placeName: "Riverside Park",
+      },
+      {
+        day: today(),
+        name: "Morning walk",
+        time: "10:00",
+        type: "outdoor",
+        placeName: "Botanical Garden",
+      },
+    ]);
+    const trip = (await (await request.get(`/api/v1/trips/${token}`)).json())
+      .trip;
+    type Row = { id: string; place?: { name: string } };
+    const garden = (trip.activities as Row[]).find(
+      (a) => a.place?.name === "Botanical Garden",
+    )!;
+    const set = await seedPlanBRequest(token, ["Museum A"]);
+    const mock = await mockPlanB(page, [{ ...set, affectedActivity: garden }]);
+
+    await page.goto(dayUrl(token));
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Botanical Garden" })
+      .getByRole("button", { name: "Plan B for rain" })
+      .click();
+
+    await expect(chooseButtons(page).first()).toBeVisible();
+    expect(mock.bodies()[0]).toMatchObject({
+      affectedActivity: { id: garden.id, name: "Morning walk", time: "10:00" },
+    });
+    await chooseButtons(page).first().click();
+    await expect(
+      page.getByText("This replaces Morning walk (10:00, Botanical Garden)."),
+    ).toBeVisible();
+  });
+});

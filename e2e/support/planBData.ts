@@ -100,7 +100,8 @@ export async function seedPlanBRequest(
     if (opts.affectedName) {
       const [row] = await sql`
         select id, day::text as day, time, name,
-               type::text as type, is_plan_b
+               type::text as type, is_plan_b,
+               place_name, place_id, place_lat, place_lng
         from activities
         where trip_id = ${trip.id} and name = ${opts.affectedName}`;
       affectedId = row.id;
@@ -109,6 +110,14 @@ export async function seedPlanBRequest(
         day: row.day,
         ...(row.time && { time: row.time }),
         name: row.name,
+        // The place too, exactly as the real server answers (the confirmation compares it).
+        ...(row.place_id && {
+          place: {
+            name: row.place_name,
+            placeId: row.place_id,
+            location: { lat: row.place_lat, lng: row.place_lng },
+          },
+        }),
         type: row.type,
         isPlanB: row.is_plan_b,
       };

@@ -51,6 +51,7 @@ export function ConfirmChoice({
               ? planBTexts.confirmReplaces(
                   pending.replaces.name,
                   pending.replaces.time,
+                  pending.replaces.place?.name,
                 )
               : planBTexts.confirmAdds
             : ""}{" "}

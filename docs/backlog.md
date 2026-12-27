@@ -86,7 +86,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-28 | PR #35 review (task 11d) | Daily view: "Change of plan?" is not at the screen bottom on a short day | fixed in 11e |
 | B-29 | Code review of task 11e | Plan B pop-up: where the location came from is kept outside the session state | open |
 | B-30 | Code review of task 11e | Trips made in the form have no outdoor activities, so "Plan B for rain" never shows | open |
-| B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | open |
+| B-31 | PR #36 review (task 11e) | Plan B: the affected activity is matched by day, time and name only | fixed (C4b) |
 | B-32 | Hand check of task 11e | Plan B: late in the evening "No suitable places found nearby" does not say why | open |
 | B-33 | Task 12a grilling | `npm run db:migrate` does not check that the database is local | open |
 | B-34 | Task 12a checks | Supabase gives `anon` and `authenticated` full rights on our tables | open |
@@ -106,6 +106,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-48 | C4b final review (27 Dec 2026) | Plan B: an "Ideas for now" set confirmed after midnight is added on the new day | open |
 | B-49 | C4b final review (27 Dec 2026) | Tests: the accept test helper sends what the server compares against | open |
 | B-50 | C4b final review (27 Dec 2026) | Plan B: a rename during the search shows the old name; a refused card gives the same refusal again | open |
+| B-51 | C4b review (27 Dec 2026) | Plan B: a provider place name with trailing spaces makes changing the choice refused | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -335,7 +336,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** very low (two activities with the same name at the same time). The wrong activity is replaced; the traveller sees it on the daily view.
 - **Proposed fix:** send the activity's type (or its row ID) with `affectedActivity` and match on it on the server. That changes the shared schema `planBRequestSchema` in `src/shared/` (CLAUDE.md 2.12: propose first, owner approval), plus a server test with two same-named activities.
 - **Where:** `src/shared/planBApi.ts`, `src/server/planb/resolveAffectedActivity.ts`, `src/lib/planB/requestBody.ts`.
-- **Status:** open. Target: a later Plan B task (owner agreed not to fix it in 11e).
+- **Status:** fixed in task C4b (27 Dec 2026): the Plan B request sends the activity's id and the server finds it by id among today's activities (day, time and name only as the fallback without an id); the confirmation names time and place. Tests: `acceptAfterEdit.db.test.ts` "B-31", `resolveAffectedActivity.test.ts`, `requestBody.test.ts`.
 
 ## B-32: Late in the evening "No suitable places found nearby" does not say why
 
@@ -483,9 +484,17 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 
 ## B-50: Plan B: a rename during the search shows the old name; a refused card gives the same refusal again
 
-- **Problem:** `requestPlanB` returns the target as read before the providers search, so an edit that renames it during the search (same id, same day) is shown with the old name (the save is then refused by the content check, decision #46). After a refused Confirm the cards stay with the same header, and tapping them again gives the same refusal until a new search.
+- **Problem:** `requestPlanB` returns the target as read before the providers search, so an edit that renames it during the search (same id, same day) is shown with the old name (the save is then refused by the content check, decision #46). After a refused Confirm the cards stay with the same header, and tapping them again gives the same refusal until a new search. Also: a retried "Show other options" (the same request sent again, `replaySavedRefresh` in `src/server/planb/requestPlanB.ts`) names its activity without a today filter, so after an edit moved it to tomorrow the header says "This replaces Zoo (15:00)"; Confirm is then refused (C4b independent review).
 - **Likelihood and impact:** low; display only, nothing is saved wrongly.
 - **Proposed fix:** read the target back inside `insertPlanBRequest` (already held with "key share") and answer with that copy; after a "plan changed" refusal, mark the shown set as outdated (hide "Choose this" and offer "Look again").
 - **Where:** `src/server/planb/requestPlanB.ts`, `src/server/db/planBQueries.ts`, `src/components/plan-b/options-step.tsx`.
 - **Status:** open (C4b final review, stop rule).
+
+## B-51: Plan B: a provider place name with trailing spaces makes changing the choice refused
+
+- **Problem:** the accepted activity's name comes from the provider's place name and is stored trimmed (`activitySchema` trims names), but the accept answer and the session's `chosen` keep the untrimmed name. Changing the choice then sends the untrimmed name, which no longer matches the row, and the server refuses ("Your plan changed while you were choosing…") although nothing was edited.
+- **Likelihood and impact:** low (a provider name with leading or trailing spaces). Nothing is saved wrongly; the traveller has to look for Plan B again.
+- **Proposed fix:** trim provider names where options are built (or answer the accept with the row as stored, `rowToActivity`), so `chosen` equals the row; db test with a name "Museum ".
+- **Where:** `src/server/planb/acceptPlanB.ts` (`activityFor`), `src/server/db/acceptQueries.ts`, the places provider.
+- **Status:** open (C4b review, stop rule: nothing is written wrongly).
 

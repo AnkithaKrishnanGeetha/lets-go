@@ -51,6 +51,7 @@ export function buildPlanBRequest(input: PlanBInput): BuiltRequest {
       ...(affected
         ? {
             affectedActivity: {
+              ...(affected.id ? { id: affected.id } : {}),
               day: affected.day,
               time: affected.time,
               name: affected.name,

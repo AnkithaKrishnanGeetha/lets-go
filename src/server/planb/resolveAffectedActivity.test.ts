@@ -71,4 +71,32 @@ describe("resolveAffectedActivity", () => {
       });
     }
   });
+
+  it("finds the named activity by its id, also among same-named ones; an unknown or not-today id is refused (B-31)", () => {
+    const walkA = {
+      ...makeActivity({ day: now.day, time: "10:00", name: "Morning walk" }),
+      id: "a",
+    };
+    const walkB = {
+      ...makeActivity({ day: now.day, time: "10:00", name: "Morning walk" }),
+      id: "b",
+    };
+    const named = (id: string) => ({
+      id,
+      day: now.day,
+      time: "10:00",
+      name: "Morning walk",
+    });
+    expect(resolveAffectedActivity([walkA, walkB], now, named("b"))).toEqual({
+      ok: true,
+      activity: walkB,
+    });
+    expect(resolveAffectedActivity([walkA, walkB], now, named("zzz"))).toEqual({
+      ok: false,
+    });
+    const tomorrowWalk = { ...walkB, day: "2030-06-15" };
+    expect(
+      resolveAffectedActivity([walkA, tomorrowWalk], now, named("b")),
+    ).toEqual({ ok: false });
+  });
 });

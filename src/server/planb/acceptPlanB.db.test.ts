@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { commitAccept } from "@/server/db/acceptQueries";
 import { getDb } from "@/server/db/client";
+import { rowToActivity } from "@/server/db/rowToTrip";
 import { isLocalDatabase } from "@/server/db/localDatabase";
 import {
   activities,
@@ -88,10 +89,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       vi.unstubAllEnvs();
     });
 
-    /** What the confirmation shows for an activity: id, day, time, name (decision #46). */
+    /** What the confirmation shows for an activity: id, day, time, name, place (decision #46). */
     const shownAs = (
       a:
-        | { id?: string; day: string; time?: string | null; name: string }
+        | {
+            id?: string;
+            day: string;
+            time?: string | null;
+            name: string;
+            place?: {
+              name: string;
+              placeId: string;
+              location: { lat: number; lng: number };
+            };
+          }
         | null
         | undefined,
     ) =>
@@ -101,6 +112,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
             day: a.day,
             ...(a.time ? { time: a.time } : {}),
             name: a.name,
+            ...(a.place ? { place: a.place } : {}),
           }
         : null;
     /** A stored row as the confirmation would show it now. */
@@ -109,7 +121,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .select()
         .from(activities)
         .where(eq(activities.id, id));
-      return shownAs(row);
+      return row ? shownAs(rowToActivity(row)) : null;
     };
     /**
      * What an honest screen would show and send as the replacement (REQ-2.6, decision #46): the

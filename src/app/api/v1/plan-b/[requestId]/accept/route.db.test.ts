@@ -1,3 +1,4 @@
+import type { Activity } from "@/shared/activity";
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -64,26 +65,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
 
     const now = { day: "2030-06-14", time: "09:05" };
     /** What the confirmation shows for an activity (decision #46). */
-    const shownAs = (
-      a: { id?: string; day: string; time?: string; name: string } | null,
-    ) =>
+    const shownAs = (a: Activity | null) =>
       a?.id
         ? {
             id: a.id,
             day: a.day,
             ...(a.time ? { time: a.time } : {}),
             name: a.name,
+            ...(a.place ? { place: a.place } : {}),
           }
         : null;
     const acceptRequest = (
       requestId: string,
       optionId: string,
-      affectedActivity: {
-        id: string;
-        day: string;
-        time?: string;
-        name: string;
-      } | null,
+      affectedActivity: ReturnType<typeof shownAs>,
       token = ownerToken,
     ) =>
       accept(

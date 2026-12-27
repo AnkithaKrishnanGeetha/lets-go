@@ -79,6 +79,9 @@ export function useAccept({
                 day: pending.replaces.day,
                 ...(pending.replaces.time && { time: pending.replaces.time }),
                 name: pending.replaces.name,
+                ...(pending.replaces.place && {
+                  place: pending.replaces.place,
+                }),
               }
             : null,
         },

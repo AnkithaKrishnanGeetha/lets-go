@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
+import { rowToActivity } from "@/server/db/rowToTrip";
 import { isLocalDatabase } from "@/server/db/localDatabase";
 import { activities, events, planBRequests, trips } from "@/server/db/schema";
 import { hashToken } from "@/server/tokens/hashToken";
@@ -89,8 +90,15 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .where(eq(trips.ownerTokenHash, hashToken(ownerToken)));
       return { ownerToken, tripId: row.id };
     }
-    async function plan(ownerToken: string) {
-      const result = await requestPlanB(ownerToken, request, providers);
+    async function plan(
+      ownerToken: string,
+      overrides: Partial<PlanBRequest> = {},
+    ) {
+      const result = await requestPlanB(
+        ownerToken,
+        { ...request, ...overrides },
+        providers,
+      );
       if (result.kind !== "ok") throw new Error(`plan: ${result.kind}`);
       return result.response;
     }
@@ -146,10 +154,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       }
       expect(await waitingOn(blockerPid)).toBeGreaterThanOrEqual(count);
     };
-    /** What the confirmation shows for an activity: id, day, time, name (decision #46). */
+    /** What the confirmation shows for an activity: id, day, time, name, place (decision #46). */
     const shownAs = (
       a:
-        | { id?: string; day: string; time?: string | null; name: string }
+        | {
+            id?: string;
+            day: string;
+            time?: string | null;
+            name: string;
+            place?: {
+              name: string;
+              placeId: string;
+              location: { lat: number; lng: number };
+            };
+          }
         | null
         | undefined,
     ) =>
@@ -159,6 +177,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
             day: a.day,
             ...(a.time ? { time: a.time } : {}),
             name: a.name,
+            ...(a.place ? { place: a.place } : {}),
           }
         : null;
     /** A stored row as the confirmation would show it now. */
@@ -167,7 +186,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         .select()
         .from(activities)
         .where(eq(activities.id, id));
-      return shownAs(row);
+      return row ? shownAs(rowToActivity(row)) : null;
     };
     const todaysRows = async (tripId: string) =>
       (
@@ -933,6 +952,116 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(await todaysRows(tripId)).toEqual([
         expect.objectContaining({ name: tabB.options[0].name, isPlanB: true }),
       ]);
+    });
+    const walkAt = (placeId: string, placeName: string): Activity => ({
+      day: today,
+      time: "10:00",
+      name: "Morning walk",
+      place: { name: placeName, placeId, location: { lat: 49.4, lng: 8.69 } },
+      type: "outdoor",
+      isPlanB: false,
+    });
+
+    it("venue change: options shown for 'Morning walk' at Riverside Park, an edit changes only the venue; Confirm is refused and the edit stays", async () => {
+      const { ownerToken, tripId } = await newTrip([
+        walkAt("p-riverside", "Riverside Park"),
+      ]);
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+      const walk = current.trip.activities.find(
+        (a) => a.name === "Morning walk",
+      )!;
+      const response = await plan(ownerToken, {
+        affectedActivity: {
+          id: walk.id,
+          day: walk.day,
+          time: walk.time,
+          name: walk.name,
+        },
+      });
+      expect(response.affectedActivity?.place?.name).toBe("Riverside Park");
+
+      const edit = await updateTrip(
+        ownerToken,
+        {
+          ...current.trip,
+          activities: current.trip.activities.map((a) =>
+            a.id === walk.id
+              ? {
+                  ...a,
+                  place: {
+                    name: "Botanical Garden",
+                    placeId: "p-botanical",
+                    location: { lat: 49.41, lng: 8.7 },
+                  },
+                }
+              : a,
+          ),
+        },
+        today,
+      );
+      expect(edit.kind).toBe("saved");
+
+      const result = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivity: shownAs(response.affectedActivity),
+      });
+
+      expect(result).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivity",
+      });
+      expect(
+        (await todaysRows(tripId)).find((r) => r.id === walk.id),
+      ).toMatchObject({
+        name: "Morning walk",
+        placeName: "Botanical Garden",
+        isPlanB: false,
+      });
+    });
+
+    it("B-31: two 'Morning walk' at 10:00 (Riverside Park, Botanical Garden); Plan B for the second names the second, and Confirm replaces only the second", async () => {
+      const { ownerToken, tripId } = await newTrip([
+        walkAt("p-riverside", "Riverside Park"),
+        walkAt("p-botanical", "Botanical Garden"),
+      ]);
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+      const second = current.trip.activities.find(
+        (a) => a.place?.name === "Botanical Garden",
+      )!;
+      const first = current.trip.activities.find(
+        (a) => a.place?.name === "Riverside Park",
+      )!;
+
+      const response = await plan(ownerToken, {
+        affectedActivity: {
+          id: second.id,
+          day: second.day,
+          time: second.time,
+          name: second.name,
+        },
+      });
+      expect(response.affectedActivity?.id).toBe(second.id);
+
+      const result = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivity: shownAs(response.affectedActivity),
+      });
+
+      expect(result.kind).toBe("ok");
+      const rows = await todaysRows(tripId);
+      expect(rows.find((r) => r.id === first.id)).toMatchObject({
+        name: "Morning walk",
+        placeName: "Riverside Park",
+        isPlanB: false,
+      });
+      expect(rows.find((r) => r.id === second.id)).toMatchObject({
+        name: response.options[0].name,
+        isPlanB: true,
+      });
     });
   },
 );
