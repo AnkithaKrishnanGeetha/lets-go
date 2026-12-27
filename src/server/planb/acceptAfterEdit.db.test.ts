@@ -11,6 +11,7 @@ import { sampleTrip } from "@/server/trips/sampleTrip";
 import { updateTrip } from "@/server/trips/updateTrip";
 import type { Candidate } from "@/shared/candidate";
 import type { PlanBRequest } from "@/shared/planBApi";
+import { getTripResponseSchema } from "@/shared/tripApi";
 import { acceptPlanB } from "./acceptPlanB";
 import { requestPlanB } from "./requestPlanB";
 import type { PlanBProviders } from "./types";
@@ -114,6 +115,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       );
       expect(result.kind).toBe("saved");
     }
+    const waitingOnLocks = async () =>
+      Number(
+        (
+          await getDb().execute<{ n: string }>(
+            sql`select count(*) as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+          )
+        )[0].n,
+      );
+    const waitUntilWaiting = async (count: number) => {
+      for (let i = 0; i < 200 && (await waitingOnLocks()) < count; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(await waitingOnLocks()).toBeGreaterThanOrEqual(count);
+    };
     const todaysRows = async (tripId: string) =>
       (
         await getDb()
@@ -293,21 +308,6 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       });
       await isHeld;
 
-      const waitingOnLocks = async () =>
-        Number(
-          (
-            await getDb().execute<{ n: string }>(
-              sql`select count(*) as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
-            )
-          )[0].n,
-        );
-      const waitUntilWaiting = async (count: number) => {
-        for (let i = 0; i < 200 && (await waitingOnLocks()) < count; i += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        }
-        expect(await waitingOnLocks()).toBeGreaterThanOrEqual(count);
-      };
-
       const edit = updateTrip(
         ownerToken,
         {
@@ -338,6 +338,55 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         isPlanB: true,
       });
       expect(rows[0].id).not.toBe(castle.id);
+    });
+    it("an edit that moves the trip start past today while an accept waits: the accept is refused, the trip stays readable", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      const response = await plan(ownerToken);
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+
+      // A blocker holds the trip row: the edit queues first, then the accept (which has already
+      // read the old dates, with today still a trip day). Released, the edit moves the start
+      // to tomorrow before the accept gets the lock.
+      let release = () => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held = () => {};
+      const isHeld = new Promise<void>((resolve) => (held = resolve));
+      const blocker = getDb().transaction(async (tx) => {
+        await tx
+          .select()
+          .from(trips)
+          .where(eq(trips.id, tripId))
+          .for("no key update");
+        held();
+        await released;
+      });
+      await isHeld;
+
+      const edit = updateTrip(
+        ownerToken,
+        {
+          ...current.trip,
+          startDate: "2030-06-15",
+          activities: current.trip.activities.filter((a) => a.day !== today),
+        },
+        today,
+      );
+      await waitUntilWaiting(1);
+      const accept = acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+      });
+      await waitUntilWaiting(2);
+      release();
+      await blocker;
+
+      const [edited, accepted] = await Promise.all([edit, accept]);
+      expect(edited.kind).toBe("saved");
+      expect(accepted).toEqual({ kind: "outside_trip_dates" });
+      expect(await todaysRows(tripId)).toHaveLength(0);
+      const read = await getTripByOwnerToken(ownerToken);
+      expect(getTripResponseSchema.safeParse(read).success).toBe(true);
     });
   },
 );

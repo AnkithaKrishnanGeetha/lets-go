@@ -419,3 +419,23 @@ describe("planBReducer: Try again keeps the location sentence (decision 24)", ()
     );
   });
 });
+
+describe("planBReducer: the plan changed (C4)", () => {
+  it("after a reload the session is about the fresh copy, or no activity when it was deleted", () => {
+    const failed = run([
+      ...started,
+      {
+        type: "failed",
+        error: { kind: "plan_changed", message: "Your plan changed" },
+      },
+    ]);
+    expect(failed.step).toBe("error");
+    const moved = { ...castle, time: "12:00" };
+    expect(
+      planBReducer(failed, { type: "plan_reloaded", affected: moved }).affected,
+    ).toEqual(moved);
+    expect(
+      planBReducer(failed, { type: "plan_reloaded", affected: null }).affected,
+    ).toBeNull();
+  });
+});

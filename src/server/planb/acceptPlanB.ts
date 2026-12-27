@@ -104,6 +104,7 @@ export const acceptPlanB = traced(
       activity: activityFor(option, input.now),
     });
     if (result.kind === "gone") return { kind: "not_found" };
+    if (result.kind === "outside_trip_dates") return result;
     if (result.kind === "unchanged") {
       return { kind: "ok", activity: result.activity };
     }

@@ -96,6 +96,8 @@ export type PlanBAction =
       refreshCount: number;
     }
   | { type: "failed"; error: PlanBError }
+  /** "Try again" reloaded the plan: the session is now about this activity (or none). */
+  | { type: "plan_reloaded"; affected: Activity | null }
   | { type: "earlier" }
   | { type: "newer" }
   | { type: "show_options" };
@@ -165,6 +167,8 @@ export function planBReducer(
         // With a known location the request starts straight away (the hook sends it).
         step: state.location ? "reason" : "location",
       };
+    case "plan_reloaded":
+      return { ...state, affected: action.affected };
     case "accepted":
       // The replaced activity is gone from the plan: a new session started with Change location
       // must name the activity that took its place, or the server refuses it (review of PR #36).

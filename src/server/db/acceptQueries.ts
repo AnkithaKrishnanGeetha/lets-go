@@ -83,6 +83,8 @@ export type AcceptCommitResult =
   | { kind: "accepted"; activity: Activity }
   /** This option was already the chosen one: nothing changed; the activity as it is saved now. */
   | { kind: "unchanged"; activity: Activity }
+  /** The day is no longer a trip day: an edit moved the dates while this accept waited. */
+  | { kind: "outside_trip_dates" }
   | { kind: "gone" };
 
 // A refresh chain is at most 4 requests long (the first and 3 refreshes, REQ-2.5).
@@ -109,11 +111,18 @@ export async function commitAccept(
       // holds the activity and needs the session row (its link is emptied), the accept the reverse
       // (deadlock, C4 review). "No key update" lets new rows that point at the trip go on.
       const [tripRow] = await tx
-        .select({ id: trips.id })
+        .select({ startDate: trips.startDate, endDate: trips.endDate })
         .from(trips)
         .where(eq(trips.id, commit.tripId))
         .for("no key update");
       if (!tripRow) return { kind: "gone" as const };
+      // The dates as they are NOW, under the lock: an edit that waited ahead of this accept may
+      // have moved them, so the day checked before (acceptPlanB) may no longer be a trip day.
+      // Writing anyway would leave an activity outside the trip, and the trip unreadable.
+      // (YYYY-MM-DD, so comparing as text is correct.)
+      if (activity.day < tripRow.startDate || activity.day > tripRow.endDate) {
+        return { kind: "outside_trip_dates" as const };
+      }
 
       // Walk back to the first request of the chain (this trip's requests only).
       const [self] = await tx

@@ -8,6 +8,7 @@ export type PlanBErrorKind =
   | "not_found"
   | "unavailable"
   | "trip_gone"
+  | "plan_changed"
   | "generic";
 
 export type PlanBError = { kind: PlanBErrorKind; message: string };
@@ -22,6 +23,7 @@ export const planBErrorTexts = {
   unavailable: "Plan B isn't available yet.",
   tripGone: "This trip no longer exists.",
   generic: "Something went wrong. Try again.",
+  planChanged: "Your plan changed while we were looking. Please try again.",
   invalidChoice:
     "We couldn't use that option. Please start Plan B again from the day.",
 } as const;
@@ -73,6 +75,14 @@ export function planBErrorFrom(
   }
   if (shared.status === 404) {
     return { kind: "not_found", message: planBErrorTexts.unavailable };
+  }
+  // The activity the request named is no longer on today's plan as sent: an edit (C4) changed or
+  // deleted it. "Try again" reloads the plan first (usePlanB), so it doesn't send the old copy.
+  if (
+    shared.status === 400 &&
+    shared.issues.some((issue) => issue.path === "affectedActivity")
+  ) {
+    return { kind: "plan_changed", message: planBErrorTexts.planChanged };
   }
   return generic;
 }
