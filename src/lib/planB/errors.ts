@@ -127,7 +127,7 @@ export function acceptErrorFrom(
   // The replacement the confirmation showed is no longer the plan's (an edit changed it).
   if (
     shared.status === 400 &&
-    shared.issues.some((issue) => issue.path === "affectedActivityId")
+    shared.issues.some((issue) => issue.path.startsWith("affectedActivity"))
   ) {
     return {
       kind: "plan_changed",

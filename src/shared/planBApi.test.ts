@@ -168,26 +168,37 @@ describe("acceptPlanBRequestSchema", () => {
   const accept = {
     optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
     now: { day: "2030-06-14", time: "10:30" },
-    affectedActivityId: null,
+    affectedActivity: null,
   };
 
-  it("needs the replacement the confirmation showed: an activity id or null (decision #46)", () => {
+  it("needs what the confirmation showed: id, day, time and name, or null (decision #46)", () => {
+    const lunch = {
+      id: "11111111-1111-4111-8111-111111111111",
+      day: "2030-06-14",
+      time: "13:00",
+      name: "Lunch",
+    };
     expect(
-      acceptPlanBRequestSchema.safeParse({
-        ...accept,
-        affectedActivityId: "11111111-1111-4111-8111-111111111111",
-      }).success,
+      acceptPlanBRequestSchema.safeParse({ ...accept, affectedActivity: lunch })
+        .success,
     ).toBe(true);
     expect(
       acceptPlanBRequestSchema.safeParse({
         ...accept,
-        affectedActivityId: undefined,
+        affectedActivity: undefined,
+      }).success,
+    ).toBe(false);
+    // An id alone is not enough: an edit keeps ids, so the content is compared too.
+    expect(
+      acceptPlanBRequestSchema.safeParse({
+        ...accept,
+        affectedActivity: { id: lunch.id },
       }).success,
     ).toBe(false);
     expect(
       acceptPlanBRequestSchema.safeParse({
         ...accept,
-        affectedActivityId: "lunch",
+        affectedActivity: { ...lunch, id: undefined },
       }).success,
     ).toBe(false);
   });

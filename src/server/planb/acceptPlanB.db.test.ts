@@ -88,11 +88,34 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       vi.unstubAllEnvs();
     });
 
+    /** What the confirmation shows for an activity: id, day, time, name (decision #46). */
+    const shownAs = (
+      a:
+        | { id?: string; day: string; time?: string | null; name: string }
+        | null
+        | undefined,
+    ) =>
+      a?.id
+        ? {
+            id: a.id,
+            day: a.day,
+            ...(a.time ? { time: a.time } : {}),
+            name: a.name,
+          }
+        : null;
+    /** A stored row as the confirmation would show it now. */
+    const rowShownAs = async (id: string) => {
+      const [row] = await getDb()
+        .select()
+        .from(activities)
+        .where(eq(activities.id, id));
+      return shownAs(row);
+    };
     /**
      * What an honest screen would show and send as the replacement (REQ-2.6, decision #46): the
      * session's chosen Plan B activity, else the tapped request's own activity, as stored now.
      */
-    async function shownTarget(requestId: string): Promise<string | null> {
+    async function shownTarget(requestId: string) {
       const [self] = await getDb()
         .select()
         .from(planBRequests)
@@ -107,7 +130,8 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         if (!parent) break;
         root = parent;
       }
-      return root.acceptedActivityId ?? self.affectedActivityId;
+      const id = root.acceptedActivityId ?? self.affectedActivityId;
+      return id ? rowShownAs(id) : null;
     }
 
     /** A fresh trip per test, so tests never share state. */
@@ -169,7 +193,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
 
       expect(result.kind).toBe("ok");
@@ -258,7 +282,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now: { day, time: "09:10" },
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
       expect(result.kind).toBe("ok");
       const after = await rowsOf(trip.tripId);
@@ -284,7 +308,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
       expect(result.kind).toBe("ok");
       const after = await rowsOf(trip.tripId);
@@ -319,7 +343,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
       const found = await acceptedEvents(response.requestId);
       expect(found).toHaveLength(1);
@@ -339,7 +363,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const input = {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       };
       const first = await acceptPlanB(
         trip.ownerToken,
@@ -366,7 +390,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const input = {
         optionId: response.options[0].id,
         now: { day: "2030-06-16", time: "09:10" },
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       };
       const [a, b] = await Promise.all([
         acceptPlanB(trip.ownerToken, response.requestId, input),
@@ -390,7 +414,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       acceptPlanB(ownerToken, requestId, {
         optionId,
         now: at,
-        affectedActivityId: await shownTarget(requestId),
+        affectedActivity: await shownTarget(requestId),
       });
 
     it("changing the choice (A then B) changes the SAME activity row, never adds a second, and does not bring the original back", async () => {
@@ -526,7 +550,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       });
     });
 
-    it("two different choices at the same moment end in one consistent state: one row, matching the last remembered option", async () => {
+    it("two different choices at the same moment: the first is saved, the second is refused (its confirmation named the earlier choice); one consistent row (decision #46)", async () => {
       const trip = await newTrip();
       const day = "2030-06-16";
       const response = await plan(trip.ownerToken, {
@@ -545,16 +569,17 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           }),
         ),
       );
-      expect(results.map((r) => r.kind)).toEqual(["ok", "ok"]);
+      // Both confirmations named the row as it was (choice A); whichever saves first changes it, so
+      // the other no longer matches what it showed and is refused instead of overwriting.
+      expect(results.map((r) => r.kind).sort()).toEqual(["invalid", "ok"]);
       const rows = await planBRowsOn(trip.tripId, day);
       expect(rows).toHaveLength(1);
       const [saved] = await getDb()
         .select()
         .from(planBRequests)
         .where(eq(planBRequests.id, response.requestId));
-      const winner = [b, c].find(
-        (option) => option.id === saved.acceptedOptionId,
-      )!;
+      const winner = [b, c][results.findIndex((r) => r.kind === "ok")];
+      expect(saved.acceptedOptionId).toBe(winner.id);
       expect(rows[0].name).toBe(winner.name);
       expect(saved.acceptedActivityId).toBe(rows[0].id);
     });
@@ -625,7 +650,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: mineToo.options[0].id,
           now,
-          affectedActivityId: await shownTarget(mine.requestId),
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       // An option ID of another trip's request.
@@ -633,7 +658,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: theirs.options[0].id,
           now,
-          affectedActivityId: await shownTarget(mine.requestId),
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       // A made-up ID.
@@ -641,7 +666,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: randomUUID(),
           now,
-          affectedActivityId: await shownTarget(mine.requestId),
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
 
@@ -658,7 +683,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, theirs.requestId, {
         optionId: theirs.options[0].id,
         now,
-        affectedActivityId: await shownTarget(theirs.requestId),
+        affectedActivity: await shownTarget(theirs.requestId),
       });
       expect(result).toMatchObject({ kind: "invalid", path: "requestId" });
       expect(await rowsOf(other.tripId)).toEqual(beforeTheirs);
@@ -704,7 +729,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, rain.requestId, {
           optionId: clinic.id,
           now,
-          affectedActivityId: await shownTarget(rain.requestId),
+          affectedActivity: await shownTarget(rain.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       expect(await rowsOf(trip.tripId)).toEqual(before);
@@ -712,7 +737,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const ok = await acceptPlanB(trip.ownerToken, sick.requestId, {
         optionId: sickClinic.id,
         now,
-        affectedActivityId: await shownTarget(sick.requestId),
+        affectedActivity: await shownTarget(sick.requestId),
       });
       expect(ok.kind).toBe("ok");
     });
@@ -726,7 +751,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(trip.ownerToken, response.requestId, {
             optionId: response.options[0].id,
             now: { day, time: "09:05" },
-            affectedActivityId: await shownTarget(response.requestId),
+            affectedActivity: await shownTarget(response.requestId),
           }),
         ).toEqual({ kind: "outside_trip_dates" });
       }
@@ -739,7 +764,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const input = {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       };
       expect(
         await acceptPlanB("B".repeat(43), response.requestId, input),
@@ -764,7 +789,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         anonymousTripId: trip.anonymousTripId,
         requestId: response.requestId,
         option,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
         activity: {
           day: now.day,
           time: now.time,
@@ -783,7 +808,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
       await getDb().delete(trips).where(eq(trips.id, trip.tripId));
       expect(await acceptedEvents(response.requestId)).toHaveLength(1);
@@ -796,7 +821,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
-        affectedActivityId: await shownTarget(response.requestId),
+        affectedActivity: await shownTarget(response.requestId),
       });
       const [shared] = await getDb()
         .select()
@@ -822,7 +847,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           anonymousTripId: "not-a-uuid",
           requestId: response.requestId,
           option,
-          affectedActivityId: response.affectedActivity?.id ?? null,
+          affectedActivity: shownAs(response.affectedActivity),
           activity: {
             day: now.day,
             time: now.time,
@@ -1096,7 +1121,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         acceptPlanB(trip.ownerToken, response.requestId, {
           optionId: option.id,
           now,
-          affectedActivityId: shown,
+          affectedActivity: shown,
         }),
       );
       spies.forEach((spy) => spy.mockRestore());

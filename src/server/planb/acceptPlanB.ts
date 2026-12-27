@@ -71,7 +71,7 @@ function activityFor(option: Option, now: AcceptPlanBRequest["now"]): Activity {
 /** The confirmation showed another replacement than the plan now holds (an edit changed it). */
 const planChanged: AcceptPlanBResult = {
   kind: "invalid",
-  path: "affectedActivityId",
+  path: "affectedActivity",
   message:
     "Your plan changed while you were choosing. Please look for Plan B again.",
 };
@@ -110,7 +110,7 @@ export const acceptPlanB = traced(
       requestId,
       option,
       activity: activityFor(option, input.now),
-      affectedActivityId: input.affectedActivityId,
+      affectedActivity: input.affectedActivity,
     });
     if (result.kind === "gone") return { kind: "not_found" };
     if (result.kind === "outside_trip_dates") return result;

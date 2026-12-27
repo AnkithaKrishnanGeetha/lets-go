@@ -63,10 +63,27 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     });
 
     const now = { day: "2030-06-14", time: "09:05" };
+    /** What the confirmation shows for an activity (decision #46). */
+    const shownAs = (
+      a: { id?: string; day: string; time?: string; name: string } | null,
+    ) =>
+      a?.id
+        ? {
+            id: a.id,
+            day: a.day,
+            ...(a.time ? { time: a.time } : {}),
+            name: a.name,
+          }
+        : null;
     const acceptRequest = (
       requestId: string,
       optionId: string,
-      affectedActivityId: string | null,
+      affectedActivity: {
+        id: string;
+        day: string;
+        time?: string;
+        name: string;
+      } | null,
       token = ownerToken,
     ) =>
       accept(
@@ -76,7 +93,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ optionId, now, affectedActivityId }),
+          body: JSON.stringify({ optionId, now, affectedActivity }),
         }),
         { params: Promise.resolve({ requestId }) },
       );
@@ -101,7 +118,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const ok = await acceptRequest(
         planned.requestId,
         first.id,
-        planned.affectedActivity?.id ?? null,
+        shownAs(planned.affectedActivity),
       );
       expect(ok.status).toBe(200);
       const saved = acceptPlanBResponseSchema.parse(await ok.json());
@@ -118,7 +135,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const again = await acceptRequest(
         planned.requestId,
         first.id,
-        saved.activity.id ?? null,
+        shownAs(saved.activity),
       );
       expect(again.status).toBe(200);
       expect(acceptPlanBResponseSchema.parse(await again.json())).toEqual(
@@ -128,7 +145,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const changed = await acceptRequest(
         planned.requestId,
         second.id,
-        saved.activity.id ?? null,
+        shownAs(saved.activity),
       );
       expect(changed.status).toBe(200);
       const rows2 = await getDb()

@@ -360,7 +360,7 @@ describe("acceptPlanB", () => {
   const body = {
     optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
     now: { day: "2030-06-14", time: "10:30" },
-    affectedActivityId: null,
+    affectedActivity: null,
   };
   const activity = {
     day: "2030-06-14",

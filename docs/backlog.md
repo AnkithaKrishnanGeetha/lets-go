@@ -102,6 +102,10 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | fixed (C4b) |
 | B-45 | C4 slice 2 adversarial review (27 Dec 2026) | Edit trip: two refusal messages reach the form only as the general "couldn't save" message | open (slice 3) |
 | B-46 | C4 slice 2 adversarial review (27 Dec 2026) | Plan B: a choice refused after an edit moved the trip dates shows the old dates | fixed (C4b) |
+| B-47 | C4b final review (27 Dec 2026) | Plan B: after a choice whose activity was deleted or moved on another device, the session can't recover through Plan B | open |
+| B-48 | C4b final review (27 Dec 2026) | Plan B: an "Ideas for now" set confirmed after midnight is added on the new day | open |
+| B-49 | C4b final review (27 Dec 2026) | Tests: the accept test helper sends what the server compares against | open |
+| B-50 | C4b final review (27 Dec 2026) | Plan B: a rename during the search shows the old name; a refused card gives the same refusal again | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -435,7 +439,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** low. It needs two devices editing the same day, one of them with a copy from before the Plan B. Julia can start a new Plan B, which works normally.
 - **Proposed fix:** reuse the "unchanged" answer only when the row still holds the chosen option (`isPlanB` and the option's `placeId`); otherwise apply the choice again to that same row by ID (no new row, no second "accepted" event, or a decision on counting it). Tests: accept, edit the row back by ID, accept the same option again → the row holds the option, still one row for today.
 - **Where:** `src/server/db/acceptQueries.ts`, `src/server/planb/acceptAfterEdit.db.test.ts`.
-- **Status:** fixed in task C4b (branch `task-c4b-plan-b-safety`, 27 Dec 2026): "already done" only while the row still holds the choice (Plan B, same place, today); otherwise it is applied again to the same row, without a second accept event. Test: `acceptAfterEdit.db.test.ts` "B-44".
+- **Status:** fixed in task C4b (branch `task-c4b-plan-b-safety`, 27 Dec 2026): "already done" only while the row still holds the choice (Plan B, same place, today). Otherwise the confirmation (which named the choice) no longer matches the row, so the save is refused with "Your plan changed while you were choosing. Please look for Plan B again." instead of a silent "already done" (owner decision with D1, decision #46). Test: `acceptAfterEdit.db.test.ts` "B-44".
 
 ## B-45: Edit trip: two refusal messages reach the form only as the general "couldn't save" message
 
@@ -452,3 +456,36 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Proposed fix:** after an `outside_trip_dates` refusal of a choice, reload the trip (refreshTrip) and show the message with the new dates; test in Playwright.
 - **Where:** `src/lib/planB/useAccept.ts`, `src/components/plan-b/plan-b-provider.tsx`.
 - **Status:** fixed in task C4b (branch `task-c4b-plan-b-safety`, 27 Dec 2026): after an `outside_trip_dates` refusal the trip is reloaded and handed to the day view (which then shows the new start), and the message uses the new dates. Test: Playwright "B-46".
+
+## B-47: Plan B: after a choice whose activity was deleted or moved on another device, the session can't recover through Plan B
+
+- **Problem:** after a choice, `replacementFor` (`src/lib/planB/session.ts`) always returns the session's chosen activity. If another device deletes it or moves it to another day, every Confirm in that session sends the chosen activity and is refused ("Your plan changed while you were choosing…"), and "Show other options" returns a set naming no activity while the header still shows the deleted choice. Only "Change reason", "Change location" or a page reload start over.
+- **Likelihood and impact:** low (two devices, an edit of the chosen Plan B activity during the session). Nothing is saved wrongly; the traveller is stuck until a new session.
+- **Proposed fix:** when an accept is refused with "plan changed" (or a reload shows the chosen activity is gone or not today's), clear `chosen` in the session and start the next search as a new session; the header then follows the server's answer again. Playwright: accept, delete the chosen row via PATCH, Confirm another card → refused → "Show other options" → header and Confirm match the new answer.
+- **Where:** `src/lib/planB/session.ts`, `src/lib/planB/usePlanB.ts`, `src/lib/planB/useAccept.ts`.
+- **Status:** open (C4b final review, stop rule: not data-damaging).
+
+## B-48: Plan B: an "Ideas for now" set confirmed after midnight is added on the new day
+
+- **Problem:** a set without a target (`affectedActivity: null`) confirmed after midnight is added on the new day at 00:05 (`commitAccept` has no day check when both targets are null). The options were checked against the previous day's opening hours and the 22:00 limit. REQ-2.6 says "or the day changed" saves nothing.
+- **Likelihood and impact:** low (pop-up left open over midnight). The traveller did confirm "added to today's plan", so no data is damaged, but the place may be closed.
+- **Proposed fix:** keep the search's day on the Plan B request (it is `now.day` at request time) and refuse an accept whose `now.day` differs, also for a null target; db test.
+- **Where:** `src/server/db/acceptQueries.ts`, `src/server/db/planBQueries.ts`.
+- **Status:** open (C4b final review, stop rule).
+
+## B-49: Tests: the accept test helper sends what the server compares against
+
+- **Problem:** `shownTarget()` in `src/server/planb/acceptPlanB.db.test.ts` reads the session's current target from the database at confirm time, i.e. exactly what `commitAccept` compares. Tests using it can't catch a client that sends an outdated activity. (`acceptAfterEdit.db.test.ts` now sends what the screen really showed for the edit cases.)
+- **Likelihood and impact:** test gap only.
+- **Proposed fix:** make the helper send what the Plan B answer (or the accept answer after a choice) contained, like the client; keep a separate assertion helper for the database state.
+- **Where:** `src/server/planb/acceptPlanB.db.test.ts`.
+- **Status:** open (C4b final review, stop rule).
+
+## B-50: Plan B: a rename during the search shows the old name; a refused card gives the same refusal again
+
+- **Problem:** `requestPlanB` returns the target as read before the providers search, so an edit that renames it during the search (same id, same day) is shown with the old name (the save is then refused by the content check, decision #46). After a refused Confirm the cards stay with the same header, and tapping them again gives the same refusal until a new search.
+- **Likelihood and impact:** low; display only, nothing is saved wrongly.
+- **Proposed fix:** read the target back inside `insertPlanBRequest` (already held with "key share") and answer with that copy; after a "plan changed" refusal, mark the shown set as outdated (hide "Choose this" and offer "Look again").
+- **Where:** `src/server/planb/requestPlanB.ts`, `src/server/db/planBQueries.ts`, `src/components/plan-b/options-step.tsx`.
+- **Status:** open (C4b final review, stop rule).
+

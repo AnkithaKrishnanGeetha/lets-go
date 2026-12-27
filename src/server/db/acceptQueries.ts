@@ -1,4 +1,5 @@
 import "server-only";
+import type { AcceptPlanBRequest } from "../../shared/planBApi";
 import { and, eq } from "drizzle-orm";
 import type { Activity } from "../../shared/activity";
 import type { DisruptionType } from "../../shared/common";
@@ -76,8 +77,8 @@ export type AcceptCommit = {
   option: Option;
   /** The new activity, already built from the option (name, place, type, Plan B mark) and the caller's day and time. */
   activity: Activity;
-  /** The activity the confirmation showed it would replace (null: "added to today's plan"). */
-  affectedActivityId: string | null;
+  /** What the confirmation showed it would replace (null: "added to today's plan"). */
+  affectedActivity: AcceptPlanBRequest["affectedActivity"];
 };
 
 export type AcceptCommitResult =
@@ -188,7 +189,8 @@ export async function commitAccept(
           )
           .limit(1);
         // "Already done" only while the row still holds this choice: an outdated edit may have
-        // turned it back into something else (B-44). Then the choice is applied again below.
+        // turned it back into something else (B-44). Then the check below refuses it, because the
+        // confirmation named the choice, not what the row is now.
         const stillChosen =
           saved?.isPlanB &&
           saved.placeId === option.placeId &&
@@ -196,9 +198,6 @@ export async function commitAccept(
         if (saved && stillChosen)
           return { kind: "unchanged" as const, activity: rowToActivity(saved) };
       }
-      // The same option once more (re-applied after an edit undid it): not a second accept for the
-      // success metric (C-G10).
-      const sameChoiceAgain = root.acceptedOptionId === option.id;
 
       const values = {
         day: activity.day,
@@ -217,8 +216,30 @@ export async function commitAccept(
       // still on today's plan (REQ-2.1): an edit may have moved, deleted or replaced it meanwhile,
       // or the pop-up was left open overnight. Then nothing is saved (REQ-2.6, decision #46).
       const targetId = root.acceptedActivityId ?? self.affectedActivityId;
-      if (targetId !== commit.affectedActivityId) {
+      const shown = commit.affectedActivity;
+      if ((targetId ?? null) !== (shown?.id ?? null)) {
         return { kind: "plan_changed" as const };
+      }
+      if (targetId && shown) {
+        // Edits keep ids (decision #45), so the id alone can't tell "the Castle" from "the Castle
+        // turned into Dinner": the row must still be what the confirmation named, on today.
+        const [current] = await tx
+          .select()
+          .from(activities)
+          .where(
+            and(
+              eq(activities.id, targetId),
+              eq(activities.tripId, commit.tripId),
+            ),
+          )
+          .limit(1);
+        const stillShown =
+          current !== undefined &&
+          current.day === activity.day &&
+          current.day === shown.day &&
+          (current.time ?? undefined) === shown.time &&
+          current.name === shown.name;
+        if (!stillShown) return { kind: "plan_changed" as const };
       }
       const [changed] = targetId
         ? await tx
@@ -228,12 +249,10 @@ export async function commitAccept(
               and(
                 eq(activities.id, targetId),
                 eq(activities.tripId, commit.tripId),
-                eq(activities.day, activity.day),
               ),
             )
             .returning({ id: activities.id })
         : [];
-      if (targetId && !changed) return { kind: "plan_changed" as const };
       const [row] = changed
         ? [changed]
         : await tx
@@ -245,13 +264,12 @@ export async function commitAccept(
         .update(planBRequests)
         .set({ acceptedOptionId: option.id, acceptedActivityId: row.id })
         .where(eq(planBRequests.id, rootId));
-      if (!sameChoiceAgain)
-        await tx.insert(events).values({
-          type: "plan_b_accepted",
-          anonymousTripId: commit.anonymousTripId,
-          requestId: commit.requestId,
-          optionId: option.id,
-        });
+      await tx.insert(events).values({
+        type: "plan_b_accepted",
+        anonymousTripId: commit.anonymousTripId,
+        requestId: commit.requestId,
+        optionId: option.id,
+      });
       // With the row's ID, exactly as a repeat tap reads it back (rowToActivity), so both answers match.
       return {
         kind: "accepted" as const,

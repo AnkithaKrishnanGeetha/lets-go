@@ -72,7 +72,15 @@ export function useAccept({
         {
           optionId: pending.optionId,
           now: { day: todayIso(), time: timeNow() },
-          affectedActivityId: pending.replaces?.id ?? null,
+          // Exactly what the confirmation named; the server compares it with the row (decision #46).
+          affectedActivity: pending.replaces?.id
+            ? {
+                id: pending.replaces.id,
+                day: pending.replaces.day,
+                ...(pending.replaces.time && { time: pending.replaces.time }),
+                name: pending.replaces.name,
+              }
+            : null,
         },
         controller.signal,
       );

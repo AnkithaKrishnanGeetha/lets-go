@@ -146,6 +146,29 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       }
       expect(await waitingOn(blockerPid)).toBeGreaterThanOrEqual(count);
     };
+    /** What the confirmation shows for an activity: id, day, time, name (decision #46). */
+    const shownAs = (
+      a:
+        | { id?: string; day: string; time?: string | null; name: string }
+        | null
+        | undefined,
+    ) =>
+      a?.id
+        ? {
+            id: a.id,
+            day: a.day,
+            ...(a.time ? { time: a.time } : {}),
+            name: a.name,
+          }
+        : null;
+    /** A stored row as the confirmation would show it now. */
+    const rowShownAs = async (id: string) => {
+      const [row] = await getDb()
+        .select()
+        .from(activities)
+        .where(eq(activities.id, id));
+      return shownAs(row);
+    };
     const todaysRows = async (tripId: string) =>
       (
         await getDb()
@@ -165,7 +188,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: first.id,
             now,
-            affectedActivityId: response.affectedActivity?.id ?? null,
+            affectedActivity: shownAs(response.affectedActivity),
           })
         ).kind,
       ).toBe("ok");
@@ -190,7 +213,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: second.id,
             now,
-            affectedActivityId: castle.id,
+            affectedActivity: await rowShownAs(castle.id),
           })
         ).kind,
       ).toBe("ok");
@@ -214,7 +237,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: response.options[0].id,
             now,
-            affectedActivityId: response.affectedActivity?.id ?? null,
+            affectedActivity: shownAs(response.affectedActivity),
           })
         ).kind,
       ).toBe("ok");
@@ -254,11 +277,11 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       expect(result).toEqual({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
         message:
           "Your plan changed while you were choosing. Please look for Plan B again.",
       });
@@ -347,7 +370,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const accept = acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       await waitUntilWaiting(blockerPid, 2);
       release();
@@ -359,7 +382,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       // refused instead of failing (no deadlock) or adding something the screen didn't show.
       expect(accepted).toEqual({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
         message:
           "Your plan changed while you were choosing. Please look for Plan B again.",
       });
@@ -408,7 +431,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const accept = acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       await waitUntilWaiting(blockerPid, 2);
       release();
@@ -448,12 +471,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const accepted = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
 
       expect(accepted).toEqual({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
         message:
           "Your plan changed while you were choosing. Please look for Plan B again.",
       });
@@ -500,7 +523,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const chosen = await acceptPlanB(ownerToken, response.requestId, {
         optionId: first.id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       if (chosen.kind !== "ok") throw new Error(chosen.kind);
       await moveTo(ownerToken, first.name, "2030-06-16");
@@ -508,12 +531,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const again = await acceptPlanB(ownerToken, response.requestId, {
         optionId: second.id,
         now,
-        affectedActivityId: chosen.activity.id ?? null,
+        affectedActivity: shownAs(chosen.activity),
       });
 
       expect(again).toEqual({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
         message:
           "Your plan changed while you were choosing. Please look for Plan B again.",
       });
@@ -533,7 +556,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(ownerToken, response.requestId, {
             optionId: first.id,
             now,
-            affectedActivityId: response.affectedActivity?.id ?? null,
+            affectedActivity: shownAs(response.affectedActivity),
           })
         ).kind,
       ).toBe("ok");
@@ -563,12 +586,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const accepted = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now: nextMorning,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
 
       expect(accepted).toEqual({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
         message:
           "Your plan changed while you were choosing. Please look for Plan B again.",
       });
@@ -639,7 +662,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           {
             optionId: recovered.response.options[0].id,
             now,
-            affectedActivityId: recovered.response.affectedActivity?.id ?? null,
+            affectedActivity: shownAs(recovered.response.affectedActivity),
           },
         );
 
@@ -674,7 +697,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           {
             optionId: recovered.response.options[1].id,
             now,
-            affectedActivityId: lunchRow.id,
+            affectedActivity: await rowShownAs(lunchRow.id),
           },
         );
         expect(changed.kind).toBe("ok");
@@ -710,11 +733,11 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const silent = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: null,
+        affectedActivity: null,
       });
       expect(silent).toMatchObject({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
       });
       expect((await todaysRows(tripId)).map((r) => r.name)).toEqual(["Lunch"]);
 
@@ -722,7 +745,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const shown = await acceptPlanB(ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
-        affectedActivityId: lunchRow.id,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       expect(shown.kind).toBe("ok");
       expect(await todaysRows(tripId)).toEqual([
@@ -761,12 +784,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const older = await acceptPlanB(ownerToken, first.requestId, {
         optionId: first.options[0].id,
         now,
-        affectedActivityId: first.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(first.affectedActivity),
       });
 
       expect(older).toMatchObject({
         kind: "invalid",
-        path: "affectedActivityId",
+        path: "affectedActivity",
       });
       const rows = await allRows(tripId);
       expect(rows).toContainEqual(
@@ -776,14 +799,14 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         expect.objectContaining({ name: "Castle", day: "2030-06-15" }),
       );
     });
-    it("B-44: an outdated edit turns the chosen row back into the Castle; choosing the same option again applies it again (same row, no second accept event)", async () => {
+    it("B-44: an outdated edit turns the chosen row back into the Castle; choosing the same option again is refused with the clear message, not a silent 'already done' (decision #46)", async () => {
       const { ownerToken, tripId } = await newTrip();
       const response = await plan(ownerToken);
       const option = response.options[0];
       const chosen = await acceptPlanB(ownerToken, response.requestId, {
         optionId: option.id,
         now,
-        affectedActivityId: response.affectedActivity?.id ?? null,
+        affectedActivity: shownAs(response.affectedActivity),
       });
       if (chosen.kind !== "ok") throw new Error(chosen.kind);
       const chosenId = chosen.activity.id!;
@@ -815,15 +838,19 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const again = await acceptPlanB(ownerToken, response.requestId, {
         optionId: option.id,
         now,
-        affectedActivityId: chosenId,
+        affectedActivity: shownAs(chosen.activity),
       });
 
-      expect(again.kind).toBe("ok");
+      expect(again).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivity",
+      });
+      // Nothing changed: the row stays the Castle, one accept event as before.
       expect(await todaysRows(tripId)).toEqual([
         expect.objectContaining({
           id: chosenId,
-          name: option.name,
-          isPlanB: true,
+          name: "Castle",
+          isPlanB: false,
         }),
       ]);
       const accepted = await getDb()
@@ -833,6 +860,79 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(accepted.filter((e) => e.type === "plan_b_accepted")).toHaveLength(
         1,
       );
+    });
+    it("D1: an edit turns the Castle into 'Dinner with grandma 19:00' (same id); Confirm showing 'Castle (10:00)' is refused and the dinner stays", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      const response = await plan(ownerToken);
+      const shownCastle = shownAs(response.affectedActivity);
+      expect(shownCastle).toMatchObject({ name: "Castle", time: "10:00" });
+      const castleId = shownCastle!.id;
+
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+      const edit = await updateTrip(
+        ownerToken,
+        {
+          ...current.trip,
+          activities: current.trip.activities.map((a) =>
+            a.id === castleId
+              ? {
+                  ...a,
+                  name: "Dinner with grandma",
+                  time: "19:00",
+                  place: undefined,
+                }
+              : a,
+          ),
+        },
+        today,
+      );
+      expect(edit.kind).toBe("saved");
+
+      const result = await acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+        affectedActivity: shownCastle,
+      });
+
+      expect(result).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivity",
+      });
+      expect(await todaysRows(tripId)).toEqual([
+        expect.objectContaining({
+          id: castleId,
+          name: "Dinner with grandma",
+          time: "19:00",
+          isPlanB: false,
+        }),
+      ]);
+    });
+
+    it("old tab: tab A shows 'Castle (10:00)', tab B replaces the Castle meanwhile; tab A's Confirm is refused and tab B's choice stays (decision #46)", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      const tabA = await plan(ownerToken);
+      const tabB = await plan(ownerToken);
+      const chosenInB = await acceptPlanB(ownerToken, tabB.requestId, {
+        optionId: tabB.options[0].id,
+        now,
+        affectedActivity: shownAs(tabB.affectedActivity),
+      });
+      expect(chosenInB.kind).toBe("ok");
+
+      const fromA = await acceptPlanB(ownerToken, tabA.requestId, {
+        optionId: tabA.options[1].id,
+        now,
+        affectedActivity: shownAs(tabA.affectedActivity), // still "Castle (10:00)"
+      });
+
+      expect(fromA).toMatchObject({
+        kind: "invalid",
+        path: "affectedActivity",
+      });
+      expect(await todaysRows(tripId)).toEqual([
+        expect.objectContaining({ name: tabB.options[0].name, isPlanB: true }),
+      ]);
     });
   },
 );

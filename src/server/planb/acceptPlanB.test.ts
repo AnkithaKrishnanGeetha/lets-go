@@ -19,7 +19,7 @@ const requestId = "3f1c2a52-8d0e-4f6b-9a5e-0d6d7c0b1a11";
 const input = {
   optionId: "0b6f6c3e-7a35-4c21-9d0e-3f1b9a3a2f11",
   now: { day: "2030-06-14", time: "10:30" },
-  affectedActivityId: null,
+  affectedActivity: null,
 };
 
 // The trip is deleted BETWEEN the steps of an accept (the token lookup worked, the request or the
