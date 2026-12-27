@@ -134,6 +134,28 @@ export async function getTrip(
 }
 
 /**
+ * Saves an edited trip (REQ-1.6) and returns it as saved, with every activity's id. `today` is
+ * the device's date: the server refuses changes to days before it. Errors are thrown like
+ * createTrip's (field messages kept on a 400), so the form shows them the same way; a 404 means
+ * the trip was deleted meanwhile.
+ */
+export async function updateTrip(
+  ownerToken: string,
+  trip: Trip,
+  today: string,
+): Promise<GetTripResponse> {
+  const response = await send(
+    `/trips/${encodeURIComponent(ownerToken)}?today=${encodeURIComponent(today)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(trip),
+    },
+  );
+  return readJson(response, getTripResponseSchema);
+}
+
+/**
  * The hourly forecast and "Rain likely" flags for one day of a trip, or null when the trip or
  * the day doesn't exist. A weather failure is not an error here: it comes back as status "unavailable".
  */

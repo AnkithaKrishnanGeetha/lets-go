@@ -39,7 +39,7 @@ export function rowToTrip(row: TripRow, activityRows: ActivityRow[]): Trip {
   };
 }
 
-/** One activity row as the shared Activity (an unmatched place stays absent). */
+/** One activity row as the shared Activity, with its row ID (C4); an unmatched place stays absent. */
 export function rowToActivity(activity: ActivityRow): Activity {
   const place =
     activity.placeName !== null &&
@@ -53,6 +53,7 @@ export function rowToActivity(activity: ActivityRow): Activity {
         }
       : undefined;
   return {
+    id: activity.id,
     day: activity.day,
     ...(activity.time !== null && { time: activity.time }),
     name: activity.name,

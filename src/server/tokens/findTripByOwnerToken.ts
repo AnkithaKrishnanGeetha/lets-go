@@ -1,6 +1,9 @@
 import "server-only";
 import {
+  editTripByOwnerTokenHash,
   findTripByOwnerTokenHash,
+  type EditDecision,
+  type EditResult,
   type StoredTrip,
 } from "@/server/db/tripQueries";
 import { hashToken } from "./hashToken";
@@ -16,4 +19,16 @@ export async function findTripByOwnerToken(
 ): Promise<StoredTrip | null> {
   if (!isWellFormedToken(ownerToken)) return null;
   return findTripByOwnerTokenHash(hashToken(ownerToken));
+}
+
+/**
+ * Edits the trip behind an owner token (REQ-1.6): the same token check as above, then
+ * editTripByOwnerTokenHash (one locked transaction). Null when there is no such trip.
+ */
+export async function editTripByOwnerToken<R>(
+  ownerToken: string,
+  decide: (stored: StoredTrip) => EditDecision<R>,
+): Promise<EditResult<R>> {
+  if (!isWellFormedToken(ownerToken)) return null;
+  return editTripByOwnerTokenHash(hashToken(ownerToken), decide);
 }

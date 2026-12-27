@@ -1,6 +1,6 @@
 # Let's Go? - Implementation Plan
 
-Version 1.66 · 25 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
+Version 1.67 · 27 Dec 2026 · Living document: update the status after every task. In the repo: `docs/implementationplan.md`.
 
 **Goal:** a working MVP for the demo in 3 weeks (about 30–35 hours per week, ~100 hours in total).
 **Method:** lightweight spec-driven development with our own task list (no OpenSpec). `requirements.md` is the spec; every task names its requirement; tests come from the acceptance criteria.
@@ -96,7 +96,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 
 | # | Task | Requirement | Done when | Hours | Status |
 |---|---|---|---|---|---|
-| A1 | AI picker | REQ-2.3, AI rules §8 | `providers/ai.ts` (Haiku via Vercel AI SDK); answer validated with Zod, one retry, unknown IDs dropped, 20 s timeout. It replaces the rule-based picker behind a server-side on/off flag (build rules §15), so the rule-based picker stays as fallback | 6 | ⬜ |
+| A1 | AI picker | REQ-2.3, AI rules §8 | `providers/ai.ts` (Haiku via Vercel AI SDK); answer validated with Zod, one retry, unknown IDs dropped, 20 s timeout. It replaces the rule-based picker behind a server-side on/off flag (build rules §15), so the rule-based picker stays as fallback. The prompt is built from named fields only, never whole Activity objects: activity `id`s (C4) never go to the AI, with a test that the prompt contains none | 6 | ⬜ |
 | A2 | AI handles free text | REQ-2.2, 2.3 | Free text is read by the AI and used to choose categories, instead of the general-request rule from task 13 | 3 | ⬜ |
 | C5 | Paste a plan, AI fills the form | REQ-1.2, 1.3 | Moved here from "If time allows" | 6 | ⬜ |
 
@@ -119,7 +119,7 @@ Small commits, message format: `task 4: add places provider (REQ-2.3)`.
 | C1 | "Already planned", move, free slot | REQ-2.3, 2.6, 3.1 | 5 | ⬜ |
 | C2 | "Plan B for rain" one-tap button (built in task 11e as follow-up F23; merged with PR #36) | REQ-2.1 | 2 | ✅ |
 | C3 | Automatic deletion (opt-in) + Supabase Cron (only the pg_cron job: `deleteAfter` is already stored by task 7). **The pg_cron migration needs a guard or a Supabase image in CI**, because CI uses plain Postgres without pg_cron (F13) | REQ-4.4 | 4 | ⬜ |
-| C4 | Edit trip. **Must update activities by ID** (change the existing rows, never delete and re-insert them), so stored Plan B requests keep valid activity IDs (`plan_b_requests.affected_activity_id`, `accepted_activity_id`; reminder from task 11e). Built in slices: **slice 1 (removed-days warning logic, `src/lib/tripForm/removedDays.ts`, built test-first) built**, not used by a screen yet; next: save endpoint, edit screen, destination note | REQ-1.6 | 5 | 🔄 |
+| C4 | Edit trip. **Must update activities by ID** (change the existing rows, never delete and re-insert them), so stored Plan B requests keep valid activity IDs (`plan_b_requests.affected_activity_id`, `accepted_activity_id`; reminder from task 11e). Built in slices: **slice 1 (removed-days warning logic, `src/lib/tripForm/removedDays.ts`, built test-first) done (PR #48)**, not used by a screen yet; **slice 2 (save: activity `id`, past days locked with today editable, `PATCH /api/v1/trips/{ownerToken}`) in progress** (branch `task-c4-edit-save`); slice 3: edit screen `/trips/{token}/edit` without tab bar, removed-days dialog, destination note, Playwright | REQ-1.6 | 5 | 🔄 |
 
 C3 (automatic deletion) is required before real travellers use the app, even if it's cut for the demo.
 
@@ -309,3 +309,4 @@ Moved to `docs/backlog.md`, section "Features (F-items)" (25 Dec 2026). The F nu
 | 25 Dec 2026 | v1.64: F33 health check + monitoring basics in progress (REQ-5.1, `GET /api/v1/health`, daily `uptime.yml`, runbook section 9, backlog B-41, B-42, B-43) |
 | 25 Dec 2026 | v1.65: follow-ups (section 9, F1–F33) moved to `docs/backlog.md` → Features, F33 done (PR #46), new F34 Plan B reasons dashboard and F35 System dashboard (in progress) |
 | 25 Dec 2026 | v1.66: C4 in progress: slice 1 (removed-days warning logic, REQ-1.6, built test-first RED → GREEN → REFACTOR; singular wording, requirements v1.29); F35 done (PR #47) in `docs/backlog.md` |
+| 27 Dec 2026 | v1.67: C4 slice 1 done (PR #48); refactor: shared owner-token lookup `findTripByOwnerToken` in `src/server/tokens/` and case-insensitive `Bearer` (PR #49, B-5 fixed); C4 slice 2 in progress (activity `id`, past days locked, today editable, trip-wide fields editable, PATCH endpoint; slice 3 the edit screen); A1 note: activity ids never go to the AI; review and security review: ids lower-cased, refused edits capped at 20 messages, parallel-save test, B-44 (repeat Plan B choice after an edit) for later; second review: Plan B request saves nothing and asks to retry when an edit deleted its activity meanwhile, PATCH checks the server secret before writing and answers from the same transaction, edit and accept lock the trip row first (no deadlock, deterministic test); third review: accept checks the trip dates again under the lock, the Plan B screen shows "Your plan changed…" and "Try again" reloads the plan and finds the activity again by id (Playwright spec) |

@@ -808,3 +808,70 @@ test.describe("'Change of plan?' at the bottom of the screen (B-28)", () => {
     expect(box!.y + box!.height).toBeGreaterThan(viewport.height - 130);
   });
 });
+
+test.describe("the plan changed while Plan B was looking (C4 review)", () => {
+  test("an edit deletes the Zoo during the search: the specific message shows, and Try again reloads the plan and doesn't send the deleted Zoo again", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"]);
+    const bodies: Record<string, unknown>[] = [];
+    await page.route(PLAN_B_API, async (route) => {
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length === 1) {
+        // While Plan B "searches", the owner deletes the Zoo for real (Edit trip's PATCH) ...
+        const current = await (
+          await request.get(`/api/v1/trips/${token}`)
+        ).json();
+        const saved = await request.patch(
+          `/api/v1/trips/${token}?today=${today()}`,
+          {
+            data: {
+              ...current.trip,
+              activities: current.trip.activities.filter(
+                (activity: { name: string }) => activity.name !== "Zoo",
+              ),
+            },
+          },
+        );
+        expect(saved.ok()).toBe(true);
+        // ... and the server answers as it does when the named activity is gone.
+        const message =
+          "Your plan changed while we were looking. Please try again.";
+        await route.fulfill({
+          status: 400,
+          json: {
+            error: {
+              code: "invalid_request",
+              message,
+              issues: [{ path: "affectedActivity", message }],
+            },
+          },
+        });
+        return;
+      }
+      await route.fulfill({ json: set });
+    });
+
+    await open(page, token);
+    await startRainWithSkip(page);
+    expect(bodies[0]).toMatchObject({ affectedActivity: { name: "Zoo" } });
+
+    await expect(
+      page.getByText(
+        "Your plan changed while we were looking. Please try again.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Try again" }).click();
+
+    await expect(chooseButtons(page).first()).toBeVisible();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).not.toHaveProperty("affectedActivity");
+    // The day behind the pop-up was reloaded too: the Zoo is gone.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: /Zoo/ })).toHaveCount(0);
+  });
+});

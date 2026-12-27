@@ -14,7 +14,8 @@ import {
   locationIfAllowed,
 } from "./deviceLocation";
 import { createLatestOnly } from "@/lib/latestOnly";
-import { notFoundError, planBErrorFrom } from "./errors";
+import { notFoundError, planBErrorFrom, planBErrorTexts } from "./errors";
+import { reloadedAffected } from "./reloadedAffected";
 import { buildPlanBRequest } from "./requestBody";
 import {
   canRefresh,
@@ -29,6 +30,8 @@ type Options = {
   destination: LatLng;
   /** The trip's dates, for the message when the server refuses a day that is not a trip day. */
   tripDates: TripDates;
+  /** Reloads the page's trip (the day view), after "Try again" found the plan had changed. */
+  onPlanReloaded?: () => void;
 };
 
 function isAbort(error: unknown): boolean {
@@ -40,7 +43,12 @@ function isAbort(error: unknown): boolean {
  * device clock at the tap (not the page's once-per-visit date; limitation: follow-up F20) and
  * calls createPlanB. All decisions are in session.ts, requestBody.ts and errors.ts (tested).
  */
-export function usePlanB({ token, destination, tripDates }: Options) {
+export function usePlanB({
+  token,
+  destination,
+  tripDates,
+  onPlanReloaded,
+}: Options) {
   const [state, dispatch] = useReducer(planBReducer, initialPlanBState);
   const stateRef = useRef<PlanBState>(state);
   const busyRef = useRef(false);
@@ -252,11 +260,37 @@ export function usePlanB({ token, destination, tripDates }: Options) {
     );
   }, [send]);
 
-  /** "Try again" after the first request failed. */
-  const retry = useCallback(() => {
-    const { reason, location, affected } = stateRef.current;
-    if (reason && location) startFirst(reason, location, affected);
-  }, [startFirst]);
+  /**
+   * "Try again" after the first request failed. When the plan had changed (an edit deleted or
+   * moved the named activity, C4), the trip is reloaded first and the activity found again by
+   * its id (reloadedAffected), so the retry never resends the old copy.
+   */
+  const retry = useCallback(async () => {
+    const { reason, location, affected, error } = stateRef.current;
+    if (!reason || !location || busyRef.current) return;
+    if (error?.kind !== "plan_changed") {
+      startFirst(reason, location, affected);
+      return;
+    }
+    busyRef.current = true;
+    dispatch({ type: "begin_first" });
+    const fresh = await getTrip(token).catch(() => undefined);
+    if (!fresh) {
+      busyRef.current = false;
+      dispatch({
+        type: "failed",
+        error:
+          fresh === null
+            ? notFoundError(false)
+            : { kind: "generic", message: planBErrorTexts.generic },
+      });
+      return;
+    }
+    onPlanReloaded?.();
+    const next = reloadedAffected(affected, fresh.trip.activities);
+    dispatch({ type: "plan_reloaded", affected: next });
+    void send("first", reason, location, next);
+  }, [send, startFirst, token, onPlanReloaded]);
 
   return {
     state,

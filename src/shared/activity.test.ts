@@ -55,4 +55,13 @@ describe("activitySchema", () => {
       activitySchema.parse({ day: "2026-06-14", name: "Castle" }).isPlanB,
     ).toBe(false);
   });
+
+  it("lower-cases an activity id, so an upper-case copy still matches its row", () => {
+    const result = activitySchema.parse({
+      id: "ABCDEF12-3456-4789-8ABC-DEF123456789",
+      day: "2026-06-14",
+      name: "Castle",
+    });
+    expect(result.id).toBe("abcdef12-3456-4789-8abc-def123456789");
+  });
 });

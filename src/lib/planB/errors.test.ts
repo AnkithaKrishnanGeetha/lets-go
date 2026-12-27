@@ -27,6 +27,34 @@ describe("planBErrorFrom", () => {
       message: "Please wait a few minutes.",
     });
   });
+  it("a 400 about the named activity means the plan changed: the specific message", () => {
+    for (const message of [
+      "Your plan changed while we were looking. Please try again.",
+      "That activity is not on today's plan.",
+    ]) {
+      const error = new ApiClientError(
+        message,
+        400,
+        [{ path: "affectedActivity", message }],
+        "invalid_request",
+      );
+      expect(planBErrorFrom(error)).toEqual({
+        kind: "plan_changed",
+        message: planBErrorTexts.planChanged,
+      });
+    }
+  });
+
+  it("another 400 stays the general message", () => {
+    const error = new ApiClientError(
+      "x",
+      400,
+      [{ path: "location", message: "x" }],
+      "invalid_request",
+    );
+    expect(planBErrorFrom(error).kind).toBe("generic");
+  });
+
   it("maps outside_trip_dates and refresh_limit_reached by code", () => {
     expect(
       planBErrorFrom(new ApiClientError("x", 400, [], "outside_trip_dates")),

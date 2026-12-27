@@ -1,12 +1,10 @@
 import "server-only";
-import { log } from "@/server/logging/log";
 import { traced } from "@/server/logging/traced";
 import { deriveShareToken } from "@/server/tokens/deriveShareToken";
-import { hashToken } from "@/server/tokens/hashToken";
 import { findTripByOwnerToken } from "@/server/tokens/findTripByOwnerToken";
 import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import type { GetTripResponse } from "@/shared/tripApi";
-import { rowToTrip } from "@/server/db/rowToTrip";
+import { tripResponse } from "./tripResponse";
 
 /**
  * Finds a trip by the owner token from the link. Returns null when there is no such
@@ -28,23 +26,6 @@ export const getTripByOwnerToken = traced(
     const stored = await findTripByOwnerToken(ownerToken);
     if (!stored) return null;
 
-    // The stored hash must be the hash of the share token we just derived. If not, the
-    // secret was changed to another valid value: the owner still gets the trip, the share
-    // link is reported as unavailable, and we log it. Nothing is written. Links already sent
-    // keep working (they are looked up by the stored hash).
-    const shareLinkMatches =
-      hashToken(shareToken) === stored.trip.shareTokenHash;
-    if (!shareLinkMatches) {
-      log("error", "share_token_mismatch", {
-        file: "trips/getTripByOwnerToken.ts",
-        function: "getTripByOwnerToken",
-      });
-    }
-
-    return {
-      trip: rowToTrip(stored.trip, stored.activities),
-      deleteAfter: stored.trip.deleteAfter,
-      shareToken: shareLinkMatches ? shareToken : null,
-    };
+    return tripResponse(stored, shareToken);
   },
 );

@@ -52,6 +52,7 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
     token,
     destination: trip.destination.location,
     tripDates,
+    onPlanReloaded: () => void refreshTrip(),
   });
   const { accepted } = planB;
   const onAccepted = useCallback(

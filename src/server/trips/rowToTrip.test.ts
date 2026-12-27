@@ -26,10 +26,40 @@ function asStoredRows(trip: typeof sampleTrip) {
   };
 }
 
+// The trip as read back: every activity carries its row ID (C4).
+function withRowIds(trip: typeof sampleTrip) {
+  return {
+    ...trip,
+    activities: trip.activities.map((activity, index) => ({
+      id: `activity-${index}`,
+      ...activity,
+    })),
+  };
+}
+
 describe("tripToRows and rowToTrip", () => {
   it("round-trips a complete trip to exactly the same trip", () => {
     const { tripRow, activityRows } = asStoredRows(sampleTrip);
-    expect(rowToTrip(tripRow, activityRows)).toEqual(sampleTrip);
+    expect(rowToTrip(tripRow, activityRows)).toEqual(withRowIds(sampleTrip));
+  });
+
+  it("reads each activity back with its row ID (C4: edits update rows by ID)", () => {
+    const { tripRow, activityRows } = asStoredRows(sampleTrip);
+    const ids = rowToTrip(tripRow, activityRows).activities.map((a) => a.id);
+    expect(ids).toEqual(activityRows.map((row) => row.id));
+  });
+
+  it("never copies an id sent with a new trip into the rows (the database makes its own)", () => {
+    const trip = {
+      ...sampleTrip,
+      activities: sampleTrip.activities.map((activity) => ({
+        ...activity,
+        id: "11111111-1111-4111-8111-111111111111",
+      })),
+    };
+    const { activityRows } = tripToRows(trip, stored);
+    expect(activityRows.length).toBeGreaterThan(0);
+    for (const row of activityRows) expect("id" in row).toBe(false);
   });
 
   it("stores the hashes and the deletion date, and no raw token field", () => {
@@ -63,7 +93,7 @@ describe("tripToRows and rowToTrip", () => {
 
     const back = asStoredRows(trip);
     const result = rowToTrip(back.tripRow, back.activityRows);
-    expect(result).toEqual(trip);
+    expect(result).toEqual(withRowIds(trip));
     expect("accommodation" in result).toBe(false);
     expect("time" in result.activities[0]).toBe(false);
     expect("place" in result.activities[0]).toBe(false);
