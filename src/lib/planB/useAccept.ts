@@ -7,11 +7,14 @@ import { todayIso } from "@/lib/tripForm/pastDates";
 import { tripDaysMessage, type TripDates } from "./availability";
 import { acceptErrorFrom, notFoundError, type AcceptFailure } from "./errors";
 import type { Activity } from "@/shared/activity";
+import type { GetTripResponse } from "@/shared/tripApi";
 
 export type PendingChoice = {
   requestId: string;
   optionId: string;
   name: string;
+  /** What the confirmation says it replaces (null: added to today's plan); its id is sent. */
+  replaces: Activity | null;
 };
 
 type Options = {
@@ -19,6 +22,10 @@ type Options = {
   tripDates: TripDates;
   /** The plan was saved with `activity`: close the pop-up, reload the day, show the toast. */
   onAccepted: (activity: Activity) => void;
+  /** The server refused: the plan changed since the cards were shown. */
+  onPlanChanged?: () => void;
+  /** The trip was reloaded after a refusal (new dates): the day view shows it too. */
+  onTripReloaded?: (data: GetTripResponse) => void;
 };
 
 /**
@@ -27,7 +34,13 @@ type Options = {
  * day and time are the device's at the tap (follow-up F20). A failure leaves the pop-up open with
  * a message above the cards, and the cards stay usable.
  */
-export function useAccept({ token, tripDates, onAccepted }: Options) {
+export function useAccept({
+  token,
+  tripDates,
+  onAccepted,
+  onPlanChanged,
+  onTripReloaded,
+}: Options) {
   const [pending, setPending] = useState<PendingChoice | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<AcceptFailure | null>(null);
@@ -59,6 +72,18 @@ export function useAccept({ token, tripDates, onAccepted }: Options) {
         {
           optionId: pending.optionId,
           now: { day: todayIso(), time: timeNow() },
+          // Exactly what the confirmation named; the server compares it with the row (decision #46).
+          affectedActivity: pending.replaces?.id
+            ? {
+                id: pending.replaces.id,
+                day: pending.replaces.day,
+                ...(pending.replaces.time && { time: pending.replaces.time }),
+                name: pending.replaces.name,
+                ...(pending.replaces.place && {
+                  place: pending.replaces.place,
+                }),
+              }
+            : null,
         },
         controller.signal,
       );
@@ -68,6 +93,23 @@ export function useAccept({ token, tripDates, onAccepted }: Options) {
     } catch (caught) {
       if (controller.signal.aborted) return;
       let error = acceptErrorFrom(caught, tripDaysMessage(tripDates));
+      if (error.kind === "outside_trip_dates") {
+        // An edit may have moved the dates after the page loaded (B-46): say the NEW trip days.
+        const fresh = await getTrip(token, controller.signal).catch(
+          () => undefined,
+        );
+        if (controller.signal.aborted) return;
+        if (fresh) {
+          onTripReloaded?.(fresh);
+          error = {
+            kind: "outside_trip_dates",
+            message: tripDaysMessage({
+              startDate: fresh.trip.startDate,
+              endDate: fresh.trip.endDate,
+            }),
+          };
+        }
+      }
       if (error.kind === "not_found") {
         // Plan B switched off and a deleted trip both answer 404: ask the trip route which.
         const trip = await getTrip(token, controller.signal).catch(
@@ -79,13 +121,14 @@ export function useAccept({ token, tripDates, onAccepted }: Options) {
             ? { kind: "generic", message: error.message }
             : notFoundError(trip !== null);
       }
+      if (error.kind === "plan_changed") onPlanChanged?.();
       setPending(null);
       setFailure({ requestId: pending.requestId, error });
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [pending, token, tripDates, onAccepted]);
+  }, [pending, token, tripDates, onAccepted, onPlanChanged, onTripReloaded]);
 
   return { pending, saving, failure, ask, cancel, confirm };
 }

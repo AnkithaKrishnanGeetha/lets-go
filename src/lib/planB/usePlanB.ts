@@ -6,6 +6,7 @@ import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
 import { tripDaysMessage, type TripDates } from "./availability";
 import type { Activity } from "@/shared/activity";
+import type { GetTripResponse } from "@/shared/tripApi";
 import type { DisruptionType, LatLng } from "@/shared/common";
 import { MAX_REFRESHES } from "@/shared/planBApi";
 import {
@@ -14,7 +15,7 @@ import {
   locationIfAllowed,
 } from "./deviceLocation";
 import { createLatestOnly } from "@/lib/latestOnly";
-import { notFoundError, planBErrorFrom, planBErrorTexts } from "./errors";
+import { notFoundError, planBErrorFrom } from "./errors";
 import { reloadedAffected } from "./reloadedAffected";
 import { buildPlanBRequest } from "./requestBody";
 import {
@@ -30,8 +31,11 @@ type Options = {
   destination: LatLng;
   /** The trip's dates, for the message when the server refuses a day that is not a trip day. */
   tripDates: TripDates;
-  /** Reloads the page's trip (the day view), after "Try again" found the plan had changed. */
-  onPlanReloaded?: () => void;
+  /**
+   * Gives the page (the day view) the trip Plan B just reloaded after the plan changed: the same
+   * data, so both show the same plan and no second request can fail in between.
+   */
+  onPlanReloaded?: (data: GetTripResponse) => void;
 };
 
 function isAbort(error: unknown): boolean {
@@ -65,6 +69,16 @@ export function usePlanB({
   }, [state]);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  // The server said the plan changed (an edit deleted or moved the named activity, C4). Every
+  // search reloads the trip first while this is set, and it is cleared only when a reload
+  // succeeded: a failed reload keeps it, so the next try reloads again (C4 review).
+  const planStaleRef = useRef(false);
+
+  /**
+   * Every search goes through here: first requests, "Try again" and "Show other options". One
+   * AbortController covers the reload and the request, so leaving the day (unmount) cancels
+   * both, and a cancelled reload never starts a search.
+   */
   const send = useCallback(
     async (
       kind: "first" | "refresh",
@@ -73,25 +87,42 @@ export function usePlanB({
       affected: Activity | null,
       refreshOfRequestId?: string,
     ) => {
-      const now = { day: todayIso(), time: timeNow() };
-      const built = buildPlanBRequest({
-        reason,
-        location,
-        now,
-        affectedActivity: affected ?? undefined,
-        refreshOfRequestId,
-      });
-      if (!built.ok) {
-        dispatch({
-          type: "failed",
-          error: { kind: "generic", message: built.message },
-        });
-        busyRef.current = false;
-        return;
-      }
       const controller = new AbortController();
       controllerRef.current = controller;
       try {
+        let target = affected;
+        if (planStaleRef.current) {
+          const fresh = await getTrip(token, controller.signal);
+          if (controller.signal.aborted) return;
+          if (fresh === null) {
+            dispatch({ type: "failed", error: notFoundError(false) });
+            return;
+          }
+          planStaleRef.current = false;
+          onPlanReloaded?.(fresh);
+          target = reloadedAffected(
+            affected,
+            fresh.trip.activities,
+            todayIso(),
+          );
+          dispatch({ type: "plan_reloaded", affected: target });
+        }
+
+        const now = { day: todayIso(), time: timeNow() };
+        const built = buildPlanBRequest({
+          reason,
+          location,
+          now,
+          affectedActivity: target ?? undefined,
+          refreshOfRequestId,
+        });
+        if (!built.ok) {
+          dispatch({
+            type: "failed",
+            error: { kind: "generic", message: built.message },
+          });
+          return;
+        }
         const answer = await createPlanB(
           token,
           built.request,
@@ -103,10 +134,12 @@ export function usePlanB({
           requestId: answer.requestId,
           options: answer.options,
           refreshCount: answer.refreshCount,
+          affected: answer.affectedActivity,
         });
       } catch (error) {
         if (isAbort(error) || controller.signal.aborted) return;
         let planBError = planBErrorFrom(error, tripDaysMessage(tripDates));
+        if (planBError.kind === "plan_changed") planStaleRef.current = true;
         if (planBError.kind === "not_found") {
           // Plan B switched off and a deleted trip both answer 404: ask the trip route which.
           const trip = await getTrip(token, controller.signal).catch(
@@ -120,7 +153,7 @@ export function usePlanB({
         busyRef.current = false;
       }
     },
-    [token, tripDates],
+    [token, tripDates, onPlanReloaded],
   );
 
   /** Starts the first request of a session with what is in `current` (a second tap is ignored). */
@@ -260,40 +293,18 @@ export function usePlanB({
     );
   }, [send]);
 
-  /**
-   * "Try again" after the first request failed. When the plan had changed (an edit deleted or
-   * moved the named activity, C4), the trip is reloaded first and the activity found again by
-   * its id (reloadedAffected), so the retry never resends the old copy.
-   */
-  const retry = useCallback(async () => {
-    const { reason, location, affected, error } = stateRef.current;
-    if (!reason || !location || busyRef.current) return;
-    if (error?.kind !== "plan_changed") {
-      startFirst(reason, location, affected);
-      return;
-    }
-    busyRef.current = true;
-    dispatch({ type: "begin_first" });
-    const fresh = await getTrip(token).catch(() => undefined);
-    if (!fresh) {
-      busyRef.current = false;
-      dispatch({
-        type: "failed",
-        error:
-          fresh === null
-            ? notFoundError(false)
-            : { kind: "generic", message: planBErrorTexts.generic },
-      });
-      return;
-    }
-    onPlanReloaded?.();
-    const next = reloadedAffected(affected, fresh.trip.activities);
-    dispatch({ type: "plan_reloaded", affected: next });
-    void send("first", reason, location, next);
-  }, [send, startFirst, token, onPlanReloaded]);
+  /** "Try again" after the first request failed (send reloads the plan first when needed). */
+  const retry = useCallback(() => {
+    const { reason, location, affected } = stateRef.current;
+    if (reason && location) startFirst(reason, location, affected);
+  }, [startFirst]);
 
   return {
     state,
+    /** A choice was refused because the plan changed: the next search reloads the plan first. */
+    planChanged: () => {
+      planStaleRef.current = true;
+    },
     chooseReason,
     chooseLocation,
     requestDeviceLocation,

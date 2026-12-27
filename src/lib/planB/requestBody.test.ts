@@ -96,6 +96,26 @@ describe("buildPlanBRequest (REQ-2.1, 2.2, 2.5)", () => {
     });
     expect(without.ok && "affectedActivity" in without.request).toBe(false);
   });
+  it("names the affected activity by its id when it has one, so same-named activities can't be mixed up (B-31)", () => {
+    const built = buildPlanBRequest({
+      ...base,
+      reason: { type: "rain", text: "" },
+      affectedActivity: {
+        id: "22222222-2222-4222-8222-222222222222",
+        day: "2026-06-14",
+        time: "10:00",
+        name: "Morning walk",
+        type: "outdoor",
+        isPlanB: false,
+      },
+    });
+    expect(built.ok && built.request.affectedActivity).toEqual({
+      id: "22222222-2222-4222-8222-222222222222",
+      day: "2026-06-14",
+      time: "10:00",
+      name: "Morning walk",
+    });
+  });
   it("adds refreshOfRequestId for 'Show other options'", () => {
     const id = "6f1f1c0e-6a5b-4a7e-9c43-0d3f3a8a3b11";
     const built = buildPlanBRequest({

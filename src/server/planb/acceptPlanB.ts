@@ -68,6 +68,14 @@ function activityFor(option: Option, now: AcceptPlanBRequest["now"]): Activity {
  * activity of the earlier choice (it is not added twice); the same option again (a double tap)
  * gets the same answer and changes nothing. The route runs this inside `withRequestId`. Nothing about the trip is logged.
  */
+/** The confirmation showed another replacement than the plan now holds (an edit changed it). */
+const planChanged: AcceptPlanBResult = {
+  kind: "invalid",
+  path: "affectedActivity",
+  message:
+    "Your plan changed while you were choosing. Please look for Plan B again.",
+};
+
 export const acceptPlanB = traced(
   "planb/acceptPlanB.ts",
   "acceptPlanB",
@@ -102,9 +110,11 @@ export const acceptPlanB = traced(
       requestId,
       option,
       activity: activityFor(option, input.now),
+      affectedActivity: input.affectedActivity,
     });
     if (result.kind === "gone") return { kind: "not_found" };
     if (result.kind === "outside_trip_dates") return result;
+    if (result.kind === "plan_changed") return planChanged;
     if (result.kind === "unchanged") {
       return { kind: "ok", activity: result.activity };
     }

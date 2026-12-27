@@ -117,7 +117,7 @@ export const requestPlanB = traced(
     // upcoming activity" could be a different one: the refresh then keeps the SAME row, by ID
     // (REQ-2.5, 2.6; decision #39), and ignores the caller's copy.
     const affected = chosenActivityId
-      ? chosenActivityOf(stored, trip, chosenActivityId)
+      ? chosenActivityOf(stored, trip, chosenActivityId, request.now.day)
       : resolveAffectedActivity(
           trip.activities,
           request.now,
@@ -189,22 +189,31 @@ export const requestPlanB = traced(
 
     return {
       kind: "ok",
-      response: toResponse(requestId, refreshCount, found, trip, request),
+      response: toResponse(
+        requestId,
+        refreshCount,
+        found,
+        trip,
+        request,
+        affected.activity ?? null,
+      ),
     };
   },
 );
 
-/** The activity a Plan B choice made, by its row ID; none when it was deleted in the meantime. */
+/**
+ * The activity a Plan B choice made, by its row ID; none when it was deleted in the meantime or
+ * an edit moved it off today (Plan B only replaces today's activities, REQ-2.1).
+ */
 function chosenActivityOf(
   stored: { activities: { id: string }[] },
   trip: Trip,
   id: string,
+  today: string,
 ): { ok: true; activity: Activity | undefined } {
   const index = stored.activities.findIndex((row) => row.id === id);
-  return {
-    ok: true,
-    activity: index >= 0 ? trip.activities[index] : undefined,
-  };
+  const activity = index >= 0 ? trip.activities[index] : undefined;
+  return { ok: true, activity: activity?.day === today ? activity : undefined };
 }
 
 /** The database row of the affected activity (`trip.activities` is in the same order as the rows). */
@@ -225,9 +234,11 @@ function toResponse(
   found: Option[],
   trip: Trip,
   request: PlanBRequest,
+  affected: Activity | null,
 ): PlanBResponse {
   return {
     requestId,
+    affectedActivity: affected,
     refreshCount,
     options: found.map((option) => {
       const alreadyPlanned = findAlreadyPlanned(
@@ -254,8 +265,18 @@ async function replaySavedRefresh(
 ): Promise<RequestPlanBResult> {
   if (saved.disruptionType !== request.disruption.type) return alreadyRefreshed;
   const found = await findStoredOptions(saved.id);
+  // The saved request's own target as it is now (null when it was deleted since).
+  const affected =
+    trip.activities.find((a) => a.id === saved.affectedActivityId) ?? null;
   return {
     kind: "ok",
-    response: toResponse(saved.id, saved.refreshCount, found, trip, request),
+    response: toResponse(
+      saved.id,
+      saved.refreshCount,
+      found,
+      trip,
+      request,
+      affected,
+    ),
   };
 }

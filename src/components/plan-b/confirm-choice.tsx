@@ -46,6 +46,15 @@ export function ConfirmChoice({
         <DialogTitle>{planBTexts.confirmTitle}</DialogTitle>
         <DialogDescription className="text-white">
           {pending ? `${pending.name}. ` : ""}
+          {pending
+            ? pending.replaces
+              ? planBTexts.confirmReplaces(
+                  pending.replaces.name,
+                  pending.replaces.time,
+                  pending.replaces.place?.name,
+                )
+              : planBTexts.confirmAdds
+            : ""}{" "}
           {planBTexts.confirmReminder}
         </DialogDescription>
         <div className="flex flex-wrap gap-2">

@@ -56,6 +56,12 @@ export const planBTexts = {
   chooseThis: "Choose this",
   confirmTitle: "Choose this place?",
   confirmReminder: "Please check any booked activities yourself",
+  /** REQ-2.6: the confirmation says exactly what the choice replaces, or that it is added. */
+  confirmReplaces: (name: string, time?: string, place?: string) => {
+    const details = [time, place].filter(Boolean).join(", ");
+    return `This replaces ${name}${details ? ` (${details})` : ""}.`;
+  },
+  confirmAdds: "This is added to today's plan.",
   confirm: "Confirm",
   cancel: "Cancel",
   saving: "Saving…",

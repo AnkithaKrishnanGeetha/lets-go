@@ -47,7 +47,11 @@ function optionsState(over: Partial<PlanBState> = {}): PlanBState {
     ...initialPlanBState,
     step: "options",
     sets: [
-      { requestId: "r1", options: [option("a"), option("b"), option("c")] },
+      {
+        requestId: "r1",
+        options: [option("a"), option("b"), option("c")],
+        affected: null,
+      },
     ],
     latestRequestId: "r1",
     ...over,
@@ -143,21 +147,42 @@ describe("option card (REQ-2.3)", () => {
 });
 
 describe("options step (REQ-2.3, 2.5)", () => {
-  it("says 'Ideas for now' without an affected activity and 'Instead of' with one", () => {
+  it("says what the SERVER named for the shown set: 'Ideas for now' without one, 'Instead of' with one (decision #46)", () => {
+    const castle = {
+      id: "11111111-1111-4111-8111-111111111111",
+      day: "2026-06-14",
+      time: "11:00",
+      name: "Castle",
+      type: "outdoor" as const,
+      isPlanB: false,
+    };
     expect(render(optionsState())).toContain("Ideas for now");
+    // The session's own "Next up" no longer decides the header: the set's answer does.
+    expect(render(optionsState({ affected: castle }))).toContain(
+      "Ideas for now",
+    );
     expect(
       render(
         optionsState({
-          affected: {
-            day: "2026-06-14",
-            time: "11:00",
-            name: "Castle",
-            type: "outdoor",
-            isPlanB: false,
-          },
+          sets: [{ requestId: "r1", options: [option("a")], affected: castle }],
         }),
       ),
     ).toContain("Instead of: Castle");
+    // After a choice in the session, another card replaces that Plan B activity.
+    const museum = {
+      ...castle,
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Museum",
+      isPlanB: true,
+    };
+    expect(
+      render(
+        optionsState({
+          chosen: museum,
+          sets: [{ requestId: "r1", options: [option("a")], affected: castle }],
+        }),
+      ),
+    ).toContain("Instead of: Museum");
   });
   it("lays out three cards stacked on a phone and in a row from laptop width", () => {
     const html = render(optionsState());
@@ -185,8 +210,16 @@ describe("options step (REQ-2.3, 2.5)", () => {
     expect(render(optionsState())).not.toContain("Earlier options");
     const two = optionsState({
       sets: [
-        { requestId: "r1", options: [option("a"), option("b")] },
-        { requestId: "r2", options: [option("c"), option("d")] },
+        {
+          requestId: "r1",
+          options: [option("a"), option("b")],
+          affected: null,
+        },
+        {
+          requestId: "r2",
+          options: [option("c"), option("d")],
+          affected: null,
+        },
       ],
       shown: 1,
     });
@@ -196,7 +229,7 @@ describe("options step (REQ-2.3, 2.5)", () => {
   });
   it("says 'Only a few options fit right now' for one option", () => {
     const one = optionsState({
-      sets: [{ requestId: "r1", options: [option("a")] }],
+      sets: [{ requestId: "r1", options: [option("a")], affected: null }],
     });
     expect(render(one)).toContain("Only a few options fit right now");
   });
@@ -217,8 +250,8 @@ describe("options step (REQ-2.3, 2.5)", () => {
   });
   it("after 'That's all' offers a way back to the options found, and no Earlier/Newer links", () => {
     const sets = [
-      { requestId: "r1", options: [option("a"), option("b")] },
-      { requestId: "r2", options: [option("c"), option("d")] },
+      { requestId: "r1", options: [option("a"), option("b")], affected: null },
+      { requestId: "r2", options: [option("c"), option("d")], affected: null },
     ];
     for (const found of [sets.slice(0, 1), sets]) {
       const html = render(
@@ -489,5 +522,20 @@ describe("rain badge (F23)", () => {
     );
     expect(html).toContain("Rain likely");
     expect(html).not.toContain("<button");
+  });
+});
+
+describe("confirmation text (REQ-2.6, decision #46)", () => {
+  it("names the time and the place of what is replaced, or says it is added", () => {
+    expect(
+      planBTexts.confirmReplaces("Morning walk", "10:00", "Botanical Garden"),
+    ).toBe("This replaces Morning walk (10:00, Botanical Garden).");
+    expect(planBTexts.confirmReplaces("Castle", "10:00")).toBe(
+      "This replaces Castle (10:00).",
+    );
+    expect(planBTexts.confirmReplaces("Souvenirs")).toBe(
+      "This replaces Souvenirs.",
+    );
+    expect(planBTexts.confirmAdds).toBe("This is added to today's plan.");
   });
 });

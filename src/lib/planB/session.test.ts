@@ -6,6 +6,7 @@ import {
   hasFewOptions,
   initialPlanBState,
   planBReducer,
+  replacementFor,
   type PlanBAction,
   type PlanBState,
 } from "./session";
@@ -45,11 +46,13 @@ const answer = (
   requestId: string,
   count: number,
   refreshCount = 0,
+  affected: Activity | null = null,
 ): PlanBAction => ({
   type: "answered",
   requestId,
   options: Array.from({ length: count }, (_, i) => option(`${requestId}-${i}`)),
   refreshCount,
+  affected,
 });
 const started: PlanBAction[] = [
   { type: "reason_chosen", reason, affected: castle },
@@ -436,6 +439,55 @@ describe("planBReducer: the plan changed (C4)", () => {
     ).toEqual(moved);
     expect(
       planBReducer(failed, { type: "plan_reloaded", affected: null }).affected,
+    ).toBeNull();
+  });
+});
+
+describe("replacementFor (REQ-2.6, decision #46)", () => {
+  const lunch: Activity = { ...castle, id: "l1", name: "Lunch", time: "13:00" };
+  const museum: Activity = {
+    ...castle,
+    id: "m1",
+    name: "Museum",
+    isPlanB: true,
+  };
+
+  it("is the set's own activity, or null (added) when the set names none", () => {
+    expect(replacementFor({ chosen: null }, { affected: lunch })).toEqual(
+      lunch,
+    );
+    expect(replacementFor({ chosen: null }, { affected: null })).toBeNull();
+    expect(replacementFor({ chosen: null }, undefined)).toBeNull();
+  });
+
+  it("after a choice in the session, is that Plan B activity for every set", () => {
+    expect(replacementFor({ chosen: museum }, { affected: lunch })).toEqual(
+      museum,
+    );
+  });
+
+  it("a set keeps what its own answer named, and a choice is remembered until a new session", () => {
+    const withSets = run([
+      ...started,
+      answer("r1", 2, 0, castle),
+      { type: "begin_refresh" },
+      answer("r2", 2, 1, lunch),
+    ]);
+    expect(withSets.sets.map((set) => set.affected?.name)).toEqual([
+      "Castle",
+      "Lunch",
+    ]);
+    const afterChoice = planBReducer(withSets, {
+      type: "accepted",
+      activity: museum,
+    });
+    expect(afterChoice.chosen).toEqual(museum);
+    expect(
+      planBReducer(afterChoice, {
+        type: "reason_chosen",
+        reason,
+        affected: null,
+      }).chosen,
     ).toBeNull();
   });
 });

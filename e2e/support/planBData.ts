@@ -46,6 +46,8 @@ export type SeededOption = {
 
 export type SeededRequest = {
   requestId: string;
+  /** What the real server answers: the activity the options replace (with its id), or null. */
+  affectedActivity: Record<string, unknown> | null;
   options: SeededOption[];
   refreshCount: number;
 };
@@ -89,23 +91,35 @@ export async function seedPlanBRequest(
   const requestId = randomUUID();
   const refreshCount = opts.refreshCount ?? (opts.refreshOf ? 1 : 0);
   const hash = createHash("sha256").update(ownerToken).digest("hex");
+  let affected: object | null = null;
   await withSql(async (sql) => {
     const [trip] = await sql`
       select id, anonymous_trip_id from trips where owner_token_hash = ${hash}`;
     if (!trip) throw new Error("Test trip not found");
     let affectedId: string | null = null;
-    let affected: object | null = null;
     if (opts.affectedName) {
       const [row] = await sql`
-        select id, day, time, name from activities
+        select id, day::text as day, time, name,
+               type::text as type, is_plan_b,
+               place_name, place_id, place_lat, place_lng
+        from activities
         where trip_id = ${trip.id} and name = ${opts.affectedName}`;
       affectedId = row.id;
       affected = {
+        id: row.id,
         day: row.day,
-        time: row.time ?? undefined,
+        ...(row.time && { time: row.time }),
         name: row.name,
-        type: "outdoor",
-        isPlanB: false,
+        // The place too, exactly as the real server answers (the confirmation compares it).
+        ...(row.place_id && {
+          place: {
+            name: row.place_name,
+            placeId: row.place_id,
+            location: { lat: row.place_lat, lng: row.place_lng },
+          },
+        }),
+        type: row.type,
+        isPlanB: row.is_plan_b,
       };
     }
     await sql`
@@ -127,7 +141,12 @@ export async function seedPlanBRequest(
               ${trip.anonymous_trip_id}, ${requestId},
               ${options.map((option) => option.id)}::uuid[])`;
   });
-  return { requestId, options, refreshCount };
+  return {
+    requestId,
+    affectedActivity: affected as Record<string, unknown> | null,
+    options,
+    refreshCount,
+  };
 }
 
 export type EventRow = Record<string, unknown> & { type: string };

@@ -1,4 +1,5 @@
 import "server-only";
+import type { AcceptPlanBRequest } from "../../shared/planBApi";
 import { and, eq } from "drizzle-orm";
 import type { Activity } from "../../shared/activity";
 import type { DisruptionType } from "../../shared/common";
@@ -76,6 +77,8 @@ export type AcceptCommit = {
   option: Option;
   /** The new activity, already built from the option (name, place, type, Plan B mark) and the caller's day and time. */
   activity: Activity;
+  /** What the confirmation showed it would replace (null: "added to today's plan"). */
+  affectedActivity: AcceptPlanBRequest["affectedActivity"];
 };
 
 export type AcceptCommitResult =
@@ -83,6 +86,8 @@ export type AcceptCommitResult =
   | { kind: "accepted"; activity: Activity }
   /** This option was already the chosen one: nothing changed; the activity as it is saved now. */
   | { kind: "unchanged"; activity: Activity }
+  /** The replacement is no longer the one the confirmation showed (an edit changed the plan). */
+  | { kind: "plan_changed" }
   /** The day is no longer a trip day: an edit moved the dates while this accept waited. */
   | { kind: "outside_trip_dates" }
   | { kind: "gone" };
@@ -126,7 +131,10 @@ export async function commitAccept(
 
       // Walk back to the first request of the chain (this trip's requests only).
       const [self] = await tx
-        .select({ refreshOfRequestId: planBRequests.refreshOfRequestId })
+        .select({
+          refreshOfRequestId: planBRequests.refreshOfRequestId,
+          affectedActivityId: planBRequests.affectedActivityId,
+        })
         .from(planBRequests)
         .where(
           and(
@@ -180,7 +188,14 @@ export async function commitAccept(
             ),
           )
           .limit(1);
-        if (saved)
+        // "Already done" only while the row still holds this choice: an outdated edit may have
+        // turned it back into something else (B-44). Then the check below refuses it, because the
+        // confirmation named the choice, not what the row is now.
+        const stillChosen =
+          saved?.isPlanB &&
+          saved.placeId === option.placeId &&
+          saved.day === activity.day;
+        if (saved && stillChosen)
           return { kind: "unchanged" as const, activity: rowToActivity(saved) };
       }
 
@@ -195,9 +210,39 @@ export async function commitAccept(
         type: activity.type,
         isPlanB: true,
       };
-      // The session's own activity: the earlier choice's row, else what the FIRST request affected
-      // (a refreshed set never decides this, so every card of the session means the same activity).
-      const targetId = root.acceptedActivityId ?? root.affectedActivityId;
+      // What the choice replaces: after a choice in this session, that Plan B activity (so changing
+      // the choice updates the same row); before, the activity of the TAPPED card's own search, the
+      // one its set showed ("Instead of: …"). It must still be the one the confirmation showed, and
+      // still on today's plan (REQ-2.1): an edit may have moved, deleted or replaced it meanwhile,
+      // or the pop-up was left open overnight. Then nothing is saved (REQ-2.6, decision #46).
+      const targetId = root.acceptedActivityId ?? self.affectedActivityId;
+      const shown = commit.affectedActivity;
+      if ((targetId ?? null) !== (shown?.id ?? null)) {
+        return { kind: "plan_changed" as const };
+      }
+      if (targetId && shown) {
+        // Edits keep ids (decision #45), so the id alone can't tell "the Castle" from "the Castle
+        // turned into Dinner": the row must still be what the confirmation named, on today.
+        const [current] = await tx
+          .select()
+          .from(activities)
+          .where(
+            and(
+              eq(activities.id, targetId),
+              eq(activities.tripId, commit.tripId),
+            ),
+          )
+          .limit(1);
+        const stillShown =
+          current !== undefined &&
+          current.day === activity.day &&
+          current.day === shown.day &&
+          (current.time ?? undefined) === shown.time &&
+          current.name === shown.name &&
+          // The venue counts too: a place-only edit is a different plan (C4b review).
+          (current.placeId ?? undefined) === shown.place?.placeId;
+        if (!stillShown) return { kind: "plan_changed" as const };
+      }
       const [changed] = targetId
         ? await tx
             .update(activities)

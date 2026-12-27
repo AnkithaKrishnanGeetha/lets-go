@@ -24,6 +24,8 @@ export const planBErrorTexts = {
   tripGone: "This trip no longer exists.",
   generic: "Something went wrong. Try again.",
   planChanged: "Your plan changed while we were looking. Please try again.",
+  planChangedWhileChoosing:
+    "Your plan changed while you were choosing. Please look for Plan B again.",
   invalidChoice:
     "We couldn't use that option. Please start Plan B again from the day.",
 } as const;
@@ -121,6 +123,16 @@ export function acceptErrorFrom(
   if (!(shared instanceof ApiClientError)) return shared;
   if (shared.status === 404) {
     return { kind: "not_found", message: planBErrorTexts.unavailable };
+  }
+  // The replacement the confirmation showed is no longer the plan's (an edit changed it).
+  if (
+    shared.status === 400 &&
+    shared.issues.some((issue) => issue.path.startsWith("affectedActivity"))
+  ) {
+    return {
+      kind: "plan_changed",
+      message: planBErrorTexts.planChangedWhileChoosing,
+    };
   }
   if (shared.code === "invalid_request") {
     return { kind: "generic", message: planBErrorTexts.invalidChoice };

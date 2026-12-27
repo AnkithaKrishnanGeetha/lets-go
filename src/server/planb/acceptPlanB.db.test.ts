@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { commitAccept } from "@/server/db/acceptQueries";
 import { getDb } from "@/server/db/client";
+import { rowToActivity } from "@/server/db/rowToTrip";
 import { isLocalDatabase } from "@/server/db/localDatabase";
 import {
   activities,
@@ -88,6 +89,63 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       vi.unstubAllEnvs();
     });
 
+    /** What the confirmation shows for an activity: id, day, time, name, place (decision #46). */
+    const shownAs = (
+      a:
+        | {
+            id?: string;
+            day: string;
+            time?: string | null;
+            name: string;
+            place?: {
+              name: string;
+              placeId: string;
+              location: { lat: number; lng: number };
+            };
+          }
+        | null
+        | undefined,
+    ) =>
+      a?.id
+        ? {
+            id: a.id,
+            day: a.day,
+            ...(a.time ? { time: a.time } : {}),
+            name: a.name,
+            ...(a.place ? { place: a.place } : {}),
+          }
+        : null;
+    /** A stored row as the confirmation would show it now. */
+    const rowShownAs = async (id: string) => {
+      const [row] = await getDb()
+        .select()
+        .from(activities)
+        .where(eq(activities.id, id));
+      return row ? shownAs(rowToActivity(row)) : null;
+    };
+    /**
+     * What an honest screen would show and send as the replacement (REQ-2.6, decision #46): the
+     * session's chosen Plan B activity, else the tapped request's own activity, as stored now.
+     */
+    async function shownTarget(requestId: string) {
+      const [self] = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.id, requestId));
+      if (!self) return null;
+      let root = self;
+      for (let step = 0; root.refreshOfRequestId && step < 4; step += 1) {
+        const [parent] = await getDb()
+          .select()
+          .from(planBRequests)
+          .where(eq(planBRequests.id, root.refreshOfRequestId));
+        if (!parent) break;
+        root = parent;
+      }
+      const id = root.acceptedActivityId ?? self.affectedActivityId;
+      return id ? rowShownAs(id) : null;
+    }
+
     /** A fresh trip per test, so tests never share state. */
     async function newTrip(extraActivities: Activity[] = []) {
       const created = await createTrip({
@@ -147,6 +205,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
+        affectedActivity: await shownTarget(response.requestId),
       });
 
       expect(result.kind).toBe("ok");
@@ -235,6 +294,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now: { day, time: "09:10" },
+        affectedActivity: await shownTarget(response.requestId),
       });
       expect(result.kind).toBe("ok");
       const after = await rowsOf(trip.tripId);
@@ -260,6 +320,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
+        affectedActivity: await shownTarget(response.requestId),
       });
       expect(result.kind).toBe("ok");
       const after = await rowsOf(trip.tripId);
@@ -294,6 +355,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
+        affectedActivity: await shownTarget(response.requestId),
       });
       const found = await acceptedEvents(response.requestId);
       expect(found).toHaveLength(1);
@@ -310,7 +372,11 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     it("a double tap (one after the other) gives the same answer and changes nothing the second time", async () => {
       const trip = await newTrip();
       const response = await plan(trip.ownerToken);
-      const input = { optionId: response.options[0].id, now };
+      const input = {
+        optionId: response.options[0].id,
+        now,
+        affectedActivity: shownAs(response.affectedActivity),
+      };
       const first = await acceptPlanB(
         trip.ownerToken,
         response.requestId,
@@ -336,6 +402,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const input = {
         optionId: response.options[0].id,
         now: { day: "2030-06-16", time: "09:10" },
+        affectedActivity: shownAs(response.affectedActivity),
       };
       const [a, b] = await Promise.all([
         acceptPlanB(trip.ownerToken, response.requestId, input),
@@ -350,12 +417,17 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     /** The one Plan B row of a day that had no activity. */
     const planBRowsOn = async (tripId: string, day: string) =>
       (await rowsOf(tripId)).filter((row) => row.isPlanB && row.day === day);
-    const accept = (
+    const accept = async (
       ownerToken: string,
       requestId: string,
       optionId: string,
       at = now,
-    ) => acceptPlanB(ownerToken, requestId, { optionId, now: at });
+    ) =>
+      acceptPlanB(ownerToken, requestId, {
+        optionId,
+        now: at,
+        affectedActivity: await shownTarget(requestId),
+      });
 
     it("changing the choice (A then B) changes the SAME activity row, never adds a second, and does not bring the original back", async () => {
       const trip = await newTrip();
@@ -490,7 +562,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       });
     });
 
-    it("two different choices at the same moment end in one consistent state: one row, matching the last remembered option", async () => {
+    it("two different choices at the same moment: the first is saved, the second is refused (its confirmation named the earlier choice); one consistent row (decision #46)", async () => {
       const trip = await newTrip();
       const day = "2030-06-16";
       const response = await plan(trip.ownerToken, {
@@ -509,16 +581,17 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           }),
         ),
       );
-      expect(results.map((r) => r.kind)).toEqual(["ok", "ok"]);
+      // Both confirmations named the row as it was (choice A); whichever saves first changes it, so
+      // the other no longer matches what it showed and is refused instead of overwriting.
+      expect(results.map((r) => r.kind).sort()).toEqual(["invalid", "ok"]);
       const rows = await planBRowsOn(trip.tripId, day);
       expect(rows).toHaveLength(1);
       const [saved] = await getDb()
         .select()
         .from(planBRequests)
         .where(eq(planBRequests.id, response.requestId));
-      const winner = [b, c].find(
-        (option) => option.id === saved.acceptedOptionId,
-      )!;
+      const winner = [b, c][results.findIndex((r) => r.kind === "ok")];
+      expect(saved.acceptedOptionId).toBe(winner.id);
       expect(rows[0].name).toBe(winner.name);
       expect(saved.acceptedActivityId).toBe(rows[0].id);
     });
@@ -589,6 +662,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: mineToo.options[0].id,
           now,
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       // An option ID of another trip's request.
@@ -596,6 +670,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: theirs.options[0].id,
           now,
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       // A made-up ID.
@@ -603,6 +678,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, mine.requestId, {
           optionId: randomUUID(),
           now,
+          affectedActivity: await shownTarget(mine.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
 
@@ -619,6 +695,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const result = await acceptPlanB(trip.ownerToken, theirs.requestId, {
         optionId: theirs.options[0].id,
         now,
+        affectedActivity: await shownTarget(theirs.requestId),
       });
       expect(result).toMatchObject({ kind: "invalid", path: "requestId" });
       expect(await rowsOf(other.tripId)).toEqual(beforeTheirs);
@@ -664,6 +741,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         await acceptPlanB(trip.ownerToken, rain.requestId, {
           optionId: clinic.id,
           now,
+          affectedActivity: await shownTarget(rain.requestId),
         }),
       ).toMatchObject({ kind: "invalid", path: "optionId" });
       expect(await rowsOf(trip.tripId)).toEqual(before);
@@ -671,6 +749,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       const ok = await acceptPlanB(trip.ownerToken, sick.requestId, {
         optionId: sickClinic.id,
         now,
+        affectedActivity: await shownTarget(sick.requestId),
       });
       expect(ok.kind).toBe("ok");
     });
@@ -684,6 +763,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           await acceptPlanB(trip.ownerToken, response.requestId, {
             optionId: response.options[0].id,
             now: { day, time: "09:05" },
+            affectedActivity: await shownTarget(response.requestId),
           }),
         ).toEqual({ kind: "outside_trip_dates" });
       }
@@ -693,7 +773,11 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
     it("answers not_found for a wrong token and after the trip was deleted", async () => {
       const trip = await newTrip();
       const response = await plan(trip.ownerToken);
-      const input = { optionId: response.options[0].id, now };
+      const input = {
+        optionId: response.options[0].id,
+        now,
+        affectedActivity: shownAs(response.affectedActivity),
+      };
       expect(
         await acceptPlanB("B".repeat(43), response.requestId, input),
       ).toEqual({ kind: "not_found" });
@@ -717,6 +801,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         anonymousTripId: trip.anonymousTripId,
         requestId: response.requestId,
         option,
+        affectedActivity: shownAs(response.affectedActivity),
         activity: {
           day: now.day,
           time: now.time,
@@ -735,6 +820,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: response.options[0].id,
         now,
+        affectedActivity: await shownTarget(response.requestId),
       });
       await getDb().delete(trips).where(eq(trips.id, trip.tripId));
       expect(await acceptedEvents(response.requestId)).toHaveLength(1);
@@ -747,6 +833,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await acceptPlanB(trip.ownerToken, response.requestId, {
         optionId: option.id,
         now,
+        affectedActivity: await shownTarget(response.requestId),
       });
       const [shared] = await getDb()
         .select()
@@ -772,6 +859,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           anonymousTripId: "not-a-uuid",
           requestId: response.requestId,
           option,
+          affectedActivity: shownAs(response.affectedActivity),
           activity: {
             day: now.day,
             time: now.time,
@@ -867,7 +955,7 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       );
     });
 
-    it("the first choice replaces the SESSION's activity even when the tapped request has none of its own", async () => {
+    it("each set replaces its own activity: a set that names none adds its choice and leaves the Castle (decision #46)", async () => {
       const trip = await newTrip();
       const castle = (await rowsOf(trip.tripId)).find(
         (row) => row.name === "Castle",
@@ -885,11 +973,14 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       await accept(trip.ownerToken, second.requestId, second.options[0].id);
 
       const after = await rowsOf(trip.tripId);
-      expect(after).toHaveLength(before.length);
-      expect(after.find((row) => row.id === castle.id)).toMatchObject({
-        name: second.options[0].name,
-        isPlanB: true,
-      });
+      expect(after).toHaveLength(before.length + 1);
+      expect(after.find((row) => row.id === castle.id)).toEqual(castle);
+      expect(after).toContainEqual(
+        expect.objectContaining({
+          name: second.options[0].name,
+          isPlanB: true,
+        }),
+      );
     });
 
     it("a refresh before any choice finds the same activity as the first request did (Castle at 09:00)", async () => {
@@ -1037,10 +1128,12 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
           lines.push(String(line));
         }),
       );
+      const shown = await shownTarget(response.requestId);
       await withRequestId("req-accept-log-test", () =>
         acceptPlanB(trip.ownerToken, response.requestId, {
           optionId: option.id,
           now,
+          affectedActivity: shown,
         }),
       );
       spies.forEach((spy) => spy.mockRestore());
