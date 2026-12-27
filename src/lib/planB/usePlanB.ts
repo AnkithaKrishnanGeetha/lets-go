@@ -6,6 +6,7 @@ import { timeNow } from "@/lib/dayView";
 import { todayIso } from "@/lib/tripForm/pastDates";
 import { tripDaysMessage, type TripDates } from "./availability";
 import type { Activity } from "@/shared/activity";
+import type { GetTripResponse } from "@/shared/tripApi";
 import type { DisruptionType, LatLng } from "@/shared/common";
 import { MAX_REFRESHES } from "@/shared/planBApi";
 import {
@@ -30,8 +31,11 @@ type Options = {
   destination: LatLng;
   /** The trip's dates, for the message when the server refuses a day that is not a trip day. */
   tripDates: TripDates;
-  /** Reloads the page's trip (the day view), after "Try again" found the plan had changed. */
-  onPlanReloaded?: () => void;
+  /**
+   * Gives the page (the day view) the trip Plan B just reloaded after the plan changed: the same
+   * data, so both show the same plan and no second request can fail in between.
+   */
+  onPlanReloaded?: (data: GetTripResponse) => void;
 };
 
 function isAbort(error: unknown): boolean {
@@ -95,7 +99,7 @@ export function usePlanB({
             return;
           }
           planStaleRef.current = false;
-          onPlanReloaded?.();
+          onPlanReloaded?.(fresh);
           target = reloadedAffected(
             affected,
             fresh.trip.activities,

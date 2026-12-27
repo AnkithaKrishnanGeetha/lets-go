@@ -100,6 +100,8 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
 | B-43 | F33 PR review (25 Dec 2026) | Health check: a timed-out probe keeps waiting or running in the shared pool | open |
 | B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | open |
+| B-45 | C4 slice 2 adversarial review (27 Dec 2026) | Edit trip: two refusal messages reach the form only as the general "couldn't save" message | open (slice 3) |
+| B-46 | C4 slice 2 adversarial review (27 Dec 2026) | Plan B: a choice refused after an edit moved the trip dates shows the old dates | open (slice 3) |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -434,3 +436,19 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Proposed fix:** reuse the "unchanged" answer only when the row still holds the chosen option (`isPlanB` and the option's `placeId`); otherwise apply the choice again to that same row by ID (no new row, no second "accepted" event, or a decision on counting it). Tests: accept, edit the row back by ID, accept the same option again → the row holds the option, still one row for today.
 - **Where:** `src/server/db/acceptQueries.ts`, `src/server/planb/acceptAfterEdit.db.test.ts`.
 - **Status:** open (owner decision 27 Dec 2026: fix later).
+
+## B-45: Edit trip: two refusal messages reach the form only as the general "couldn't save" message
+
+- **Problem:** `checkEditLimits` (`src/server/trips/checkEditLimits.ts`) sends "This trip has ended and can't be edited" with path `""` and "Activities on past days can't be deleted" with path `"activities"`. `describeSaveError` (`src/lib/tripForm/saveError.ts`) shows no server text that belongs to no field, so both become "We couldn't save your trip. Please try again.", and trying again can never work.
+- **Likelihood and impact:** low now (the edit screen doesn't exist yet; it locks past days and hides "Edit trip" on an ended trip), but a stale screen or a second device can still get these refusals.
+- **Proposed fix:** in slice 3, the edit screen shows these two known messages as the general message (an allow-list of the server's own refusal texts, or a code per refusal), with a test per message.
+- **Where:** `src/lib/tripForm/saveError.ts`, the edit screen (slice 3).
+- **Status:** open (owner decision 27 Dec 2026: fix in C4 slice 3).
+
+## B-46: Plan B: a choice refused after an edit moved the trip dates shows the old dates
+
+- **Problem:** when an edit moves the trip dates while a Plan B choice waits, the accept is refused as outside the trip dates (correct), but the message is built from the dates the page loaded (`src/lib/planB/useAccept.ts`), e.g. "Plan B works on your trip days (14–16 June)" on 14 June, and the cards stay on screen.
+- **Likelihood and impact:** low (two devices, an edit of the dates at the moment of a choice); confusing, nothing is saved wrongly.
+- **Proposed fix:** after an `outside_trip_dates` refusal of a choice, reload the trip (refreshTrip) and show the message with the new dates; test in Playwright.
+- **Where:** `src/lib/planB/useAccept.ts`, `src/components/plan-b/plan-b-provider.tsx`.
+- **Status:** open (owner decision 27 Dec 2026: fix in C4 slice 3).

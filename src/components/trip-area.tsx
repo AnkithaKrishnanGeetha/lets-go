@@ -49,6 +49,7 @@ export function TripArea({
               data: trip.data,
               today,
               refreshTrip: trip.reload,
+              showTrip: trip.show,
               showToast: show,
             }}
           >

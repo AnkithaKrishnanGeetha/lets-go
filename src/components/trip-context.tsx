@@ -15,6 +15,8 @@ type TripContextValue = {
    * Resolves to false when the trip could not be loaded (what is on screen stays).
    */
   refreshTrip: () => Promise<boolean>;
+  /** Shows a trip that was already loaded (Plan B's reload), without asking the server again. */
+  showTrip: (data: GetTripResponse) => void;
   /** Shows a short message at the bottom of the screen (about 4 seconds, no button). */
   showToast: (text: string) => void;
 };

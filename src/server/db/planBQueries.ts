@@ -44,7 +44,7 @@ export async function insertPlanBRequest(
       .where(eq(trips.id, request.tripId))
       .for("key share");
     if (!tripRow) return { kind: "trip_gone" as const };
-    if (request.affectedActivityId !== null) {
+    if (request.affectedActivityId !== null && request.affectedActivity) {
       // "Key share" holds the row until this transaction ends, so an edit can't delete it in
       // between (it waits, then empties the new request's link as for any deleted activity).
       const [still] = await tx
@@ -54,6 +54,8 @@ export async function insertPlanBRequest(
           and(
             eq(activities.id, request.affectedActivityId),
             eq(activities.tripId, request.tripId),
+            // Still on the same day: an edit that moved it to another day changed the plan too.
+            eq(activities.day, request.affectedActivity.day),
           ),
         )
         .for("key share");

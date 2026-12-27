@@ -50,6 +50,42 @@ export async function findOptionOfRequest(
   return row?.option ?? null;
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/**
+ * The affected activity of the newest request of a session that names one: walks forward from
+ * the first request along "Show other options" (each request has at most one refresh, REQ-2.5).
+ * A request that names none (null) keeps the earlier one, as before.
+ */
+async function newestAffectedActivityId(
+  tx: Tx,
+  rootId: string,
+  tripId: string,
+  rootAffected: string | null,
+): Promise<string | null> {
+  let currentId = rootId;
+  let affected = rootAffected;
+  for (let step = 1; step < MAX_CHAIN; step += 1) {
+    const [child] = await tx
+      .select({
+        id: planBRequests.id,
+        affectedActivityId: planBRequests.affectedActivityId,
+      })
+      .from(planBRequests)
+      .where(
+        and(
+          eq(planBRequests.refreshOfRequestId, currentId),
+          eq(planBRequests.tripId, tripId),
+        ),
+      )
+      .limit(1);
+    if (!child) break;
+    currentId = child.id;
+    affected = child.affectedActivityId ?? affected;
+  }
+  return affected;
+}
+
 /**
  * True when saving failed because the trip was deleted while the accept was running. A defensive
  * path: the row lock on the session's first request makes a trip delete wait for the accept, so
@@ -195,9 +231,21 @@ export async function commitAccept(
         type: activity.type,
         isPlanB: true,
       };
-      // The session's own activity: the earlier choice's row, else what the FIRST request affected
-      // (a refreshed set never decides this, so every card of the session means the same activity).
-      const targetId = root.acceptedActivityId ?? root.affectedActivityId;
+      // The session's own activity: the earlier choice's row (so changing the choice updates that
+      // one row), else the activity of the NEWEST search of the session that names one. Normally every search of
+      // a session names the same activity; after an edit changed the plan, the recovered search
+      // names today's next one, and that is what the screen shows ("Instead of: …", C4 review).
+      // It is overwritten only while it is still on the day of this choice: Plan B replaces only
+      // today's activities (REQ-2.1). An edit may have moved it to another day, and a pop-up left
+      // open overnight would otherwise change yesterday's (decision #45). Then the choice is added.
+      const targetId =
+        root.acceptedActivityId ??
+        (await newestAffectedActivityId(
+          tx,
+          rootId,
+          commit.tripId,
+          root.affectedActivityId,
+        ));
       const [changed] = targetId
         ? await tx
             .update(activities)
@@ -206,6 +254,7 @@ export async function commitAccept(
               and(
                 eq(activities.id, targetId),
                 eq(activities.tripId, commit.tripId),
+                eq(activities.day, activity.day),
               ),
             )
             .returning({ id: activities.id })

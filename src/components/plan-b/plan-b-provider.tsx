@@ -39,7 +39,8 @@ export function usePlanBActions(): PlanBActions | null {
  * opening it again continues where the traveller was.
  */
 export function PlanBProvider({ children }: { children: ReactNode }) {
-  const { token, data, today, refreshTrip, showToast } = useTripData();
+  const { token, data, today, refreshTrip, showTrip, showToast } =
+    useTripData();
   const { trip } = data;
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -52,7 +53,7 @@ export function PlanBProvider({ children }: { children: ReactNode }) {
     token,
     destination: trip.destination.location,
     tripDates,
-    onPlanReloaded: () => void refreshTrip(),
+    onPlanReloaded: showTrip,
   });
   const { accepted } = planB;
   const onAccepted = useCallback(

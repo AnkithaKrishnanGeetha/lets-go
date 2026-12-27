@@ -17,9 +17,11 @@ type Answer = { key: string; load: Exclude<TripLoad, { status: "loading" }> };
  * Loads the trip for an owner token. Glue only: the API call and its errors are in apiClient.
  * `retry` asks again after an error; `reload` refreshes quietly. An answer only counts while it belongs to the current token.
  */
-export function useTrip(
-  ownerToken: string,
-): TripLoad & { retry: () => void; reload: () => Promise<boolean> } {
+export function useTrip(ownerToken: string): TripLoad & {
+  retry: () => void;
+  reload: () => Promise<boolean>;
+  show: (data: GetTripResponse) => void;
+} {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${ownerToken}#${attempt}`;
@@ -71,7 +73,20 @@ export function useTrip(
     }
   }, [ownerToken, key]);
 
+  /**
+   * Shows a trip that was already loaded elsewhere (Plan B's reload after the plan changed), so
+   * the day view and Plan B show the same plan without a second request that could fail. It
+   * counts as the newest answer: an older reload still on its way can't put an older plan back.
+   */
+  const show = useCallback(
+    (data: GetTripResponse) => {
+      reloads.current.next();
+      setAnswer({ key, load: { status: "ready", data } });
+    },
+    [key],
+  );
+
   const load: TripLoad =
     answer?.key === key ? answer.load : { status: "loading" };
-  return { ...load, retry: () => setAttempt((n) => n + 1), reload };
+  return { ...load, retry: () => setAttempt((n) => n + 1), reload, show };
 }

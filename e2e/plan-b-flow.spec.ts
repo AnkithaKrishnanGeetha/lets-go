@@ -935,6 +935,37 @@ test.describe("the plan changed while Plan B was looking (C4 review)", () => {
     expect(bodies[1]).not.toHaveProperty("affectedActivity");
   });
 
+  test("Try again loads the trip once and the day shows that same plan, even if any later trip load would fail", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"]);
+    await mockSearches(page, set, {
+      1: async () => {
+        await editZoo(request, token, "delete");
+        return planChangedAnswer;
+      },
+    });
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText(PLAN_CHANGED)).toBeVisible();
+
+    // Only the next trip load works; every one after it fails (a flaky connection).
+    let tripReads = 0;
+    await page.route(TRIP_API, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      tripReads += 1;
+      return tripReads === 1 ? route.fallback() : route.abort("failed");
+    });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(chooseButtons(page).first()).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("heading", { name: /Zoo/ })).toHaveCount(0);
+    expect(tripReads).toBe(1);
+  });
+
   test("the plan changes during Show other options: Try again reloads the plan too, and doesn't send the Zoo", async ({
     page,
     request,
