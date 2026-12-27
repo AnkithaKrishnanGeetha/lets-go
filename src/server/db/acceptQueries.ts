@@ -104,6 +104,17 @@ export async function commitAccept(
   const { activity, option } = commit;
   try {
     return await getDb().transaction(async (tx) => {
+      // Lock order (same as an edit, editTripByOwnerTokenHash): the trip row first, then the rest.
+      // Without it an edit deleting this activity and this accept wait for each other: the edit
+      // holds the activity and needs the session row (its link is emptied), the accept the reverse
+      // (deadlock, C4 review). "No key update" lets new rows that point at the trip go on.
+      const [tripRow] = await tx
+        .select({ id: trips.id })
+        .from(trips)
+        .where(eq(trips.id, commit.tripId))
+        .for("no key update");
+      if (!tripRow) return { kind: "gone" as const };
+
       // Walk back to the first request of the chain (this trip's requests only).
       const [self] = await tx
         .select({ refreshOfRequestId: planBRequests.refreshOfRequestId })

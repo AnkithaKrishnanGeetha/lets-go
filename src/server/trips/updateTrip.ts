@@ -1,12 +1,14 @@
 import "server-only";
 import { rowToTrip } from "@/server/db/rowToTrip";
 import { traced } from "@/server/logging/traced";
+import { deriveShareToken } from "@/server/tokens/deriveShareToken";
 import { editTripByOwnerToken } from "@/server/tokens/findTripByOwnerToken";
+import { isWellFormedToken } from "@/server/tokens/isWellFormedToken";
 import type { GetTripResponse, UpdateTripRequest } from "@/shared/tripApi";
 import { checkEditLimits } from "./checkEditLimits";
 import { computeDeleteAfter } from "./computeDeleteAfter";
-import { getTripByOwnerToken } from "./getTripByOwnerToken";
 import { planActivityChanges } from "./planActivityChanges";
+import { tripResponse } from "./tripResponse";
 import { activityToRow, tripColumns } from "./tripToRows";
 
 export type UpdateTripResult =
@@ -29,6 +31,11 @@ export const updateTrip = traced(
     incoming: UpdateTripRequest,
     today: string,
   ): Promise<UpdateTripResult> => {
+    // First, before anything is written: a missing or broken SHARE_TOKEN_SECRET throws here,
+    // so a failed answer can never hide a saved edit (C4 review).
+    if (!isWellFormedToken(ownerToken)) return { kind: "not_found" };
+    const shareToken = deriveShareToken(ownerToken);
+
     const result = await editTripByOwnerToken(ownerToken, (stored) => {
       const storedTrip = rowToTrip(stored.trip, stored.activities);
       // REQ-1.6 edits destination, dates, group, transport and activities only. The deletion
@@ -68,8 +75,7 @@ export const updateTrip = traced(
     if (result.kind === "refused") {
       return { kind: "refused", issues: result.reason };
     }
-    // Read back like GET, so the answer has the new activity ids and the share token.
-    const response = await getTripByOwnerToken(ownerToken);
-    return response ? { kind: "saved", response } : { kind: "not_found" };
+    // The rows as saved, read in the same transaction: new activity ids included.
+    return { kind: "saved", response: tripResponse(result.saved, shareToken) };
   },
 );

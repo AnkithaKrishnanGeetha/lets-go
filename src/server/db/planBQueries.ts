@@ -4,7 +4,7 @@ import type { Activity } from "../../shared/activity";
 import type { DisruptionType } from "../../shared/common";
 import type { Option } from "../../shared/option";
 import { getDb } from "./client";
-import { events, options, planBRequests } from "./schema";
+import { activities, events, options, planBRequests, trips } from "./schema";
 
 // A refresh chain is at most 3 refreshes long (REQ-2.5); the loop below can never run longer.
 const MAX_CHAIN = 4;
@@ -25,11 +25,40 @@ export type NewPlanBRequest = {
 /**
  * Saves a Plan B request, the options shown and the anonymous event in ONE transaction:
  * either all of it or none. The event holds no trip content (CLAUDE.md §7.7).
+ * Saves nothing when, meanwhile, the trip was deleted ("trip_gone") or an edit (C4) removed the
+ * affected activity while the providers were searching ("activity_gone").
  */
 export async function insertPlanBRequest(
   request: NewPlanBRequest,
-): Promise<string> {
+): Promise<
+  | { kind: "saved"; id: string }
+  | { kind: "trip_gone" }
+  | { kind: "activity_gone" }
+> {
   return getDb().transaction(async (tx) => {
+    // Deleting a trip deletes its activities too: ask for the trip first, so that case keeps
+    // its own answer ("This trip no longer exists").
+    const [tripRow] = await tx
+      .select({ id: trips.id })
+      .from(trips)
+      .where(eq(trips.id, request.tripId))
+      .for("key share");
+    if (!tripRow) return { kind: "trip_gone" as const };
+    if (request.affectedActivityId !== null) {
+      // "Key share" holds the row until this transaction ends, so an edit can't delete it in
+      // between (it waits, then empties the new request's link as for any deleted activity).
+      const [still] = await tx
+        .select({ id: activities.id })
+        .from(activities)
+        .where(
+          and(
+            eq(activities.id, request.affectedActivityId),
+            eq(activities.tripId, request.tripId),
+          ),
+        )
+        .for("key share");
+      if (!still) return { kind: "activity_gone" as const };
+    }
     const [saved] = await tx
       .insert(planBRequests)
       .values({
@@ -62,7 +91,7 @@ export async function insertPlanBRequest(
       requestId: saved.id,
       optionIds: request.options.map((option) => option.id),
     });
-    return saved.id;
+    return { kind: "saved" as const, id: saved.id };
   });
 }
 

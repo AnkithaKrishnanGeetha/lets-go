@@ -224,6 +224,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Two people edit on two devices at the same time → the last save wins.
+- An edit deletes the activity a Plan B is replacing while Plan B is still looking for places → Plan B saves nothing and asks to try again ("Your plan changed while we were looking. Please try again."). An edit and a Plan B choice at the same moment take turns: neither fails.
 
 **Risks & assumptions**
 - Activities marked "Plan B" can be edited like any other activity.
@@ -777,4 +778,4 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 | 1.27 | 25 Dec 2026 | Follow-up F33: new epic E5 Operations with REQ-5.1 Health check (`GET /api/v1/health`, 200/503, daily GitHub Actions check on production); decision log #42 |
 | 1.28 | 25 Dec 2026 | F35: REQ-5.2 System dashboard (`/system`, owner key, counts only, 14-day graph); decision log #43. Review (owner approved): the migration date is the creation date of the latest migration; "due for deletion within 7 days" counts deletion dates up to today + 6 (a trip is deleted once its date has passed, REQ-4.4); an empty key also shows "Wrong key"; REQ-1.1 and REQ-5.2: a "System" link in the footer opens the dashboard (owner decision); edge case: a key a header cannot carry (emoji, spaces) shows "Wrong key" without a request |
 | 1.29 | 25 Dec 2026 | C4 slice 1 (owner decision): REQ-1.6 removed-days warning says "1 activity" for one; decision log #44 |
-| 1.30 | 27 Dec 2026 | C4 slices 2 and 3 (owner decisions): REQ-1.6 past days locked, today editable, ended trip not editable, start date not before today, Cancel returns to the overview, edits keep each activity's identity; REQ-1.5 "Edit trip" only until the trip ends; REQ-1.7 no tab bar on the Edit trip screen; decision log #45 |
+| 1.30 | 27 Dec 2026 | C4 slices 2 and 3 (owner decisions): REQ-1.6 past days locked, today editable, ended trip not editable, start date not before today, Cancel returns to the overview, edits keep each activity's identity; REQ-1.5 "Edit trip" only until the trip ends; REQ-1.7 no tab bar on the Edit trip screen; REQ-1.6 edge case: an edit during a running Plan B; decision log #45 |

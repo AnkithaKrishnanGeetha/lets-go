@@ -80,6 +80,11 @@ export type TripEditPlan = {
   deleteIds: string[];
 };
 
+export type EditResult<R> =
+  | { kind: "applied"; saved: StoredTrip }
+  | { kind: "refused"; reason: R }
+  | null;
+
 export type EditDecision<R> =
   { kind: "apply"; plan: TripEditPlan } | { kind: "refuse"; reason: R };
 
@@ -91,31 +96,24 @@ export type EditDecision<R> =
  *
  * The plan's type has no token hashes, so they are never written. Every activity statement also checks the trip's id, so
  * a row of another trip can't be changed even if an id from it got into the plan.
- * Returns null when no trip has this owner token hash.
+ * Returns the saved rows (read in the same transaction), or null when no trip has this hash.
  */
 export async function editTripByOwnerTokenHash<R>(
   ownerTokenHash: string,
   decide: (stored: StoredTrip) => EditDecision<R>,
-): Promise<{ kind: "applied" } | { kind: "refused"; reason: R } | null> {
+): Promise<EditResult<R>> {
   return getDb().transaction(async (tx) => {
     const [trip] = await tx
       .select()
       .from(trips)
       .where(eq(trips.ownerTokenHash, ownerTokenHash))
       .limit(1)
-      .for("update");
+      // The same lock an accept takes first (commitAccept): edits and accepts of one trip take
+      // turns instead of locking activity and session rows in opposite orders (deadlock).
+      .for("no key update");
     if (!trip) return null;
 
-    const tripActivities = await tx
-      .select()
-      .from(activities)
-      .where(eq(activities.tripId, trip.id))
-      .orderBy(
-        asc(activities.day),
-        sql`${activities.time} asc nulls last`,
-        asc(activities.name),
-      );
-
+    const tripActivities = await activitiesOf(tx, trip.id);
     const decision = decide({ trip, activities: tripActivities });
     if (decision.kind === "refuse") {
       return { kind: "refused" as const, reason: decision.reason };
@@ -144,6 +142,29 @@ export async function editTripByOwnerTokenHash<R>(
         .insert(activities)
         .values(insert.map((row) => ({ ...row, tripId: trip.id })));
     }
-    return { kind: "applied" as const };
+    // The saved state, read in the same transaction: the answer is exactly what was written.
+    const [savedTrip] = await tx
+      .select()
+      .from(trips)
+      .where(eq(trips.id, trip.id));
+    return {
+      kind: "applied" as const,
+      saved: { trip: savedTrip, activities: await activitiesOf(tx, trip.id) },
+    };
   });
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/** A trip's activities, ordered by day, then time (no time last), then name, like the trip read. */
+function activitiesOf(tx: Tx, tripId: string) {
+  return tx
+    .select()
+    .from(activities)
+    .where(eq(activities.tripId, tripId))
+    .orderBy(
+      asc(activities.day),
+      sql`${activities.time} asc nulls last`,
+      asc(activities.name),
+    );
 }

@@ -56,6 +56,13 @@ const alreadyRefreshed: RequestPlanBResult = {
  * The route runs this inside `withRequestId`, so the engine's log lines carry the request ID (F8).
  * Nothing about the trip, the place or the text is logged.
  */
+/** The target activity changed while the providers were searching (an edit, C4): try again. */
+const planChanged: RequestPlanBResult = {
+  kind: "invalid",
+  path: "affectedActivity",
+  message: "Your plan changed while we were looking. Please try again.",
+};
+
 export const requestPlanB = traced(
   "planb/requestPlanB.ts",
   "requestPlanB",
@@ -142,9 +149,9 @@ export const requestPlanB = traced(
     );
     const found = await getPlanB(situation, providers);
 
-    let requestId: string;
+    let saved: Awaited<ReturnType<typeof insertPlanBRequest>>;
     try {
-      requestId = await insertPlanBRequest({
+      saved = await insertPlanBRequest({
         tripId: stored.trip.id,
         anonymousTripId: stored.trip.anonymousTripId,
         refreshOfRequestId: request.refreshOfRequestId ?? null,
@@ -169,6 +176,10 @@ export const requestPlanB = traced(
       if (isTripGone(error)) return { kind: "not_found" };
       throw error;
     }
+    // Deleted while the providers were searching: nothing was saved.
+    if (saved.kind === "trip_gone") return { kind: "not_found" };
+    if (saved.kind === "activity_gone") return planChanged;
+    const requestId = saved.id;
 
     log("info", "plan_b.request", {
       disruption: request.disruption.type,

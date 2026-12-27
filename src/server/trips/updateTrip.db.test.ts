@@ -230,6 +230,20 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
       expect(rows).toHaveLength(3);
     });
 
+    it("a broken server secret stops the edit BEFORE anything is written", async () => {
+      const { ownerToken, trip } = await newTrip();
+      const before = await rowsOf(ownerToken);
+      vi.stubEnv("SHARE_TOKEN_SECRET", "too-short");
+      try {
+        await expect(
+          updateTrip(ownerToken, { ...trip, transport: "car" }, "2030-06-14"),
+        ).rejects.toThrow(/SHARE_TOKEN_SECRET/);
+      } finally {
+        vi.stubEnv("SHARE_TOKEN_SECRET", "test-secret-" + "x".repeat(32));
+      }
+      expect(await rowsOf(ownerToken)).toEqual(before);
+    });
+
     it("C5: a save that fails halfway changes nothing (one transaction)", async () => {
       const { ownerToken, trip } = await newTrip();
       const before = await rowsOf(ownerToken);

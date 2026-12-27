@@ -163,8 +163,8 @@ describe("getTripByOwnerToken, share token check", () => {
     expect(level).toBe("error");
     expect(event).toBe("share_token_mismatch");
     expect(fields).toEqual({
-      file: "trips/getTripByOwnerToken.ts",
-      function: "getTripByOwnerToken",
+      file: "trips/tripResponse.ts",
+      function: "tripResponse",
     });
     const everything = JSON.stringify(log.mock.calls);
     expect(everything).not.toContain(owner.token);

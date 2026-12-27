@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/server/db/client";
 import { isLocalDatabase } from "@/server/db/localDatabase";
@@ -229,6 +229,115 @@ describe.skipIf(!isLocalDatabase(process.env.DATABASE_URL ?? ""))(
         name: response.options[0].name,
         isPlanB: true,
       });
+    });
+    it("an edit that deletes the target while Plan B is searching gives a clear retry answer, not a crash", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      // A provider that is slow on purpose: while it "searches", the owner deletes the Castle.
+      const slow: PlanBProviders = {
+        ...providers,
+        findCandidates: async (...args) => {
+          const current = await getTripByOwnerToken(ownerToken);
+          if (!current) throw new Error("trip gone");
+          const edit = await updateTrip(
+            ownerToken,
+            {
+              ...current.trip,
+              activities: current.trip.activities.filter(
+                (a) => a.name !== "Castle",
+              ),
+            },
+            today,
+          );
+          expect(edit.kind).toBe("saved");
+          return providers.findCandidates(...args);
+        },
+      };
+
+      const result = await requestPlanB(ownerToken, request, slow);
+
+      expect(result).toEqual({
+        kind: "invalid",
+        path: "affectedActivity",
+        message: "Your plan changed while we were looking. Please try again.",
+      });
+      const saved = await getDb()
+        .select()
+        .from(planBRequests)
+        .where(eq(planBRequests.tripId, tripId));
+      expect(saved).toHaveLength(0); // nothing half-saved
+    });
+
+    it("an edit and an accept on the same activity never deadlock (same lock order)", async () => {
+      const { ownerToken, tripId } = await newTrip();
+      const [castle] = await todaysRows(tripId);
+      const response = await plan(ownerToken);
+      const current = await getTripByOwnerToken(ownerToken);
+      if (!current) throw new Error("trip gone");
+
+      // A blocker holds the Castle row, so both operations queue behind it in a known order:
+      // first the edit (which deletes the Castle), then the accept (which replaces it). When the
+      // blocker lets go, the edit gets the row first. With opposite lock orders the two would now
+      // wait for each other and Postgres would abort one of them (deadlock, a 500).
+      let release = () => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held = () => {};
+      const isHeld = new Promise<void>((resolve) => (held = resolve));
+      const blocker = getDb().transaction(async (tx) => {
+        await tx
+          .select()
+          .from(activities)
+          .where(eq(activities.id, castle.id))
+          .for("update");
+        held();
+        await released;
+      });
+      await isHeld;
+
+      const waitingOnLocks = async () =>
+        Number(
+          (
+            await getDb().execute<{ n: string }>(
+              sql`select count(*) as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+            )
+          )[0].n,
+        );
+      const waitUntilWaiting = async (count: number) => {
+        for (let i = 0; i < 200 && (await waitingOnLocks()) < count; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(await waitingOnLocks()).toBeGreaterThanOrEqual(count);
+      };
+
+      const edit = updateTrip(
+        ownerToken,
+        {
+          ...current.trip,
+          activities: current.trip.activities.filter(
+            (a) => a.name !== "Castle",
+          ),
+        },
+        today,
+      );
+      await waitUntilWaiting(1);
+      const accept = acceptPlanB(ownerToken, response.requestId, {
+        optionId: response.options[0].id,
+        now,
+      });
+      await waitUntilWaiting(2);
+      release();
+      await blocker;
+
+      const [edited, accepted] = await Promise.all([edit, accept]);
+      expect(edited.kind).toBe("saved");
+      expect(accepted.kind).toBe("ok");
+      // The edit came first (Castle deleted, link emptied), so the accept added its place as a new row.
+      const rows = await todaysRows(tripId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        name: response.options[0].name,
+        isPlanB: true,
+      });
+      expect(rows[0].id).not.toBe(castle.id);
     });
   },
 );

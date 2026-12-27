@@ -3,6 +3,7 @@ import {
   editTripByOwnerTokenHash,
   findTripByOwnerTokenHash,
   type EditDecision,
+  type EditResult,
   type StoredTrip,
 } from "@/server/db/tripQueries";
 import { hashToken } from "./hashToken";
@@ -27,7 +28,7 @@ export async function findTripByOwnerToken(
 export async function editTripByOwnerToken<R>(
   ownerToken: string,
   decide: (stored: StoredTrip) => EditDecision<R>,
-): Promise<{ kind: "applied" } | { kind: "refused"; reason: R } | null> {
+): Promise<EditResult<R>> {
   if (!isWellFormedToken(ownerToken)) return null;
   return editTripByOwnerTokenHash(hashToken(ownerToken), decide);
 }
