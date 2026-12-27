@@ -224,7 +224,7 @@ Accounts and login · traveller profiles · guided itinerary creation · fixed c
 
 **Edge cases**
 - Two people edit on two devices at the same time → the last save wins.
-- An edit deletes the activity a Plan B is replacing while Plan B is still looking for places → Plan B saves nothing and shows "Your plan changed while we were looking. Please try again."; "Try again" reloads the plan first and asks again for the same activity if it is still there, otherwise for the next upcoming one. An edit and a Plan B choice at the same moment take turns: neither fails, and a choice that waited for an edit that removed today from the trip is refused as outside the trip dates (REQ-2.1).
+- An edit deletes the activity a Plan B is replacing while Plan B is still looking for places → Plan B saves nothing and shows "Your plan changed while we were looking. Please try again."; "Try again" (also after "Show other options") reloads the plan first, until a reload succeeds, and asks again for the same activity only if it is still on today's plan, otherwise for the next upcoming one; leaving the day while the plan reloads cancels the search. An edit and a Plan B choice at the same moment take turns: neither fails, and a choice that waited for an edit that removed today from the trip is refused as outside the trip dates (REQ-2.1).
 
 **Risks & assumptions**
 - Activities marked "Plan B" can be edited like any other activity.

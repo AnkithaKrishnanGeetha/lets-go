@@ -810,68 +810,204 @@ test.describe("'Change of plan?' at the bottom of the screen (B-28)", () => {
 });
 
 test.describe("the plan changed while Plan B was looking (C4 review)", () => {
-  test("an edit deletes the Zoo during the search: the specific message shows, and Try again reloads the plan and doesn't send the deleted Zoo again", async ({
+  const PLAN_CHANGED =
+    "Your plan changed while we were looking. Please try again.";
+  const TRIP_API = /\/api\/v1\/trips\/[^/?]+$/;
+
+  /** Edits the trip for real (Edit trip's PATCH): deletes the Zoo or moves it to tomorrow. */
+  async function editZoo(
+    request: Parameters<typeof createTrip>[0],
+    token: string,
+    change: "delete" | "tomorrow",
+  ) {
+    const current = await (await request.get(`/api/v1/trips/${token}`)).json();
+    type Row = { name: string; day: string };
+    const activities = current.trip.activities as Row[];
+    const saved = await request.patch(
+      `/api/v1/trips/${token}?today=${today()}`,
+      {
+        data: {
+          ...current.trip,
+          activities:
+            change === "delete"
+              ? activities.filter((a) => a.name !== "Zoo")
+              : activities.map((a) =>
+                  a.name === "Zoo" ? { ...a, day: dayFromToday(1) } : a,
+                ),
+        },
+      },
+    );
+    expect(saved.ok()).toBe(true);
+  }
+
+  const planChangedAnswer = {
+    status: 400,
+    json: {
+      error: {
+        code: "invalid_request",
+        message: PLAN_CHANGED,
+        issues: [{ path: "affectedActivity", message: PLAN_CHANGED }],
+      },
+    },
+  };
+
+  /**
+   * Serves the Plan B request: the answers listed by call number (1-based) come from `script`,
+   * every other call gets the seeded options. Records every body.
+   */
+  async function mockSearches(
+    page: Page,
+    set: SeededRequest,
+    script: Record<number, () => Promise<object>>,
+  ) {
+    const bodies: Record<string, unknown>[] = [];
+    await page.route(PLAN_B_API, async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const scripted = script[bodies.length];
+      await route.fulfill(scripted ? await scripted() : { json: set });
+    });
+    return bodies;
+  }
+
+  for (const change of ["delete", "tomorrow"] as const) {
+    test(`the Zoo is ${change === "delete" ? "deleted" : "moved to tomorrow"} during the search: the specific message shows, and Try again reloads the plan and doesn't send the Zoo again`, async ({
+      page,
+      request,
+    }) => {
+      const token = await zooTrip(page, request);
+      const set = await seedPlanBRequest(token, ["Museum A", "Museum B"]);
+      const bodies = await mockSearches(page, set, {
+        1: async () => {
+          await editZoo(request, token, change);
+          return planChangedAnswer;
+        },
+      });
+
+      await open(page, token);
+      await startRainWithSkip(page);
+      expect(bodies[0]).toMatchObject({ affectedActivity: { name: "Zoo" } });
+      await expect(page.getByText(PLAN_CHANGED)).toBeVisible();
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Try again" }).click();
+
+      await expect(chooseButtons(page).first()).toBeVisible();
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).not.toHaveProperty("affectedActivity");
+      // The day behind the pop-up was reloaded too: the Zoo is no longer on today's plan.
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("heading", { name: /Zoo/ })).toHaveCount(0);
+    });
+  }
+
+  test("a reload that fails keeps the need to reload: the next Try again reloads and still doesn't send the Zoo", async ({
     page,
     request,
   }) => {
     const token = await zooTrip(page, request);
-    const set = await seedPlanBRequest(token, ["Museum A", "Museum B"]);
-    const bodies: Record<string, unknown>[] = [];
-    await page.route(PLAN_B_API, async (route) => {
-      bodies.push(route.request().postDataJSON());
-      if (bodies.length === 1) {
-        // While Plan B "searches", the owner deletes the Zoo for real (Edit trip's PATCH) ...
-        const current = await (
-          await request.get(`/api/v1/trips/${token}`)
-        ).json();
-        const saved = await request.patch(
-          `/api/v1/trips/${token}?today=${today()}`,
-          {
-            data: {
-              ...current.trip,
-              activities: current.trip.activities.filter(
-                (activity: { name: string }) => activity.name !== "Zoo",
-              ),
-            },
-          },
-        );
-        expect(saved.ok()).toBe(true);
-        // ... and the server answers as it does when the named activity is gone.
-        const message =
-          "Your plan changed while we were looking. Please try again.";
-        await route.fulfill({
-          status: 400,
-          json: {
-            error: {
-              code: "invalid_request",
-              message,
-              issues: [{ path: "affectedActivity", message }],
-            },
-          },
-        });
-        return;
-      }
-      await route.fulfill({ json: set });
+    const set = await seedPlanBRequest(token, ["Museum A"]);
+    const bodies = await mockSearches(page, set, {
+      1: async () => {
+        await editZoo(request, token, "delete");
+        return planChangedAnswer;
+      },
     });
-
     await open(page, token);
     await startRainWithSkip(page);
-    expect(bodies[0]).toMatchObject({ affectedActivity: { name: "Zoo" } });
+    await expect(page.getByText(PLAN_CHANGED)).toBeVisible();
 
-    await expect(
-      page.getByText(
-        "Your plan changed while we were looking. Please try again.",
-      ),
-    ).toBeVisible();
-    await expect(page.getByText("Something went wrong")).toHaveCount(0);
-
+    // The first reload fails (no connection): nothing is searched, an error shows.
+    let tripReads = 0;
+    await page.route(TRIP_API, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      tripReads += 1;
+      return tripReads === 1 ? route.abort("failed") : route.fallback();
+    });
     await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText(/offline|went wrong/i)).toBeVisible();
+    expect(bodies).toHaveLength(1);
 
+    // The next Try again reloads (now it works) before searching.
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(chooseButtons(page).first()).toBeVisible();
+    expect(tripReads).toBeGreaterThanOrEqual(2);
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).not.toHaveProperty("affectedActivity");
-    // The day behind the pop-up was reloaded too: the Zoo is gone.
+  });
+
+  test("the plan changes during Show other options: Try again reloads the plan too, and doesn't send the Zoo", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const first = await seedPlanBRequest(token, ["Museum A", "Museum B"], {
+      affectedName: "Zoo",
+    });
+    const second = await seedPlanBRequest(token, ["Museum C"], {
+      refreshOf: first.requestId,
+    });
+    const bodies = await mockSearches(page, second, {
+      1: async () => ({ json: first }),
+      2: async () => {
+        await editZoo(request, token, "delete");
+        return planChangedAnswer;
+      },
+    });
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText("Instead of: Zoo")).toBeVisible();
+
+    await page.getByRole("button", { name: "Show other options" }).click();
+    await expect(page.getByText(PLAN_CHANGED)).toBeVisible();
+    expect(bodies[1]).toMatchObject({ affectedActivity: { name: "Zoo" } });
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(card(page, "Museum C")).toBeVisible();
+    await expect(page.getByText(PLAN_CHANGED)).toHaveCount(0);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).not.toHaveProperty("affectedActivity");
+    expect(bodies[2]).toMatchObject({ refreshOfRequestId: first.requestId });
+  });
+
+  test("leaving the day while Try again reloads the plan: no search is sent afterwards", async ({
+    page,
+    request,
+  }) => {
+    const token = await zooTrip(page, request);
+    const set = await seedPlanBRequest(token, ["Museum A"]);
+    const bodies = await mockSearches(page, set, {
+      1: async () => {
+        await editZoo(request, token, "delete");
+        return planChangedAnswer;
+      },
+    });
+    await open(page, token);
+    await startRainWithSkip(page);
+    await expect(page.getByText(PLAN_CHANGED)).toBeVisible();
+
+    // Hold the reload until the traveller has left the day.
+    let releaseReload = () => {};
+    const reloadHeld = new Promise<void>(
+      (resolve) => (releaseReload = resolve),
+    );
+    let reloadStarted = () => {};
+    const started = new Promise<void>((resolve) => (reloadStarted = resolve));
+    await page.route(TRIP_API, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      reloadStarted();
+      await reloadHeld;
+      return route.fallback().catch(() => {}); // the page may have cancelled it
+    });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await started;
+
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: /Zoo/ })).toHaveCount(0);
+    await page.getByRole("link", { name: "Trip" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your days" }),
+    ).toBeVisible();
+    releaseReload();
+    await page.waitForTimeout(500);
+    expect(bodies).toHaveLength(1);
   });
 });
