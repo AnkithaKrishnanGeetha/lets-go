@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptyForm, type ActivityForm } from "./formState";
+import type { Trip } from "@/shared/trip";
+import { emptyForm, type ActivityForm, type TripFormState } from "./formState";
 import { castle, validForm } from "./sampleForm";
 import { validateTripForm } from "./validateTripForm";
 
@@ -11,7 +12,9 @@ function errorsOf(state: Parameters<typeof validateTripForm>[0]) {
 
 function activity(changes: Partial<ActivityForm> = {}): ActivityForm {
   return {
-    id: 1,
+    key: 1,
+    type: "unknown",
+    isPlanB: false,
     day: "2030-06-15",
     time: "",
     name: "Castle",
@@ -218,7 +221,7 @@ describe("activities", () => {
       endDate: "2030-06-15",
       activities: [
         activity({ day: "2030-06-15" }),
-        activity({ id: 2, day: "2030-06-16", name: "Boat" }),
+        activity({ key: 2, day: "2030-06-16", name: "Boat" }),
       ],
     });
     expect(errorsOf(state)).toEqual({
@@ -259,8 +262,8 @@ describe("activities", () => {
         validForm({
           activities: [
             activity(),
-            activity({ id: 2, name: "" }),
-            activity({ id: 3, day: "" }),
+            activity({ key: 2, name: "" }),
+            activity({ key: 3, day: "" }),
           ],
         }),
       ),
@@ -268,5 +271,108 @@ describe("activities", () => {
       "activities.1.name": "Activity name is required",
       "activities.2.day": "Choose a day",
     });
+  });
+});
+
+describe("edit mode: the past-days rule (REQ-1.6)", () => {
+  // Stored trip: Heidelberg, 14–16 June 2030, one activity on the 14th (id CASTLE).
+  const CASTLE = "00000000-0000-4000-8000-000000000020";
+  const stored = {
+    ...(validateTripForm(validForm()) as { ok: true; trip: Trip }).trip,
+    activities: [
+      {
+        id: CASTLE,
+        day: "2030-06-14",
+        name: "Castle",
+        type: "unknown" as const,
+        isPlanB: false,
+      },
+    ],
+  };
+  const edit = { stored };
+  const storedForm = () =>
+    validForm({
+      activities: [
+        activity({ key: 1, id: CASTLE, day: "2030-06-14", name: "Castle" }),
+      ],
+    });
+  function editErrors(state: TripFormState, today: string) {
+    const result = validateTripForm(state, today, edit);
+    if (result.ok) throw new Error("expected the form to be invalid");
+    return result.errors;
+  }
+
+  it("accepts the unchanged trip during the trip", () => {
+    expect(validateTripForm(storedForm(), "2030-06-15", edit).ok).toBe(true);
+  });
+
+  it("refuses a changed start date once the trip has started", () => {
+    const state = { ...storedForm(), startDate: "2030-06-15" };
+    expect(editErrors(state, "2030-06-15").startDate).toBe(
+      "The start date can't be changed once the trip has started",
+    );
+  });
+
+  it("refuses a start date before today when the trip hasn't started", () => {
+    const state = { ...storedForm(), startDate: "2030-06-09" };
+    expect(editErrors(state, "2030-06-10").startDate).toBe(
+      "The start date can't be before today",
+    );
+  });
+
+  it("refuses an end date before today", () => {
+    const state = { ...storedForm(), endDate: "2030-06-14" };
+    expect(editErrors(state, "2030-06-15").endDate).toBe(
+      "The end date can't be before today",
+    );
+  });
+
+  it("doesn't use the 14-days-in-the-past rule: a started trip whose start is 20 days back is fine", () => {
+    const longAgo = {
+      ...stored,
+      startDate: "2030-05-27",
+      endDate: "2030-06-09",
+    };
+    const state = validForm({ startDate: "2030-05-27", endDate: "2030-06-09" });
+    expect(validateTripForm(state, "2030-06-09", { stored: longAgo }).ok).toBe(
+      true,
+    );
+  });
+
+  it("refuses a new activity on a past day, but not the locked stored one", () => {
+    const state = {
+      ...storedForm(),
+      activities: [
+        ...storedForm().activities,
+        activity({ key: 2, day: "2030-06-14", name: "Boat" }),
+      ],
+    };
+    const errors = editErrors(state, "2030-06-15");
+    expect(errors["activities.0.day"]).toBeUndefined();
+    expect(errors["activities.1.day"]).toBe(
+      "Activities can't be added to past days",
+    );
+  });
+
+  it("accepts a new activity today", () => {
+    const state = {
+      ...storedForm(),
+      activities: [
+        ...storedForm().activities,
+        activity({ key: 2, day: "2030-06-15", name: "Boat" }),
+      ],
+    };
+    expect(validateTripForm(state, "2030-06-15", edit).ok).toBe(true);
+  });
+
+  it("create mode still uses the 14-days rule", () => {
+    const state = validForm({ startDate: "2030-05-27", endDate: "2030-06-09" });
+    const result = validateTripForm(state, "2030-06-15");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.startDate).toBe(
+        "The start date can't be more than 14 days in the past",
+      );
+    }
   });
 });

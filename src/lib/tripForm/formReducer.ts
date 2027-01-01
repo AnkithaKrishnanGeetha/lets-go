@@ -16,23 +16,23 @@ export type TripFormAction =
   | { type: "addActivity" }
   | {
       type: "updateActivity";
-      id: number;
+      key: number;
       patch: { day?: string; time?: string; name?: string };
     }
-  | { type: "removeActivity"; id: number }
-  | { type: "typeActivityPlace"; id: number; text: string }
-  | { type: "pickActivityPlace"; id: number; place: PickedPlace };
+  | { type: "removeActivity"; key: number }
+  | { type: "typeActivityPlace"; key: number; text: string }
+  | { type: "pickActivityPlace"; key: number; place: PickedPlace };
 
 function mapActivity(
   state: TripFormState,
-  id: number,
+  key: number,
   change: (
     activity: TripFormState["activities"][number],
   ) => TripFormState["activities"][number],
 ): TripFormState {
   return {
     ...state,
-    activities: state.activities.map((a) => (a.id === id ? change(a) : a)),
+    activities: state.activities.map((a) => (a.key === key ? change(a) : a)),
   };
 }
 
@@ -84,7 +84,9 @@ export function formReducer(
         activities: [
           ...state.activities,
           {
-            id: state.nextActivityId,
+            key: state.nextActivityKey,
+            type: "unknown",
+            isPlanB: false,
             day: "",
             time: "",
             name: "",
@@ -92,23 +94,23 @@ export function formReducer(
             place: null,
           },
         ],
-        nextActivityId: state.nextActivityId + 1,
+        nextActivityKey: state.nextActivityKey + 1,
       };
     case "updateActivity":
-      return mapActivity(state, action.id, (a) => ({ ...a, ...action.patch }));
+      return mapActivity(state, action.key, (a) => ({ ...a, ...action.patch }));
     case "removeActivity":
       return {
         ...state,
-        activities: state.activities.filter((a) => a.id !== action.id),
+        activities: state.activities.filter((a) => a.key !== action.key),
       };
     case "typeActivityPlace":
-      return mapActivity(state, action.id, (a) => ({
+      return mapActivity(state, action.key, (a) => ({
         ...a,
         placeText: action.text,
         place: null,
       }));
     case "pickActivityPlace":
-      return mapActivity(state, action.id, (a) => ({
+      return mapActivity(state, action.key, (a) => ({
         ...a,
         placeText: action.place.name,
         place: action.place,

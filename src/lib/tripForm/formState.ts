@@ -1,4 +1,4 @@
-import type { Transport } from "@/shared/common";
+import type { ActivityType, Transport } from "@/shared/common";
 import type { destinationSchema } from "@/shared/trip";
 import type { z } from "zod";
 
@@ -6,7 +6,16 @@ import type { z } from "zod";
 export type PickedPlace = z.infer<typeof destinationSchema>;
 
 export type ActivityForm = {
-  id: number;
+  /** The form's own key for this row (React key, actions). Never sent; not the stored id. */
+  key: number;
+  /**
+   * The stored activity's id, type and Plan B mark (`activitySchema`). Edit trip fills them from
+   * the loaded trip and sends them back unchanged, so the save updates the same row and never
+   * resets its type or Plan B mark (REQ-1.6). A new activity has no id, "unknown" and false.
+   */
+  id?: string;
+  type: ActivityType;
+  isPlanB: boolean;
   day: string; // "YYYY-MM-DD" or ""
   time: string; // "HH:mm" or ""
   name: string;
@@ -28,7 +37,7 @@ export type TripFormState = {
   transport: Transport;
   autoDeleteAfterTrip: boolean;
   activities: ActivityForm[];
-  nextActivityId: number;
+  nextActivityKey: number;
 };
 
 /** The empty form: dates and adults empty, no children, the default transport, deletion unticked. */
@@ -43,6 +52,6 @@ export function emptyForm(): TripFormState {
     transport: "walking_public_transport",
     autoDeleteAfterTrip: false,
     activities: [],
-    nextActivityId: 1,
+    nextActivityKey: 1,
   };
 }

@@ -7,7 +7,7 @@ import { activities, trips } from "@/server/db/schema";
 import { editTripByOwnerTokenHash } from "@/server/db/tripQueries";
 import { hashToken } from "@/server/tokens/hashToken";
 import type { Trip } from "@/shared/trip";
-import { editLimitMessages } from "./checkEditLimits";
+import { editLimitMessages } from "@/shared/editLimits";
 import { createTrip } from "./createTrip";
 import { getTripByOwnerToken } from "./getTripByOwnerToken";
 import { sampleTrip } from "./sampleTrip";

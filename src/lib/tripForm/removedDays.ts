@@ -15,13 +15,25 @@ export function countActivitiesOnRemovedDays(
   startDate: string,
   endDate: string,
 ): number {
+  return activities.filter((activity) =>
+    isOnRemovedDay(activity.day, startDate, endDate),
+  ).length;
+}
+
+/**
+ * True when `day` is a real date outside the trip dates. False when a trip date is missing, not
+ * a real date, or the end is before the start, and for a day that is not a real date.
+ */
+export function isOnRemovedDay(
+  day: string,
+  startDate: string,
+  endDate: string,
+): boolean {
   const start = dayNumber(startDate);
   const end = dayNumber(endDate);
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return 0;
-
-  const isOutside = (day: number) => day < start || day > end;
-  return activities.filter((activity) => isOutside(dayNumber(activity.day)))
-    .length;
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return false;
+  const value = dayNumber(day);
+  return value < start || value > end;
 }
 
 /** The question shown before saving, for example "2 activities on removed days will be deleted. Continue?". */

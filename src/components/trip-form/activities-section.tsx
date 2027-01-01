@@ -1,9 +1,11 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Lock, Plus, Trash2 } from "lucide-react";
 import { FormCard, pillControl } from "./form-card";
 import { FormField } from "@/components/form-field";
 import { PlaceSearchBox } from "@/components/place-search-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { editableDays, isLockedActivity } from "@/lib/tripForm/editRules";
+import type { ActivityForm } from "@/lib/tripForm/formState";
 import { tripDays } from "@/lib/tripForm/tripDays";
 import type { SectionProps } from "./trip-form-parts";
 
@@ -17,18 +19,68 @@ function dayLabel(day: string): string {
   });
 }
 
+/**
+ * Edit trip (REQ-1.6, decision #47): an activity on a past day, shown but locked. No boxes and no
+ * Remove button; a server message about it (for example after a second device changed it) still
+ * shows here.
+ */
+function LockedActivity({
+  activity,
+  error,
+}: {
+  activity: ActivityForm;
+  error: string | undefined;
+}) {
+  const details = [
+    dayLabel(activity.day),
+    activity.time,
+    activity.name,
+    activity.place?.name,
+  ].filter(Boolean);
+  return (
+    <div
+      data-locked-activity
+      className="flex flex-col gap-1 rounded-2xl border border-white/40 bg-white/25 p-4 text-neutral-800"
+    >
+      <p className="font-medium">{details.join(" · ")}</p>
+      <p className="flex items-center gap-1.5 text-sm">
+        <Lock aria-hidden className="size-3.5" /> Past day, can&apos;t be
+        changed
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm font-medium text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ActivitiesSection({
   state,
   dispatch,
   errors,
   disabled,
+  edit,
 }: SectionProps) {
-  const days = tripDays(state.startDate, state.endDate);
+  // Edit trip: new and editable activities go on today or later only.
+  const days = edit
+    ? editableDays(state.startDate, state.endDate, edit.today)
+    : tripDays(state.startDate, state.endDate);
   return (
     <FormCard title="Activities (optional)">
       {state.activities.map((activity, index) => {
         const key = `activities.${index}`;
-        const base = `activity-${activity.id}`;
+        const base = `activity-${activity.key}`;
+        if (edit && isLockedActivity(activity, edit.stored, edit.today)) {
+          return (
+            <LockedActivity
+              key={activity.key}
+              activity={activity}
+              error={errors[`${key}.day`]}
+            />
+          );
+        }
         // A day that is no longer inside the trip dates stays selectable so its error is visible.
         const staleDay =
           activity.day !== "" && !days.includes(activity.day)
@@ -36,7 +88,7 @@ export function ActivitiesSection({
             : null;
         return (
           <div
-            key={activity.id}
+            key={activity.key}
             className="flex flex-col gap-3 rounded-2xl border border-white/50 bg-white/40 p-4"
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -53,7 +105,7 @@ export function ActivitiesSection({
                     onChange={(e) =>
                       dispatch({
                         type: "updateActivity",
-                        id: activity.id,
+                        key: activity.key,
                         patch: { day: e.target.value },
                       })
                     }
@@ -89,7 +141,7 @@ export function ActivitiesSection({
                     onChange={(e) =>
                       dispatch({
                         type: "updateActivity",
-                        id: activity.id,
+                        key: activity.key,
                         patch: { time: e.target.value },
                       })
                     }
@@ -111,7 +163,7 @@ export function ActivitiesSection({
                   onChange={(e) =>
                     dispatch({
                       type: "updateActivity",
-                      id: activity.id,
+                      key: activity.key,
                       patch: { name: e.target.value },
                     })
                   }
@@ -125,12 +177,12 @@ export function ActivitiesSection({
               value={activity.placeText}
               picked={activity.place}
               onType={(text) =>
-                dispatch({ type: "typeActivityPlace", id: activity.id, text })
+                dispatch({ type: "typeActivityPlace", key: activity.key, text })
               }
               onPick={(place) =>
                 dispatch({
                   type: "pickActivityPlace",
-                  id: activity.id,
+                  key: activity.key,
                   place,
                 })
               }
@@ -142,7 +194,7 @@ export function ActivitiesSection({
               variant="ghost"
               disabled={disabled}
               onClick={() =>
-                dispatch({ type: "removeActivity", id: activity.id })
+                dispatch({ type: "removeActivity", key: activity.key })
               }
               className="min-h-11 self-start rounded-full px-4 text-red-800 hover:bg-red-100"
             >

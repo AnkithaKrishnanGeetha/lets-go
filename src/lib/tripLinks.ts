@@ -30,6 +30,11 @@ export function mailtoLink(link: string): string {
   return `mailto:?subject=${subject}&body=${body}`;
 }
 
+/** Path of the Edit trip screen (REQ-1.6). */
+export function editTripPath(ownerToken: string): string {
+  return `${ownerTripPath(ownerToken)}/edit`;
+}
+
 /** Path of one day of the trip (the daily view, REQ-3.1). */
 export function dayPath(ownerToken: string, isoDate: string): string {
   return `${ownerTripPath(ownerToken)}/day/${isoDate}`;

@@ -1,17 +1,8 @@
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import type { Activity } from "@/shared/activity";
+import { editLimitMessages } from "@/shared/editLimits";
 import type { Trip } from "@/shared/trip";
-
-export const editLimitMessages = {
-  tripEnded: "This trip has ended and can't be edited",
-  startLocked: "The start date can't be changed once the trip has started",
-  startBeforeToday: "The start date can't be before today",
-  endBeforeToday: "The end date can't be before today",
-  pastChanged: "Activities on past days can't be changed",
-  pastDeleted: "Activities on past days can't be deleted",
-  addedOnPastDay: "Activities can't be added to past days",
-};
 
 type Issue = { path: string; message: string };
 export type EditLimitsResult = { ok: true } | { ok: false; issues: Issue[] };

@@ -100,13 +100,17 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-42 | F33 planning (25 Dec 2026) | Daily uptime check: Supabase activity unconfirmed, preview unchecked | open |
 | B-43 | F33 PR review (25 Dec 2026) | Health check: a timed-out probe keeps waiting or running in the shared pool | open |
 | B-44 | C4 slice 2 review (27 Dec 2026) | Plan B: tapping the same choice again doesn't re-apply it after an edit undid it | fixed (C4b) |
-| B-45 | C4 slice 2 adversarial review (27 Dec 2026) | Edit trip: two refusal messages reach the form only as the general "couldn't save" message | open (slice 3) |
+| B-45 | C4 slice 2 adversarial review (27 Dec 2026) | Edit trip: two refusal messages reach the form only as the general "couldn't save" message | fixed (C4 slice 3) |
 | B-46 | C4 slice 2 adversarial review (27 Dec 2026) | Plan B: a choice refused after an edit moved the trip dates shows the old dates | fixed (C4b) |
 | B-47 | C4b final review (27 Dec 2026) | Plan B: after a choice whose activity was deleted or moved on another device, the session can't recover through Plan B | open |
 | B-48 | C4b final review (27 Dec 2026) | Plan B: an "Ideas for now" set confirmed after midnight is added on the new day | open |
 | B-49 | C4b final review (27 Dec 2026) | Tests: the accept test helper sends what the server compares against | open |
 | B-50 | C4b final review (27 Dec 2026) | Plan B: a rename during the search shows the old name; a refused card gives the same refusal again | open |
 | B-51 | C4b review (27 Dec 2026) | Plan B: a provider place name with trailing spaces makes changing the choice refused | open |
+| B-52 | C4 slice 3 review (1 Jan 2027) | Edit trip: a Plan B activity whose name has leading or trailing spaces can't be saved back once its day is past | open |
+| B-53 | C4 slice 3 review (1 Jan 2027) | Edit trip: "Cancel" stays active while a save is running | open |
+| B-54 | C4 slice 3 review (1 Jan 2027) | Edit trip: "today" is read once per visit, so a tab left open overnight still edits yesterday | open |
+| B-55 | C4 slice 3 review (1 Jan 2027) | Edit trip: the server can't tell a save made from an old copy of the trip | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -448,7 +452,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Likelihood and impact:** low now (the edit screen doesn't exist yet; it locks past days and hides "Edit trip" on an ended trip), but a stale screen or a second device can still get these refusals.
 - **Proposed fix:** in slice 3, the edit screen shows these two known messages as the general message (an allow-list of the server's own refusal texts, or a code per refusal), with a test per message.
 - **Where:** `src/lib/tripForm/saveError.ts`, the edit screen (slice 3).
-- **Status:** open (owner decision 27 Dec 2026: fix in C4 slice 3).
+- **Status:** fixed (C4 slice 3, branch `task-c4-edit-screen`, 1 Jan 2027): `describeSaveError` shows these two exact texts as themselves (allow-list from `src/shared/editLimits.ts`), any other server text without a field still gives the general message; unit tests per message and a Playwright spec.
 
 ## B-46: Plan B: a choice refused after an edit moved the trip dates shows the old dates
 
@@ -498,3 +502,34 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Where:** `src/server/planb/acceptPlanB.ts` (`activityFor`), `src/server/db/acceptQueries.ts`, the places provider.
 - **Status:** open (C4b review, stop rule: nothing is written wrongly).
 
+## B-52: Edit trip: a Plan B activity whose name has leading or trailing spaces can't be saved back once its day is past
+
+- **Problem:** a confirmed Plan B stores the provider's place name as it came (`activityFor` in `src/server/planb/acceptPlanB.ts` uses `option.name` untrimmed; so B-51's "is stored trimmed" is not right). The edit form sends the locked past-day card back, `activitySchema` trims the name, and `checkEditLimits.sameContent` compares it with the untrimmed stored name: the save is refused with "Activities on past days can't be changed" at a locked card that has no boxes, and the card stays locked, so the trip can't be saved at all. On today or later days the same trim quietly changes the stored name on the next save.
+- **Likelihood and impact:** low (a provider name with leading or trailing spaces, on a day that has passed). Nothing is lost; the traveller can't save other edits (Cancel works).
+- **Proposed fix:** trim provider names where options are built (fixes B-51 too), plus a data fix for rows already stored; or compare trimmed names in `sameContent`. Test: a stored past Plan B "Café Extrablatt " round-trips through the edit form and the server.
+- **Where:** `src/server/planb/acceptPlanB.ts`, the places provider, `src/server/trips/checkEditLimits.ts`.
+- **Status:** open (C4 slice 3 review, stop rule: nothing is lost or damaged; owner decision 1 Jan 2027).
+
+## B-53: Edit trip: "Cancel" stays active while a save is running
+
+- **Problem:** the "Cancel" link on the edit screen isn't disabled while saving. Tapping Save (or Continue) and then Cancel still saves the trip; "Trip saved" appears and the overview opens.
+- **Likelihood and impact:** low; what the traveller chose to save is saved, only Cancel doesn't stop it.
+- **Proposed fix:** show Cancel as disabled (not a link) while `saving` or `saved`; Playwright check.
+- **Where:** `src/components/trip-form/edit-trip-screen.tsx`.
+- **Status:** open (C4 slice 3 review, owner decision 1 Jan 2027).
+
+## B-54: Edit trip: "today" is read once per visit, so a tab left open overnight still edits yesterday
+
+- **Problem:** `TripArea` reads the device date once per visit. A tab opened on the trip's last evening still offers "Edit trip" the next morning, and the save sends the old date as `today`, which the server trusts, so what is really yesterday can still be changed. A tab that crosses midnight while editing can also lock a row that was already changed, and the save is then refused with no way to undo it in the form.
+- **Likelihood and impact:** low; part of the known device-date limit (F20), made a little worse by the frozen date.
+- **Proposed fix:** read the date again when the edit screen opens and on Save (and in the overview's "Edit trip" check); decide together with F20.
+- **Where:** `src/components/trip-area.tsx`, `src/components/trip-form/edit-trip-screen.tsx`.
+- **Status:** open (C4 slice 3 review, owner decision 1 Jan 2027).
+
+## B-55: Edit trip: the server can't tell a save made from an old copy of the trip
+
+- **Problem:** the edit screen now loads the trip fresh when it opens (review D1, fixed in C4 slice 3), but a change made elsewhere while the form is open (a partner's Plan B, a second edit) is still deleted or undone by the save, because the save sends every activity and missing ids count as removed. REQ-1.6 accepts "the last save wins" for two edits; a Plan B confirmed meanwhile is the case that hurts.
+- **Likelihood and impact:** low (two devices active within the minutes the form is open); the other change is lost without a message.
+- **Proposed fix:** send the trip's version (for example an `updatedAt` read with the trip) with the save and refuse a save made from an older version ("Your trip was changed elsewhere. Please check it and save again."). Needs a REQ-1.6 change (edge case "last save wins") and a migration first.
+- **Where:** `src/server/trips/updateTrip.ts`, `src/shared/tripApi.ts`, the edit screen.
+- **Status:** open (C4 slice 3 review, owner decision 1 Jan 2027).

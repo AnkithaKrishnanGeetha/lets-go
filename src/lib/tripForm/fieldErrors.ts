@@ -47,3 +47,27 @@ export function sortIssues(issues: PathIssue[]): {
   }
   return { fieldErrors, unmatched };
 }
+
+/**
+ * Moves activity messages back to the form's rows when the check or save ran on fewer activities
+ * than the form shows (Edit trip leaves out the activities on removed days): "activities.1.name"
+ * of the checked list becomes the key of the same activity's row in the form, found by its `key`.
+ * Other messages stay as they are; a message for an activity the form doesn't show is dropped.
+ */
+export function remapActivityErrors(
+  errors: FieldErrors,
+  checkedKeys: number[],
+  formKeys: number[],
+): FieldErrors {
+  const remapped: FieldErrors = {};
+  for (const [field, message] of Object.entries(errors)) {
+    const match = /^activities\.(\d+)\.(.+)$/.exec(field);
+    if (!match) {
+      remapped[field] = message;
+      continue;
+    }
+    const row = formKeys.indexOf(checkedKeys[Number(match[1])]);
+    if (row !== -1) remapped[`activities.${row}.${match[2]}`] = message;
+  }
+  return remapped;
+}

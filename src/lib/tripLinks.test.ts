@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  editTripPath,
   isSavedFlag,
   mailtoLink,
   ownerTripLink,
@@ -16,6 +17,9 @@ describe("tripLinks", () => {
     expect(ownerTripLink("https://x.vercel.app", "abc")).toBe(
       "https://x.vercel.app/trips/abc",
     );
+  });
+  it("builds the Edit trip path", () => {
+    expect(editTripPath("abc")).toBe("/trips/abc/edit");
   });
   it("encodes odd characters in the token", () => {
     expect(ownerTripPath("a/b?c")).toBe("/trips/a%2Fb%3Fc");

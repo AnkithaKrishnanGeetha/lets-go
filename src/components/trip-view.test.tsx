@@ -82,10 +82,15 @@ describe("trip overview (REQ-1.5)", () => {
     expect(render({ today: "2026-06-12" })).not.toContain("Open today");
     expect(render({ role: "share" })).not.toContain("Open today");
   });
-  it("shows 'Edit trip' disabled with a hint for the owner, and hides it for the share link", () => {
-    const html = render();
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Edit trip<\/button>/);
-    expect(html).toContain("Coming soon");
+  it("links 'Edit trip' to the edit screen for the owner before and during the trip (REQ-1.6)", () => {
+    const link = /<a[^>]*href="\/trips\/tok\/edit"[^>]*>Edit trip<\/a>/;
+    expect(render()).toMatch(link);
+    expect(render({ today: "2026-06-01" })).toMatch(link);
+    expect(render({ today: "2026-06-15" })).toMatch(link); // the last day
+    expect(render()).not.toContain("Coming soon");
+  });
+  it("doesn't offer 'Edit trip' once the trip has ended, or on the share link", () => {
+    expect(render({ today: "2026-06-16" })).not.toContain("Edit trip");
     expect(render({ role: "share" })).not.toContain("Edit trip");
   });
 });

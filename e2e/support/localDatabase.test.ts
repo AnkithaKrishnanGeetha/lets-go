@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { E2E_PLACE_ID, isLocalDatabaseUrl } from "./localDatabase";
+import {
+  E2E_PLACE_ID,
+  E2E_PLACE_IDS,
+  isLocalDatabaseUrl,
+} from "./localDatabase";
 
 describe("isLocalDatabaseUrl (guard for the test cleanup)", () => {
   it("accepts the local Supabase and other loopback addresses", () => {
@@ -74,5 +78,11 @@ describe("isLocalDatabaseUrl (guard for the test cleanup)", () => {
   });
   it("tags test trips with a fixed place id", () => {
     expect(E2E_PLACE_ID).toBe("e2e-test");
+  });
+  it("cleans up both test destinations, and only test ones", () => {
+    expect(E2E_PLACE_IDS).toContain(E2E_PLACE_ID);
+    expect(E2E_PLACE_IDS).toHaveLength(2);
+    for (const id of E2E_PLACE_IDS)
+      expect(id.startsWith("e2e-test")).toBe(true);
   });
 });
