@@ -7,6 +7,7 @@ import {
   startsTooFarInThePast,
   todayIso,
 } from "@/lib/tripForm/pastDates";
+import { hasStarted } from "@/lib/tripForm/editRules";
 import type { SectionProps } from "./trip-form-parts";
 
 export function DatesSection({
@@ -14,17 +15,35 @@ export function DatesSection({
   dispatch,
   errors,
   disabled,
+  edit,
 }: SectionProps) {
+  // Edit trip (REQ-1.6): the start date is locked once the trip has started; neither date can be
+  // set before today. The past-dates warning is for Create only (a running trip starts in the past).
+  const startLocked = edit ? hasStarted(edit.stored, edit.today) : false;
+  const showPastWarning =
+    !edit &&
+    startsInThePast(state.startDate, todayIso()) &&
+    !startsTooFarInThePast(state.startDate, todayIso());
   return (
     <FormCard>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="startDate" label="Start date" error={errors.startDate}>
+        <FormField
+          id="startDate"
+          label="Start date"
+          hint={
+            startLocked
+              ? "Can't be changed once the trip has started."
+              : undefined
+          }
+          error={errors.startDate}
+        >
           {(control) => (
             <Input
               {...control}
               type="date"
               value={state.startDate}
-              disabled={disabled}
+              min={edit && !startLocked ? edit.today : undefined}
+              disabled={disabled || startLocked}
               onChange={(e) =>
                 dispatch({ type: "setStartDate", value: e.target.value })
               }
@@ -43,6 +62,7 @@ export function DatesSection({
               {...control}
               type="date"
               value={state.endDate}
+              min={edit?.today}
               disabled={disabled}
               onChange={(e) =>
                 dispatch({ type: "setEndDate", value: e.target.value })
@@ -51,8 +71,7 @@ export function DatesSection({
             />
           )}
         </FormField>
-        {startsInThePast(state.startDate, todayIso()) &&
-        !startsTooFarInThePast(state.startDate, todayIso()) ? (
+        {showPastWarning ? (
           <p
             role="status"
             className="text-sm font-medium text-amber-800 sm:col-span-2"

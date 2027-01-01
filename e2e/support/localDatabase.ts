@@ -3,6 +3,12 @@
 /** Every trip the browser tests create has this destination place id, so cleanup finds exactly them. */
 export const E2E_PLACE_ID = "e2e-test";
 
+/** A second test destination, for specs that change a trip's destination (Edit trip, REQ-1.6). */
+export const E2E_OTHER_PLACE_ID = "e2e-test-other";
+
+/** Every destination place id a test trip can have; cleanup deletes the trips with any of them. */
+export const E2E_PLACE_IDS = [E2E_PLACE_ID, E2E_OTHER_PLACE_ID];
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // The whole connection string must have exactly this plain shape:

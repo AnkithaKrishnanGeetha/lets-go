@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   currentTab,
+  showsTabBar,
   formatDayMonth,
   tabHref,
   tabsFor,
@@ -93,5 +94,22 @@ describe("currentTab", () => {
   });
   it("falls back to Trip for an unknown path", () => {
     expect(currentTab("/somewhere", "tok", today)).toBe("trip");
+  });
+});
+
+describe("showsTabBar (REQ-1.7)", () => {
+  it("hides the tab bar on the Edit trip screen", () => {
+    expect(showsTabBar("/trips/tok/edit", "tok")).toBe(false);
+    expect(showsTabBar("/trips/tok/edit/", "tok")).toBe(false);
+  });
+  it("shows it on the overview, the day pages, Share and Settings", () => {
+    for (const path of [
+      "/trips/tok",
+      "/trips/tok/day/2026-06-14",
+      "/trips/tok/share",
+      "/trips/tok/settings",
+    ]) {
+      expect(showsTabBar(path, "tok")).toBe(true);
+    }
   });
 });

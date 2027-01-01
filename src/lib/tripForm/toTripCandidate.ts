@@ -25,11 +25,15 @@ export function toTripCandidate(state: TripFormState) {
     },
     transport: state.transport,
     autoDeleteAfterTrip: state.autoDeleteAfterTrip,
+    // id, type and Plan B mark go back as loaded, so Edit trip updates the same stored row.
     activities: state.activities.map((activity) => ({
+      id: activity.id,
       day: activity.day,
       time: activity.time === "" ? undefined : activity.time,
       name: activity.name,
       place: activity.place ?? undefined,
+      type: activity.type,
+      isPlanB: activity.isPlanB,
     })),
   };
 }

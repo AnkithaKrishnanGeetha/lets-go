@@ -89,6 +89,16 @@ export function tabHref(
 }
 
 /**
+ * Whether the page shows the tab bar. The Edit trip screen doesn't (REQ-1.7): "Cancel" and
+ * "Save trip" are its only ways out, so a half-edited form is never left by a tab.
+ */
+export function showsTabBar(pathname: string, token: string): boolean {
+  const base = basePath(token);
+  const rest = pathname.startsWith(base) ? pathname.slice(base.length) : "";
+  return !/^\/edit\/?$/.test(rest);
+}
+
+/**
  * Which tab is highlighted for the page the user is on. A day page highlights Today only when it
  * is today's day; any other day belongs to the Trip tab (days are opened from there).
  */

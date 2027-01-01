@@ -60,4 +60,45 @@ describe("describeSaveError", () => {
       formError: "We couldn't save your trip. Please try again.",
     });
   });
+
+  describe("Edit trip refusals that trying again can't fix (B-45)", () => {
+    it("shows 'This trip has ended and can't be edited' as itself", () => {
+      const error = new ApiClientError(
+        "This trip has ended and can't be edited",
+        400,
+        [{ path: "", message: "This trip has ended and can't be edited" }],
+      );
+      expect(describeSaveError(error)).toEqual({
+        fieldErrors: {},
+        formError: "This trip has ended and can't be edited",
+      });
+    });
+
+    it("shows 'Activities on past days can't be deleted' as itself, next to field messages", () => {
+      const error = new ApiClientError(
+        "The end date can't be before today",
+        400,
+        [
+          { path: "endDate", message: "The end date can't be before today" },
+          {
+            path: "activities",
+            message: "Activities on past days can't be deleted",
+          },
+        ],
+      );
+      expect(describeSaveError(error)).toEqual({
+        fieldErrors: { endDate: "The end date can't be before today" },
+        formError: "Activities on past days can't be deleted",
+      });
+    });
+
+    it("still hides any other server text that has no field", () => {
+      const error = new ApiClientError("Something internal", 400, [
+        { path: "activities", message: "Something internal" },
+      ]);
+      expect(describeSaveError(error).formError).toBe(
+        "We couldn't save your trip. Please try again.",
+      );
+    });
+  });
 });

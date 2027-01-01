@@ -88,15 +88,14 @@ test.describe("trip overview (REQ-1.5)", () => {
     ).toHaveCount(14);
   });
 
-  test("'Edit trip' is disabled with a 'Coming soon' hint", async ({
+  test("'Edit trip' opens the edit screen (REQ-1.6)", async ({
     page,
     request,
   }) => {
     const token = await createTrip(request, 21, 22);
     await page.goto(`/trips/${token}`);
-    await expect(
-      page.getByRole("button", { name: "Edit trip" }),
-    ).toBeDisabled();
-    await expect(page.getByText("Coming soon")).toBeVisible();
+    await expect(page.getByText("Coming soon")).toHaveCount(0);
+    await page.getByRole("link", { name: "Edit trip" }).click();
+    await expect(page).toHaveURL(new RegExp(`/trips/${token}/edit$`));
   });
 });

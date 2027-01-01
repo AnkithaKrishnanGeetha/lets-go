@@ -25,7 +25,9 @@ describe("toTripCandidate", () => {
       autoDeleteAfterTrip: true,
       activities: [
         {
-          id: 1,
+          key: 1,
+          type: "unknown",
+          isPlanB: false,
           day: "2030-06-15",
           time: "10:00",
           name: "Castle",
@@ -42,7 +44,15 @@ describe("toTripCandidate", () => {
       transport: "car",
       autoDeleteAfterTrip: true,
       activities: [
-        { day: "2030-06-15", time: "10:00", name: "Castle", place: castle },
+        {
+          id: undefined,
+          day: "2030-06-15",
+          time: "10:00",
+          name: "Castle",
+          place: castle,
+          type: "unknown",
+          isPlanB: false,
+        },
       ],
     });
   });
@@ -53,7 +63,9 @@ describe("toTripCandidate", () => {
         destination: null,
         activities: [
           {
-            id: 1,
+            key: 1,
+            type: "unknown",
+            isPlanB: false,
             day: "2030-06-15",
             time: "",
             name: "Walk",
@@ -66,6 +78,32 @@ describe("toTripCandidate", () => {
     expect(candidate.destination).toBeUndefined();
     expect(candidate.activities[0].time).toBeUndefined();
     expect(candidate.activities[0].place).toBeUndefined();
+  });
+
+  it("sends a stored activity's id, type and Plan B mark back unchanged (REQ-1.6)", () => {
+    const candidate = toTripCandidate(
+      validForm({
+        activities: [
+          {
+            key: 7,
+            id: "0f9a3c1e-5b7d-4e2a-9c8b-1a2b3c4d5e6f",
+            type: "outdoor",
+            isPlanB: true,
+            day: "2030-06-15",
+            time: "",
+            name: "Park",
+            placeText: "",
+            place: null,
+          },
+        ],
+      }),
+    );
+    expect(candidate.activities[0]).toMatchObject({
+      id: "0f9a3c1e-5b7d-4e2a-9c8b-1a2b3c4d5e6f",
+      type: "outdoor",
+      isPlanB: true,
+    });
+    expect(candidate.activities[0]).not.toHaveProperty("key");
   });
 
   it("uses a harmless placeholder for a count or age that is not a number", () => {

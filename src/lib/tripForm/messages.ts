@@ -13,4 +13,10 @@ export const formMessages = {
   // REQ-1.6: asked before saving shorter trip dates. "1 activity", never "1 activities".
   removedDays: (count: number) =>
     `${count} ${count === 1 ? "activity" : "activities"} on removed days will be deleted. Continue?`,
+  // REQ-1.6: shown before saving a new destination; the activities are kept (decision log #47).
+  destinationNote:
+    "Activity places may no longer match the new destination. Please check your activities.",
+  tripSaved: "Trip saved",
+  // Edit trip loads the trip fresh before showing the form (review D1).
+  loadFailed: "We couldn't load your trip. Please try again.",
 } as const;

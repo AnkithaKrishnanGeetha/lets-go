@@ -9,12 +9,13 @@ import { TripProvider } from "@/components/trip-context";
 import { TripTabBar } from "@/components/trip-tab-bar";
 import { tripTexts } from "@/components/trip-texts";
 import { todayIso } from "@/lib/tripForm/pastDates";
+import { showsTabBar } from "@/lib/tripTabs";
 import { useToast } from "@/lib/useToast";
 import { useTrip } from "@/lib/useTrip";
 
 /**
  * Everything under /trips/[token]: loads the trip once, shows loading, not-found and error states,
- * and wraps the pages in the tab bar. The owner link is the only link for now (role "owner");
+ * and wraps the pages in the tab bar (not on the Edit trip screen, REQ-1.7). The owner link is the only link for now (role "owner");
  * the share link task passes "share".
  */
 export function TripArea({
@@ -34,14 +35,16 @@ export function TripArea({
     <div className="relative flex flex-1 flex-col overflow-x-clip bg-[#07111f] text-white">
       {trip.status === "ready" ? (
         <>
-          <TripTabBar
-            role="owner"
-            token={token}
-            startDate={trip.data.trip.startDate}
-            endDate={trip.data.trip.endDate}
-            today={today}
-            pathname={pathname}
-          />
+          {showsTabBar(pathname, token) ? (
+            <TripTabBar
+              role="owner"
+              token={token}
+              startDate={trip.data.trip.startDate}
+              endDate={trip.data.trip.endDate}
+              today={today}
+              pathname={pathname}
+            />
+          ) : null}
           <TripProvider
             value={{
               token,

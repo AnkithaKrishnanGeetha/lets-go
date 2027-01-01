@@ -5,12 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ActivitiesSection } from "./activities-section";
-import { DatesSection } from "./dates-section";
-import { DeletionSection } from "./deletion-section";
-import { DestinationSection } from "./destination-section";
-import { GroupSection } from "./group-section";
-import { TransportSection } from "./transport-section";
+import { TripFormFields } from "./trip-form-fields";
 import { Button } from "@/components/ui/button";
 import { createTrip } from "@/lib/apiClient";
 import { useTripForm } from "@/lib/tripForm/useTripForm";
@@ -87,9 +82,7 @@ export function TripFormScreen() {
           noValidate
           className="flex flex-col gap-4"
         >
-          <DestinationSection {...section} />
-          <DatesSection {...section} />
-          <GroupSection
+          <TripFormFields
             {...section}
             ageText={ageText}
             onAgeText={(text) => {
@@ -97,10 +90,8 @@ export function TripFormScreen() {
               setPendingAgeNotice(null);
             }}
             pendingAgeNotice={pendingAgeNotice}
+            withDeletion
           />
-          <TransportSection {...section} />
-          <ActivitiesSection {...section} />
-          <DeletionSection {...section} />
           {form.formError ? (
             <p
               role="alert"

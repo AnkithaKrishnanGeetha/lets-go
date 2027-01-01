@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Activity } from "@/shared/activity";
 import type { Trip } from "@/shared/trip";
-import { checkEditLimits, editLimitMessages } from "./checkEditLimits";
+import { editLimitMessages } from "@/shared/editLimits";
+import { checkEditLimits } from "./checkEditLimits";
 
 // Julia's trip: Lisbon, 13–17 June. Castle on 14 June, Aquarium (an accepted Plan B) on 15 June,
 // Oceanarium on 16 June. Every stored activity has its row ID.
