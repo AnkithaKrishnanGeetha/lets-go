@@ -111,6 +111,10 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-53 | C4 slice 3 review (1 Jan 2027) | Edit trip: "Cancel" stays active while a save is running | open |
 | B-54 | C4 slice 3 review (1 Jan 2027) | Edit trip: "today" is read once per visit, so a tab left open overnight still edits yesterday | open |
 | B-55 | C4 slice 3 review (1 Jan 2027) | Edit trip: the server can't tell a save made from an old copy of the trip | open |
+| B-56 | C4 slice 3 second review (1 Jan 2027) | Edit trip: a renamed activity keeps its old type and Plan B mark (owner decision needed) | open |
+| B-57 | C4 slice 3 second review (1 Jan 2027) | Edit trip: the fresh load counts "a newer reload took over" as loaded | open |
+| B-58 | C4 slice 3 second review (1 Jan 2027) | Edit trip: a trip deleted on another device gives "Please try again" instead of "doesn't exist" | open |
+| B-59 | C4 slice 3 second review (1 Jan 2027) | Tests: three Edit trip cases have no Playwright spec | open |
 
 ## B-1: Overlapping Plan B refreshes and the rate limit
 
@@ -533,3 +537,36 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Proposed fix:** send the trip's version (for example an `updatedAt` read with the trip) with the save and refuse a save made from an older version ("Your trip was changed elsewhere. Please check it and save again."). Needs a REQ-1.6 change (edge case "last save wins") and a migration first.
 - **Where:** `src/server/trips/updateTrip.ts`, `src/shared/tripApi.ts`, the edit screen.
 - **Status:** open (C4 slice 3 review, owner decision 1 Jan 2027).
+
+
+## B-56: Edit trip: a renamed activity keeps its old type and Plan B mark (owner decision needed)
+
+- **Problem:** the edit form keeps each activity's `type` and `isPlanB` as stored (on purpose, so an untouched row never changes). A row whose name or place the traveller changes keeps them too: today's Plan B "Tropical Park" (indoor, Plan B) renamed to "Cinema Gloria" still shows the Plan B mark; an indoor museum renamed to "Hiking trail" stays indoor, so the day view never shows "Rain likely" for it (`src/lib/dayView.ts`, `src/server/providers/rainLikely.ts`). REQ-1.6 only says identity is kept and Plan B activities "can be edited like any other".
+- **Likelihood and impact:** low to medium (renaming a Plan B or changing a place is plausible); labels and the rain warning can be wrong, nothing is lost.
+- **Proposed fix:** owner decides first: reset `type` to `unknown` (and `isPlanB` to false) when the name or place of a row changes, or accept it. Then a REQ-1.6 line, a unit test in `toTripCandidate`/the form, and a Playwright check.
+- **Where:** `src/lib/tripForm/formReducer.ts`, `src/lib/tripForm/toTripCandidate.ts`.
+- **Status:** open (C4 slice 3 second review, stop rule; owner decision 1 Jan 2027: backlog).
+
+## B-57: Edit trip: the fresh load counts "a newer reload took over" as loaded
+
+- **Problem:** the edit screen waits for `refreshTrip()` before showing the form (review D1). `reload` in `src/lib/useTrip.ts` answers `true` when a newer reload took over, even if that newer reload is still running or then fails; the form would then start from the old copy (D1 again). Nothing on the edit page starts a second reload today, so it can't happen now.
+- **Likelihood and impact:** none today; becomes reachable if a later change mounts anything that calls `refreshTrip` with the edit page.
+- **Proposed fix:** let the edit screen load the trip itself (`getTrip`, then `showTrip`), or let `reload` report "taken over" apart from "loaded"; unit test for the ordering.
+- **Where:** `src/components/trip-form/edit-trip-screen.tsx`, `src/lib/useTrip.ts`.
+- **Status:** open (C4 slice 3 second review, owner decision 1 Jan 2027).
+
+## B-58: Edit trip: a trip deleted on another device gives "Please try again" instead of "doesn't exist"
+
+- **Problem:** when the trip was deleted elsewhere, opening Edit trip shows "We couldn't load your trip. Please try again." and saving shows "We couldn't save your trip. Please try again."; trying again can never work.
+- **Likelihood and impact:** low (a trip deleted on another device while this tab is open); nothing is lost, the message is misleading.
+- **Proposed fix:** show the not-found state ("This trip doesn't exist or was deleted") on a 404 from the fresh load or the save; Playwright check.
+- **Where:** `src/components/trip-form/edit-trip-screen.tsx`, `src/lib/useTrip.ts`, `src/lib/tripForm/saveError.ts`.
+- **Status:** open (C4 slice 3 second review, owner decision 1 Jan 2027).
+
+## B-59: Tests: three Edit trip cases have no Playwright spec
+
+- **Problem:** covered by unit tests, server tests and a random sweep, but not through the real screen: (1) editing another field keeps today's Plan B activity with its Plan B mark, type and id; (2) a trip that starts today (start date still editable, today's activity editable, moving the start to tomorrow asks about and deletes today's activity); (3) AC8 checks the locked past card after saving only by the day's count, not its content.
+- **Likelihood and impact:** low; a regression would be caught later than it could be.
+- **Proposed fix:** add the three specs to `e2e/edit-trip.spec.ts`.
+- **Where:** `e2e/edit-trip.spec.ts`.
+- **Status:** open (C4 slice 3 second review, owner decision 1 Jan 2027).
