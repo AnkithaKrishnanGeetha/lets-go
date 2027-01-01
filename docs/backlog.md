@@ -111,7 +111,7 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 | B-53 | C4 slice 3 review (1 Jan 2027) | Edit trip: "Cancel" stays active while a save is running | open |
 | B-54 | C4 slice 3 review (1 Jan 2027) | Edit trip: "today" is read once per visit, so a tab left open overnight still edits yesterday | open |
 | B-55 | C4 slice 3 review (1 Jan 2027) | Edit trip: the server can't tell a save made from an old copy of the trip | open |
-| B-56 | C4 slice 3 second review (1 Jan 2027) | Edit trip: a renamed activity keeps its old type and Plan B mark (owner decision needed) | open |
+| B-56 | C4 slice 3 second review (1 Jan 2027) | Edit trip: a renamed activity keeps its old type and Plan B mark (decided: reset both) | open |
 | B-57 | C4 slice 3 second review (1 Jan 2027) | Edit trip: the fresh load counts "a newer reload took over" as loaded | open |
 | B-58 | C4 slice 3 second review (1 Jan 2027) | Edit trip: a trip deleted on another device gives "Please try again" instead of "doesn't exist" | open |
 | B-59 | C4 slice 3 second review (1 Jan 2027) | Tests: three Edit trip cases have no Playwright spec | open |
@@ -539,13 +539,14 @@ Planned feature work and follow-ups found in reviews and left for later on purpo
 - **Status:** open (C4 slice 3 review, owner decision 1 Jan 2027).
 
 
-## B-56: Edit trip: a renamed activity keeps its old type and Plan B mark (owner decision needed)
+## B-56: Edit trip: a renamed activity keeps its old type and Plan B mark (decided: reset both)
 
 - **Problem:** the edit form keeps each activity's `type` and `isPlanB` as stored (on purpose, so an untouched row never changes). A row whose name or place the traveller changes keeps them too: today's Plan B "Tropical Park" (indoor, Plan B) renamed to "Cinema Gloria" still shows the Plan B mark; an indoor museum renamed to "Hiking trail" stays indoor, so the day view never shows "Rain likely" for it (`src/lib/dayView.ts`, `src/server/providers/rainLikely.ts`). REQ-1.6 only says identity is kept and Plan B activities "can be edited like any other".
 - **Likelihood and impact:** low to medium (renaming a Plan B or changing a place is plausible); labels and the rain warning can be wrong, nothing is lost.
-- **Proposed fix:** owner decides first: reset `type` to `unknown` (and `isPlanB` to false) when the name or place of a row changes, or accept it. Then a REQ-1.6 line, a unit test in `toTripCandidate`/the form, and a Playwright check.
+- **Decision (owner, 1 Jan 2027): option B.** When the name or the place of an activity changes in Edit trip, its `type` becomes `unknown` and `isPlanB` becomes false (the card shows no Indoor/Outdoor label, no "Rain likely" and no Plan B badge, like an activity typed in by hand). Changing only the time or the day keeps both. Accepted downsides: a typo fix in the name also resets them; a Plan B changed to an outdoor activity still gets no rain warning (nothing classifies typed activities yet).
+- **Proposed fix:** a REQ-1.6 line and a decision log entry first; then the form resets both when `updateActivity` changes the name or a place is picked or typed; unit tests in the reducer/`toTripCandidate` (name change resets, time and day change keep) and a Playwright check on the day view.
 - **Where:** `src/lib/tripForm/formReducer.ts`, `src/lib/tripForm/toTripCandidate.ts`.
-- **Status:** open (C4 slice 3 second review, stop rule; owner decision 1 Jan 2027: backlog).
+- **Status:** open, decided (C4 slice 3 second review, stop rule: built in a later task; option B chosen by the owner on 1 Jan 2027).
 
 ## B-57: Edit trip: the fresh load counts "a newer reload took over" as loaded
 
